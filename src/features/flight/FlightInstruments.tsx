@@ -55,7 +55,8 @@ export function glassState({ camera, state, position, orientation, velocity, gun
     altitude, heading: attitude.heading, pitch: attitude.pitch, bank: attitude.bank,
     verticalSpeed: velocity.y, aoa: flight.noseVelocityDeg, gLoad: flight.g, power: flight.power,
     groundClearance: altitude,
-    edge: Math.max(0, Math.min(trainingMap.radius - Math.hypot(position.x, position.z), trainingMap.radius - altitude)),
+    // On a map without an edge only the altitude ceiling is left.
+    edge: Math.max(0, Math.min(state.boundless ? Infinity : trainingMap.radius - Math.hypot(position.x, position.z), trainingMap.radius - altitude)),
     burnerReserve: flight.burner.reserve, burnerSeconds: flight.burner.seconds, burnerState: flight.burner.status,
     airbrake: flight.airbrake > 0.1, highG: flight.gAllowance > 1.06, psm: label === 'HIGH_AOA' || label === 'POST_STALL' || label === 'RECOVERING',
     regime: label, incidence: flight.incidenceDeg * flight.angleConfidence, alphaNormal: flight.alphaBandDeg.normal, alphaCritical: flight.alphaBandDeg.critical,

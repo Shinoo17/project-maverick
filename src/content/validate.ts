@@ -6,7 +6,8 @@ import { coreProfileOf, validateCoreProfile } from '../game/flightCore/profile'
 import { getWeapon, weaponStations, type GunProfile, type MissileProfile, type SeekerProfile } from './weapons'
 import { hitboxes, validateHitboxes } from './hitboxes'
 import { getAircraft } from './aircraft'
-import { flightMapIds } from './maps'
+import { defaultFlightMapId, findMap, flightMapIds } from './maps'
+import { isCourseLevel } from '../game/playground/course'
 import { isBotDifficulty, isBotLoadout } from '../game/bot/botSetup'
 import { presentationIds, type AircraftDefinition, type SessionConfig } from './schemas'
 
@@ -106,6 +107,11 @@ export function validateSession(config: SessionConfig) {
   if (config.targetDrone !== undefined && typeof config.targetDrone !== 'boolean' && !['still', 'racetrack', 'circle', 'flares', 'bot'].includes(config.targetDrone)) throw new Error('session.targetDrone: expected true, false, still, racetrack, circle, flares or bot')
   if (config.bot !== undefined && !(isBotDifficulty(config.bot.difficulty) && isBotLoadout(config.bot.loadout))) throw new Error('session.bot: expected a difficulty (easy, normal, hard) and a loadout (none, gun, missile, full)')
   if (config.targetDrone && config.mode !== 'playground') throw new Error('session.targetDrone: Playground only')
+  if (config.course !== undefined) {
+    if (!isCourseLevel(config.course)) throw new Error('session.course: expected easy, normal or hard')
+    if (config.mode !== 'playground') throw new Error('session.course: Playground only')
+    if (!findMap(config.mapId ?? defaultFlightMapId)?.world?.courses) throw new Error('session.course: this map has no ring courses')
+  }
   if (config.flightCore !== undefined && !isFlightCoreId(config.flightCore)) throw new Error('session.flightCore: expected legacy or new')
   if (config.flightCore !== undefined && !flightCoreAvailable(config.flightCore)) throw new Error(`session.flightCore: '${config.flightCore}' is not built yet`)
   config.aircraftIds.forEach((id, index) => {

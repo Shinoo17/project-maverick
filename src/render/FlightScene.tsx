@@ -32,6 +32,8 @@ import type { CameraRig } from './cameraRig'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { ArcadeCamera } from './ArcadeCamera'
 import { MapEnvironment } from './maps/MapEnvironment'
+import { CourseRings } from './range/CourseRings'
+import { findMap } from '../content/maps'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
 import { createBayDoors, type BayDoors } from './aircraft/bayDoors'
@@ -126,7 +128,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   useEffect(() => () => tracers.dispose(), [tracers])
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
-    const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}) })
+    const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}) })
     session.runtime = runtime; runtime.start(); runtime.pause()
     // The new core starts on the Flight Lab's tuning: patch, then rebuild the world on it.
     applyCoreTuning(session, aircraftId); if (flightCore === 'new') runtime.reset()
@@ -319,6 +321,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   return <><group ref={group}><primitive object={model} dispose={null} />{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
     <primitive object={tracers.mesh} />
     <primitive object={effects.mesh} />
+    <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
     {targetDrone && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}</>

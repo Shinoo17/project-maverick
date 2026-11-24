@@ -8,6 +8,7 @@ the player's own always, anyone else's only where the player's sensors see them 
 `seesPoint`); one chasing the player is a threat. Headings and bearings use
 the HUD's convention: degrees of atan2(z, x), 0 along +X, 90 toward +Z.
 */
+import { trainingMap } from '../content/maps'
 import { Quaternion, Vector3 } from 'three'
 import { getAircraft } from '../content/aircraft'
 import { radarContacts, radarOf, seesPoint } from '../game/combat/radar'
@@ -44,6 +45,8 @@ export interface RadarPicture {
   /** The player's heading (degrees) and position, interpolated. */
   heading: number
   position: Vec3
+  /** The range's horizontal edge (m from the centre); null on a map without one. */
+  boundaryRadius: number | null
   coneDeg: number
   rangeM: number
   contacts: RadarContactMark[]
@@ -87,7 +90,7 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
       bearing: Math.atan2(dz, dx) * degrees, range: Math.hypot(dx, position.y - p.y, dz), course: Math.atan2(velocity.z, velocity.x) * degrees })
   }
   return {
-    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless ? null : trainingMap.radius, coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

@@ -8,6 +8,7 @@ import type { RefusalTone } from '../../render/lockTone'
 import type { FlightCoreId } from '../../game/flight/core'
 import type { CameraTrace } from '../../render/cameraTrace'
 import type { CoreTuning } from '../../game/flightCore/profile'
+import type { CourseLevel } from '../../game/playground/course'
 /** 'arcade': the chase camera ported from example/flight-control (the default); 'chase': the FR2
  * rewrite camera; 'legacy': FlightCamera. The last two are kept for Flight Lab comparison. */
 export type CameraRigId = 'arcade' | 'chase' | 'legacy'
@@ -26,6 +27,8 @@ export interface FlightSession {
   targetDrone: TargetDroneMode | null
   /** The combat bot's difficulty and loadout, used while `targetDrone` is 'bot'. */
   bot: BotSetup
+  /** Training: the ring course flown (pause menu › COURSE), null for none; read when the scene creates its runtime. */
+  course: CourseLevel | null
   /** Flight Lab: the flight core the scene's runtime uses (src/game/flight/core.ts). */
   flightCore: FlightCoreId
   /** Flight Lab: the tuning panel's patch on the new core's profiles; outlives each runtime. */

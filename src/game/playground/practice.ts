@@ -1,6 +1,7 @@
 import type { AircraftState, Quat, Vec3 } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
 import { readFlight } from '../flight/readout'
+import { createCourseProgress, type CourseLevel, type CourseProgress } from './course'
 export const practiceSpawns = {
   free: { altitude: 400, speed: 130 },
   cobra: { altitude: 700, speed: 105 },
@@ -60,7 +61,8 @@ export function botSpawnPose(player: AircraftState): { position: Vec3; heading: 
     orientation: facing(-fx, -fz),
   }
 }
-export function createPracticeState() { return { rings: 0, pitch: 0, roll: 0, yaw: 0, brakeSeconds: 0, highGDegrees: 0, recovered: false, wasLow: false, highAoaPeak: 0, highAoaRecoveries: 0 } }
+/** `course`: the ring course flown this session (course.ts), or none. */
+export function createPracticeState(course?: CourseLevel | null) { return { course: (course ? createCourseProgress(course) : null) as CourseProgress | null, rings: 0, pitch: 0, roll: 0, yaw: 0, brakeSeconds: 0, highGDegrees: 0, recovered: false, wasLow: false, highAoaPeak: 0, highAoaRecoveries: 0 } }
 export type PracticeState = ReturnType<typeof createPracticeState>
 export function stepPractice(p: PracticeState, s: AircraftState, c: PilotCommand, previousX: number, dt: number) {
   p.pitch += Math.abs(c.pitch) * dt; p.roll += Math.abs(c.roll) * dt; p.yaw += Math.abs(c.yaw) * dt

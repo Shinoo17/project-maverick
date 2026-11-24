@@ -168,13 +168,13 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
           airExplosion(layers, clock, entity.position, entity.velocity, random, scaleAt(entity.position))
           const wreck = createWreck(entity, clock, deaths++)
           own = { wreck, trail: createTrail(), view: { position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone(), landed: false, landedNow: false } }
-        } else if (event.cause === 'terrain') groundExplosion(layers, clock, { ...entity.position, y: GROUND_Y + 2 }, random)
+        } else if (event.cause === 'terrain') groundExplosion(layers, clock, { ...entity.position, y: Math.max(GROUND_Y + 2, entity.position.y) }, random)
         continue
       }
       if (event.cause === 'weapon') {
         airExplosion(layers, clock, entity.position, entity.velocity, random, scaleAt(entity.position))
         startWreck(entity, clock)
-      } else if (event.cause === 'terrain') groundExplosion(layers, clock, { ...entity.position, y: GROUND_Y + 2 }, random)
+      } else if (event.cause === 'terrain') groundExplosion(layers, clock, { ...entity.position, y: Math.max(GROUND_Y + 2, entity.position.y) }, random)
     }
     const dt = lastClock === null ? 0 : Math.max(0, clock - lastClock)
     lastClock = clock

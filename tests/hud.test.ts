@@ -101,7 +101,10 @@ describe('stall advisories', () => {
     expect(flightWarning(state)).toBe('hudStallRecovering')
     state.position.y = 50
     expect(flightWarning(state)).toBe('lowAltitude')
+    // The flat range has no edge: only a map with one warns near it.
     state.position.x = 7000
+    expect(flightWarning(state)).toBe('lowAltitude')
+    state.boundless = false
     expect(flightWarning(state)).toBe('boundaryWarning')
   })
 
@@ -136,7 +139,7 @@ describe('stall advisories', () => {
     expect(flightWarning(state)).toBeNull()
     state.position.y = 50
     expect(flightWarning(state)).toBe('lowAltitude')
-    state.position.x = 7000
+    state.position.x = 7000; state.boundless = false
     expect(flightWarning(state)).toBe('boundaryWarning')
     state.alive = false
     expect(flightWarning(state)).toBeNull()

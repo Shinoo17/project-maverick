@@ -113,7 +113,7 @@ export function stepCoreFlight(state: AircraftState, command: PilotCommand, dt: 
   })
 
   if (state.position.y <= 3) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
-  if (Math.hypot(state.position.x, state.position.z) >= trainingMap.radius || state.position.y >= trainingMap.radius) {
+  if (!state.boundless && Math.hypot(state.position.x, state.position.z) >= trainingMap.radius || state.position.y >= trainingMap.radius) {
     state.alive = false; state.stopReason = 'boundary'
   }
 }

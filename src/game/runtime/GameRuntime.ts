@@ -32,6 +32,9 @@ import { getFlightProfile, flightProfileVersion } from '../flight/profile'
 import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
+import { defaultFlightMapId, getMap } from '../../content/maps'
+import { hitsRock } from '../../content/maps/canyon'
+import { stepCourse, type CourseLevel } from '../playground/course'
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
@@ -71,6 +74,8 @@ export class GameRuntime {
   // a session setting, exported with the replay. `tunedTick` is the last tick it changed on.
   private coreTuning: CoreTuning = {}
   private tunedTick = 0
+  // What the map adds to the simulation (MapDefinition.world): no edge, solid canyon, courses.
+  private mapWorld: { boundless?: boolean; canyon?: boolean; courses?: boolean }
 
   constructor(config: SessionConfig) {
     validateSession(config)
@@ -80,10 +85,12 @@ export class GameRuntime {
       // `true` from older sessions is the still drone.
       ...(config.targetDrone ? { targetDrone: config.targetDrone === true ? 'still' as const : config.targetDrone } : {}),
       ...(config.bot === undefined ? {} : { bot: { ...config.bot } }),
+      ...(config.course === undefined ? {} : { course: config.course }),
       ...(config.flightOverrides === undefined ? {} : { flightOverrides: structuredClone(config.flightOverrides) }),
       // Absent and 'legacy' are the same core; only another one is kept, so older sessions and replays read unchanged.
       ...(config.flightCore === undefined || config.flightCore === 'legacy' ? {} : { flightCore: config.flightCore }) }
     this.core = getFlightCore(this.config.flightCore)
+    this.mapWorld = getMap(this.config.mapId ?? defaultFlightMapId).world ?? {}
     this.world = this.createWorld()
   }
 
@@ -95,7 +102,7 @@ export class GameRuntime {
       const { position, heading, orientation } = botSpawnPose(aircraft[0])
       aircraft.push(this.createDrone(position, heading, orientation, 0))
     } else if (this.config.targetDrone) aircraft.push(this.createDrone({ x: targetDrone.ahead, y: spawn.altitude + targetDrone.above, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, 0))
-    return { tick: 0, practice: createPracticeState(), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1 }
+    return { tick: 0, practice: createPracticeState(this.config.course), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1 }
   }
   /** A still drone keeps `orientation`; a moving one starts its path at `position`, heading `heading`, on `tick`. */
   private createDrone(position: Vec3, heading: Vec3, orientation: AircraftState['orientation'], tick: number) {
@@ -137,6 +144,7 @@ export class GameRuntime {
     const speedLimits = resolveSpeedLimits(flight, this.config.flightOverrides?.[aircraftId])
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
+      ...(this.mapWorld.boundless ? { boundless: true } : {}),
       stores: fullArmament(getAircraft(aircraftId)), gun: createGunState(gunOf(aircraftId).weapon.id),
       position,
       orientation: { x: 0, y: 0, z: 0, w: 1 },
@@ -200,10 +208,16 @@ export class GameRuntime {
         }
         if (entity.id === 'aircraft-1' && this.track.length < 3600) this.track.push(structuredClone(safe))
         for (let substep = 0; substep < 2; substep++) {
-          const previousX = entity.position.x
+          const previous = { ...entity.position }
           if (!entity.alive) break
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
-          if (entity.id === 'aircraft-1') stepPractice(this.world.practice, entity, safe, previousX, FLIGHT_STEP)
+          // The map's own solid ground (the canyon's mesa and tunnel roofs), for every core alike.
+          if (entity.alive && this.mapWorld.canyon && hitsRock(entity.position.x, entity.position.y, entity.position.z)) {
+            entity.alive = false; entity.stopReason = 'terrain'
+          }
+          if (entity.id !== 'aircraft-1') continue
+          stepPractice(this.world.practice, entity, safe, previous.x, FLIGHT_STEP)
+          if (entity.alive && this.world.practice.course) stepCourse(this.world.practice.course, previous, entity.position, FLIGHT_STEP)
         }
       }
       // After every aircraft has moved, and before missiles fly, so seekers see this tick's decoys.
@@ -358,6 +372,15 @@ export class GameRuntime {
     if (this.status === 'disposed') return
     const { targetDrone: _, bot: __, ...rest } = this.config
     const next = mode ? { ...rest, targetDrone: mode, ...(mode === 'bot' && bot ? { bot: { ...bot } } : {}) } : rest
+    validateSession(next)
+    this.config = next
+    this.reset()
+  }
+  /** Training: sets the ring course (null for none), then restarts the flight like reset(). */
+  setCourse(level: CourseLevel | null) {
+    if (this.status === 'disposed') return
+    const { course: _, ...rest } = this.config
+    const next = level ? { ...rest, course: level } : rest
     validateSession(next)
     this.config = next
     this.reset()

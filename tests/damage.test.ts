@@ -89,7 +89,8 @@ describe('damage and death in the runtime', () => {
     // Straight and level until the range ends.
     ['boundary', () => 0],
   ] as const)('reports a stop at the %s once, with no source', (cause, pitch) => {
-    const runtime = new GameRuntime({ mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'] })
+    // The flat range has no edge; a dev-grid map keeps the 8 km one.
+    const runtime = new GameRuntime({ mode: 'playground', mapId: cause === 'boundary' ? 'mountains' : 'flat-range', aircraftIds: ['f22'] })
     runtime.start()
     const events: GameEvent[] = []
     for (let frame = 0; frame < 60 * 70; frame++) {
