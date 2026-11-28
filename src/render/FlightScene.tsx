@@ -217,9 +217,11 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       // same camera, so the × stays a place on the screen; once the lock holds, the × rides the
       // direction itself (placed below, through this frame's camera).
       const input = session.input, steered = input.screenAim
-      if (steered && !input.aimHeld) input.readCursor(camera)
+      // While the view eases home from a free look the × steers through the look-free chase view.
+      const aimView = rig.lookingAway ? steadyView : camera as PerspectiveCamera
+      if (steered && !input.aimHeld) input.readCursor(aimView)
       stepGunLock(gunLock, { level: input.mouse.aimAssist, shooter, target, mount, aim: steered ? input.cursorAim.dir : input.aim.direction, dt: frameDt })
-      if (steered && !input.aimHeld && !gunLock.locked && gunLock.charging) input.placeCursor(camera as PerspectiveCamera)
+      if (steered && !input.aimHeld && !gunLock.locked && gunLock.charging) input.placeCursor(aimView)
       input.aimHeld = steered && gunLock.locked
       if (session.running) assisting.current = gunLock.locked
     } else { releaseGunLock(gunLock); session.input.aimHeld = false }
@@ -242,19 +244,23 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.
     // The chase shot's view, so neither shake nor a view easing back from a free look can skew it.
     const lens = camera as PerspectiveCamera
-    steadyView.position.copy(camera.position); steadyView.quaternion.copy(rig.chase)
+    steadyView.position.copy(rig.chasePosition ?? camera.position); steadyView.quaternion.copy(rig.chase)
     if (steadyView.fov !== lens.fov || steadyView.aspect !== lens.aspect) { steadyView.fov = lens.fov; steadyView.aspect = lens.aspect; steadyView.near = lens.near; steadyView.far = lens.far; steadyView.updateProjectionMatrix() }
     steadyView.updateMatrixWorld()
     session.input.setView(steadyView)
     // Screen steering: the × the gun lock holds is drawn on its direction; then the ray through the ×
     // for the next commands, and the lens it was read through.
     session.input.setViewport(size.width, size.height)
-    if (steered) session.input.settleCursor(camera)
-    if (steered && session.input.aimHeld) session.input.placeCursor(lens)
+    // Screen steering reads the × through the drawn camera, or through the look-free chase view while
+    // the picture eases home from a free look (the controls answer at once, not once it is home).
+    const steerView = rig.lookingAway ? steadyView : lens
+    if (steered) session.input.settleCursor(steerView)
+    if (steered && session.input.aimHeld) session.input.placeCursor(steerView)
+    if (steered) session.input.resumeCursor(steadyView)
     // The hand steers along the horizon where the view only leans with the bank (control/levelView.ts).
     session.input.levelView = !wreck && session.camera.mode !== 'aircraft'
-    const steerAt = steered && state.alive ? session.input.steerPoint(camera) : null
-    session.input.cursorRay = steerAt ? cursorRay(camera, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
+    const steerAt = steered && state.alive ? session.input.steerPoint(steerView) : null
+    session.input.cursorRay = steerAt ? cursorRay(steerView, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
     session.input.setLens(lens.fov)
     const hits = runtime.drainHits(), events = runtime.drainEvents()
     // The player's bay doors open for each missile leaving them.
@@ -306,7 +312,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // rendered, interpolated pose through the same camera every frame; React only
     // receives the 10 Hz telemetry below for text status.
     indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker,
-      aim: !aiming || steered && rig.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
+      aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
     if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick) }
     // Counted over wall time while flying only; the window restarts on resume.

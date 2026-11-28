@@ -144,6 +144,13 @@ export class ArcadeChase {
   private readonly boom = new THREE.Quaternion();
   private readonly place = new THREE.Quaternion();
   private readonly _lq = new THREE.Quaternion();
+  /**
+   * The steady view without the free look: where the camera would sit and look with the look
+   * turn at zero. Mouse aim and screen steering read this one, so the controls answer the moment
+   * the look key is let go, while the picture is still easing home.
+   */
+  readonly chaseQuaternion = new THREE.Quaternion();
+  readonly chasePosition = new THREE.Vector3();
   private readonly _q = new THREE.Quaternion();
   private readonly _v = new THREE.Vector3();
   private readonly _f = new THREE.Vector3();
@@ -437,6 +444,18 @@ export class ArcadeChase {
       if (h < G.soft) cam.position.y += softFloor(h, G.min, G.soft) - h;
     }
     steady.position.copy(cam.position);
+    // The look-free pose: the offset turned back off the look, with the same lift off the ground.
+    this.chaseQuaternion.copy(this.rig).multiply(FLIP);
+    this.chasePosition
+      .copy(this.offset)
+      .applyQuaternion(this._lq.copy(place).invert())
+      .applyQuaternion(this.boom)
+      .add(t.position);
+    if (this.ground) {
+      const G = CAMERA.groundClearance;
+      const h = this.chasePosition.y - this.ground(this.chasePosition.x, this.chasePosition.z);
+      if (h < G.soft) this.chasePosition.y += softFloor(h, G.min, G.soft) - h;
+    }
 
     // Dynamic FOV: wider with speed, plus a kick while the speed is changing.
     const K = CAMERA.fovKick;

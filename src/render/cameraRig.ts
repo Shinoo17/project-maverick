@@ -24,6 +24,8 @@ export interface CameraRig {
   trace: CameraTrace | null
   /** The chase shot before the look turn. Mouse aim and the × steer by this view. */
   readonly chase: Quaternion
+  /** Where the camera sits before the look turn, when the rig moves it with the look. */
+  readonly chasePosition?: Vector3
   /** True while the view is turned off the chase shot, including while it eases back. */
   readonly lookingAway: boolean
   reset(): void
