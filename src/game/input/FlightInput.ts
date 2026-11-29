@@ -8,7 +8,9 @@ import { FlightControls, type ControlKeys } from '../control/ControlAxes'
 import { ControlMixer } from '../control/ControlMixer'
 import { MouseAim } from '../control/MouseAim'
 import { aimAtRay, createInstructor, followTarget, instruct, measureAim, resetInstructor, settleAim, trackLead, type CursorRay } from '../control/Instructor'
-import { drawnReticle, gunMountOf, type GunMount } from '../combat/gunSolution'
+import { drawnReticle, gunMountOf, solveGun, type GunMount } from '../combat/gunSolution'
+import { rangeShare } from '../combat/aimAssist'
+import { applyGunAssist, createGunAssist, gunAssistTuning, handShare, resetGunAssist, stepGunAssist } from '../combat/gunAssist'
 import { StateAircraft } from '../control/controlAircraft'
 import { defaultMouseSettings, type MouseSettings } from '../control/mouseSettings'
 import { levelOffset } from '../control/levelView'
@@ -108,6 +110,19 @@ export class FlightInput {
   /** Screen steering: the world direction under the ×, for the gun lock (the flight scene reads it
    * off the × each frame; while the lock holds, the mouse turns it and the × is drawn on it). */
   readonly cursorAim = new MouseAim()
+  /** Gun assist prototype (gunAssist.ts), when `mouse.assistModel` is 'proto'. Its `weight` is the share it acts with now. */
+  readonly gunAssist = createGunAssist()
+  /** The prototype assist runs (mouse preset, 'proto' model). */
+  get protoAssist() { return this.mouse.assistModel === 'proto' }
+  // Prototype assist: hand motion since the assist last stepped (pixels of mouse, after sensitivity), and
+  // the carry it last gave the × under screen steering (rad/s, world), for the instructor's feed-forward.
+  private handPx = 0
+  private readonly cursorCarry = new Vector3()
+  private cursorFeed = 0
+  private leadPixel: { px: number; py: number } | null = null
+  // Prototype assist: the carry this tick (rad/s, world, weighted), and the aim turned ahead along it for the instructor.
+  private readonly carryNow = new Vector3()
+  private readonly ahead = new Vector3()
 
   /** Keyboard axes and what the aircraft flies (example: FlightControls → ControlMixer). */
   readonly controls = new FlightControls()
@@ -201,6 +216,7 @@ export class FlightInput {
     this.mouseGun = false; this.nextTarget = false; this.select = null; this.launch = false; this.dispense = false
     this.held.clear(); this.latched.clear(); this.controls.reset(); this.stepTick = -1; this.resync = true
     this.pose = null; this.look = { yaw: 0, pitch: 0 }; this.viewAway = false; this.lookWasHeld = this.lookReleased = false; this.gunTracking = false; this.aimHeld = false; this.target = null; this.cursor.px = this.cursor.py = 0; this.cursorRay = null; this.lensFov = 0; resetInstructor(this.instructor)
+    resetGunAssist(this.gunAssist); this.leadPixel = null; this.handPx = 0; this.cursorCarry.set(0, 0, 0); this.cursorFeed = 0
   }
 
   /** The rendered view the mouse aims through, without shake or free look (the chase shot). */
@@ -224,6 +240,12 @@ export class FlightInput {
     }
     if (this.resync || !this.view || !this.pose?.alive) return
     this.mixer.aim.level = this.cursorAim.level = this.levelView
+    // Prototype assist: the hand's motion is measured, and scaled down near the lead (friction).
+    if (this.protoAssist && !this.mixer.stickMode) {
+      this.handPx += Math.hypot(x, y) * this.mouse.sensitivity
+      const share = handShare(this.gunAssist, this.mouse.aimAssist)
+      x *= share; y *= share
+    }
     const k = this.mouse.sensitivity
     // Sideways motion only: a move up or down with a few stray pixels across is not a move against the bank.
     if (Math.abs(x) > 2 * Math.abs(y)) this.handAside += x * k * MOUSE.sensitivityDegPerPx
@@ -287,6 +309,47 @@ export class FlightInput {
     this.holdCursor()
   }
   /*
+  Prototype assist under screen steering, once per rendered frame, after the hand's motion and
+  before the cursor ray is taken, through the camera the hand saw (world matrix current). The ×
+  is moved in pixels: carried by the lead's own motion as it shows on this frame's picture (not
+  by the camera's turn, which a × fixed on the window already follows), and pulled toward the
+  lead's marker while the trigger is held.
+  */
+  assistCursor(camera: PerspectiveCamera, dt: number) {
+    const pose = this.pose, target = this.target?.alive && !this.lookingAway ? this.target : null
+    if (!this.protoAssist || !this.screenAim || this.mixer.stickMode || this.resync || !pose?.alive || !(dt > 0)) { this.cursorFeed = 0; this.cursorCarry.set(0, 0, 0); this.handPx = 0; return }
+    const handDeg = this.handPx * (this.lensFov > 0 ? this.lensFov : 60) / this.height
+    this.handPx = 0
+    this.readCursor(camera)
+    const eye = this.scratch.setFromMatrixPosition(camera.matrixWorld).clone()
+    const result = stepGunAssist(this.gunAssist, { level: this.mouse.aimAssist, shooter: pose, target, mount: this.gunOf(pose.aircraftId), frame: 'eye', eye,
+      aim: this.cursorAim.dir, dt, firing: this.triggerHeld, handDegPerSecond: handDeg / dt, maxRate: this.aircraft.rateLimits(this.limits).x })
+    this.cursorFeed = result.weight; this.cursorCarry.copy(result.carry)
+    const last = this.leadPixel
+    this.leadPixel = null
+    if (!result.lead) return
+    const pixel = (dir: Vector3) => {
+      const at = eye.clone().addScaledVector(dir, 1000).project(camera)
+      return at.z > 1 || !Number.isFinite(at.x) ? null : { px: at.x * this.width / 2, py: -at.y * this.height / 2 }
+    }
+    const lead = pixel(result.lead)
+    this.leadPixel = lead
+    if (result.weight <= 0 || !lead) return
+    // Carried by the lead's motion on the window since the last frame (its own and the camera's turn
+    // together: a × fixed on the window has to make up both), at the carry's share, within the jet's rate.
+    if (last) {
+      const share = this.mouse.aimAssist === 'off' ? 0 : gunAssistTuning.levels[this.mouse.aimAssist].carry * result.weight
+      let dx = (lead.px - last.px) * share, dy = (lead.py - last.py) * share
+      const most = this.aircraft.rateLimits(this.limits).x * MathUtils.RAD2DEG * dt * this.height / (this.lensFov > 0 ? this.lensFov : 60)
+      const length = Math.hypot(dx, dy)
+      if (length > most) { dx *= most / length; dy *= most / length }
+      this.cursor.px += dx; this.cursor.py += dy
+    }
+    if (result.pull > 0) { this.cursor.px += (lead.px - this.cursor.px) * result.pull; this.cursor.py += (lead.py - this.cursor.py) * result.pull }
+    this.holdCursor()
+  }
+
+  /*
   Screen steering, once per rendered frame, after the camera is placed: after a re-sync (the
   pointer taken, a respawn) the × starts on the gun reticle as `camera` draws it. The reticle is
   not in the middle of the window (the chase camera sits above the jet, so the reticle shows a few
@@ -332,7 +395,11 @@ export class FlightInput {
     const pose = this.pose
     if (!pose) return NEUTRAL
     const lim = this.aircraft.rateLimits(this.limits)
-    return instruct(this.instructor, this.mixer.aim.dir, pose, { pitch: lim.x, yaw: lim.y, roll: lim.z }, dt, this.controls.rollAxis.active, this.takeHandAside())
+    // Prototype assist: the instructor flies the aim turned ahead along the carry by its own lag.
+    let aim = this.mixer.aim.dir
+    const turn = this.carryNow.length() * gunAssistTuning.aheadSeconds
+    if (turn > 1e-9) aim = this.ahead.copy(aim).applyAxisAngle(this.scratch.copy(this.carryNow).normalize(), turn)
+    return instruct(this.instructor, aim, pose, { pitch: lim.x, yaw: lim.y, roll: lim.z }, dt, this.controls.rollAxis.active, this.takeHandAside())
   }
 
   command(tick: number, entityId: string, preset: InputPreset) {
@@ -393,14 +460,49 @@ export class FlightInput {
     // Not while looking away: the jet holds its course.
     if (steered && !this.lookingAway && !mixer.stickMode) {
       if (this.aimHeld) aim.copy(this.cursorAim.dir)
-      else if (this.cursorRay) restOnNose(aimAtRay(aim, pose, this.cursorRay, mount, target), pose)
+      else if (this.cursorRay) {
+        aimAtRay(aim, pose, this.cursorRay, mount, target)
+        // The rest is for a hand off the mouse; while the prototype assist holds the × on a lead it would pull the nose off it.
+        if (!(this.protoAssist && this.cursorFeed > 0)) restOnNose(aim, pose)
+      }
     }
     // The aim's own turn, for the instructor's feed-forward: the hand's (and the gun lock's) under
     // world aim; under screen steering the lead's while the × is on it. A key flying the nose is no turn.
+    const proto = flying && this.protoAssist
+    // Prototype assist under world aim: the aim is carried and pulled here, before it is measured,
+    // so the instructor reads the carry as the aim's own turn and feeds it forward.
+    if (proto && !steered && !mixer.stickMode) {
+      const handDeg = this.handPx * MOUSE.sensitivityDegPerPx
+      this.handPx = 0
+      const result = stepGunAssist(this.gunAssist, { level: this.mouse.aimAssist, shooter: pose, target, mount, frame: 'nose', aim, dt,
+        firing: this.triggerHeld, handDegPerSecond: handDeg / dt, maxRate: this.aircraft.rateLimits(this.limits).x })
+      applyGunAssist(aim, result, dt)
+      this.carryNow.copy(result.carry)
+    }
+    if (!proto || mixer.stickMode) this.carryNow.set(0, 0, 0)
+    else if (steered) this.carryNow.copy(this.cursorCarry)
     measureAim(this.instructor, aim, dt, steered && !this.aimHeld || axes.pitchAxis.active || axes.yawAxis.active)
-    if (steered && !this.aimHeld) trackLead(this.instructor, aim, pose, target, mount, dt)
-    else this.instructor.tracking = 0
-    followTarget(this.instructor, aim, pose, target, mount, dt)
+    if (proto) {
+      // No lead tracking, no close-in follow, no gain boost and no banking for it: the instructor flies
+      // the aim in its direct range. Under screen steering the × the assist carries is fed forward at
+      // the carry's own rate (the aim read off the × has no turn of its own).
+      this.instructor.tracking = 0; this.instructor.following = 0
+      if (steered) this.instructor.rate.copy(this.cursorCarry)
+    } else {
+      if (steered && !this.aimHeld && this.mouse.leadTracking) {
+        trackLead(this.instructor, aim, pose, target, mount, dt)
+        // The lead's turn is fed forward only where the rounds reach, fading out with the other aids'
+        // range (assistRange). Past it the raw lead swings on the target's acceleration and rolled the
+        // jet from side to side in a head-on pass from 4 km (2026-11-29).
+        if (target) {
+          const solution = solveGun(pose, mount, target)
+          const gate = solution?.reachable ? rangeShare(solution.range) : 0
+          this.instructor.tracking *= gate; this.instructor.rate.multiplyScalar(gate)
+        }
+      } else this.instructor.tracking = 0
+      if (this.mouse.closeFollow) followTarget(this.instructor, aim, pose, target, mount, dt)
+      else this.instructor.following = 0
+    }
     mixer.step(this.aircraft, dt, fcs ? { mode: fcs.mode, wHigh: fcs.wHigh } : { mode: psm ? 'PSM' : 'NORMAL', wHigh: 1 })
     // After the mixer's syncs and limits, which follow the jet and are not the aim's own turn.
     settleAim(this.instructor, aim)

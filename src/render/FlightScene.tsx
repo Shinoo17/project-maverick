@@ -227,7 +227,12 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // the hand on the mouse: the cursor held on the target charges a lock that puts it on the lead.
     // Looking away, flying the PSM virtual stick, or without a live aim, there is no lock. The aim
     // is the input, not the record: replays keep the commands.
-    if (session.preset === 'mouse') {
+    if (session.preset === 'mouse' && session.input.protoAssist) {
+      // Gun assist prototype (gunAssist.ts): no lock. World aim is assisted in the command tick;
+      // screen steering's × is moved below, once this frame's camera is placed.
+      releaseGunLock(gunLock); session.input.aimHeld = false
+      if (session.running) assisting.current = session.input.gunAssist.weight > 0
+    } else if (session.preset === 'mouse') {
       const drawnTarget = wreck || !state.alive || session.input.lookingAway || session.input.virtualStick || !session.input.aim.synced ? null
         : between(previousWorld.current, world.current, entity => entity.id === state.targeting.targetId, alpha)
       const shooter = { ...state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity }
@@ -278,6 +283,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     if (steered) session.input.settleCursor(steerView)
     if (steered && session.input.aimHeld) session.input.placeCursor(steerView)
     if (steered) session.input.resumeCursor(steadyView)
+    if (steered && session.input.protoAssist) session.input.assistCursor(steerView, session.running ? Math.min(dt, 0.1) * session.timeScale : 0)
     // The hand steers along the horizon where the view only leans with the bank (control/levelView.ts).
     session.input.levelView = !wreck && session.camera.mode !== 'aircraft'
     const steerAt = steered && state.alive ? session.input.steerPoint(steerView) : null
