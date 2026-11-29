@@ -237,8 +237,8 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   }
   /** After a death: a fresh flight, flying at once. A match never comes here: it respawns on its own. */
   function respawn() { resetFlight(); void begin() }
-  // The match's enemy, for the asset retry and the identity line.
-  const enemyId = match?.roster.find(slot => slot.team === 'enemy')?.aircraftId
+  // The match's enemies, for the pause menu's match line.
+  const enemyIds = match?.roster.filter(slot => slot.team === 'enemy').map(slot => slot.aircraftId) ?? []
   /** Sets the opponent slot and restarts the flight. Choosing the bot turns the drone off, and the other way round. */
   function chooseOpponent(nextDrone: DroneChoice, nextBot: BotChoice, nextLoadout: BotLoadout) {
     setDrone(nextDrone); setBot(nextBot); setLoadout(nextLoadout)
@@ -328,10 +328,10 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         lede={!webgl ? t('unsupportedHint') : failed ? t('errorHint') : undefined}
         ready={ready} pointerError={pointerError}
         launch={failed
-          ? { ref: launch, retry: true, disabled: false, label: t('retry'), onClick: () => { retryAircraftAsset(modelUrl(getAircraft(aircraftId))); if (targetDrone || enemyId) retryAircraftAsset(modelUrl(getAircraft(enemyId ?? droneSpawn.aircraftId))); setReady(false); setFailed(false); setRetry(x => x + 1) } }
+          ? { ref: launch, retry: true, disabled: false, label: t('retry'), onClick: () => { retryAircraftAsset(modelUrl(getAircraft(aircraftId))); if (match) for (const slot of match.roster.slice(1)) retryAircraftAsset(modelUrl(getAircraft(slot.aircraftId))); else if (targetDrone) retryAircraftAsset(modelUrl(getAircraft(droneSpawn.aircraftId))); setReady(false); setFailed(false); setRetry(x => x + 1) } }
           : { ref: launch, retry: false, disabled: !ready || !webgl, label: !ready && webgl ? t('flightLoading') : stopped ? t('respawn') : hasStarted ? t('resumeFlight') : t('beginFlight'), onClick: () => stopped ? respawn() : void begin() }}
         onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={match ? routes.pve : routes[flightReturnRoute()]} onLeave={pause}
-        match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${getAircraft(enemyId!).designation} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
+        match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${[...new Set(enemyIds)].map(id => getAircraft(id).designation).join(' + ')} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
         course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}

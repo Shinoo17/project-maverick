@@ -56,6 +56,7 @@ import type { Missile } from '../combat/missiles'
 import { rwrPicture, type RwrThreat } from '../combat/rwr'
 import { botHasGun, botHasMissiles, type BotDifficulty, type BotLoadout } from './botSetup'
 import { isHostile } from '../combat/teams'
+import { teammatesOf } from '../combat/datalink'
 
 export type BotTactic = 'patrol' | 'engage' | 'evade' | 'extend' | 'defend'
 
@@ -87,6 +88,9 @@ export type { BotDifficulty, BotLoadout }
 export const botRules = {
   sensorRange: 8000,
   memorySeconds: 4,
+  /** Teamwork in picking a contact (perceive): each teammate already on it adds this share to its
+   * range; one after a teammate counts at this share of its range. */
+  crowdWeight: 0.6, helpWeight: 0.6,
   /** Decisions per second, spread across bots by index. */
   decisionHz: 10,
   /** Patrol: a square of waypoints around the range centre, at this altitude. */
@@ -259,15 +263,40 @@ function contactNow(contact: BotContact, tick: number) {
   }
 }
 
-/** The nearest live aircraft within sensor range, other than the bot. Teams come later (doc 07, IFF). */
-function perceive(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], tick: number) {
-  let best: AircraftState | null = null, bestRange: number = botRules.sensorRange
+/** Who each aircraft is after, by id: a bot's contact, else its radar target. Taken once before
+ * any bot decides in a tick, so no bot reads a choice another made in the same tick and the order
+ * bots are asked in never changes what they do. */
+export type Engagements = ReadonlyMap<string, string | null>
+export function engagementsOf(aircraft: readonly AircraftState[]): Engagements {
+  return new Map(aircraft.map(entity => [entity.id, entity.alive ? entity.bot?.contact?.id ?? entity.targeting.targetId : null]))
+}
+
+/** The best hostile within sensor range of the bot or, over the team datalink, of any living
+ * teammate: the nearest to the bot, weighed by teamwork (M3). Each teammate
+ * already on a contact makes it look `crowdWeight` farther, so two bots spread over two enemies
+ * rather than both chasing one; an enemy after one of the bot's teammates looks `helpWeight` as
+ * far, so a bot turns to help a wingman in trouble (an ally bot covers the player). Neither
+ * applies without teams (Playground). */
+function perceive(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], tick: number, engagements: Engagements) {
+  let best: AircraftState | null = null, bestScore = Infinity
+  // The datalink (datalink.ts): a teammate's sensors count as the bot's own.
+  const mates = teammatesOf(self, aircraft)
+  const teammate = (id: string | null | undefined) => {
+    if (!id || id === self.id || self.team === undefined) return false
+    return aircraft.some(entity => entity.id === id && entity.alive && entity.team === self.team)
+  }
   for (const entity of aircraft) {
     if (entity.id === self.id || !entity.alive || !isHostile(self, entity)) continue
     const range = Math.hypot(entity.position.x - self.position.x, entity.position.y - self.position.y, entity.position.z - self.position.z)
-    // The one already tracked wins ties within 20%, so the bot does not swap targets every decision.
-    const score = entity.id === bot.contact?.id ? range * 0.8 : range
-    if (score < bestRange) { best = entity; bestRange = score }
+    // The one already tracked wins ties within 20%, so the bot does not swap targets every decision
+    // (and holds it out to 1.25 × the sensor range).
+    const held = range * (entity.id === bot.contact?.id ? 0.8 : 1)
+    const linked = mates.some(mate => Math.hypot(entity.position.x - mate.position.x, entity.position.y - mate.position.y, entity.position.z - mate.position.z) < botRules.sensorRange)
+    if (held >= botRules.sensorRange && !linked) continue
+    let crowd = 0
+    for (const [id, on] of engagements) if (on === entity.id && teammate(id)) crowd++
+    const score = held * (1 + botRules.crowdWeight * crowd) * (teammate(engagements.get(entity.id)) ? botRules.helpWeight : 1)
+    if (score < bestScore) { best = entity; bestScore = score }
   }
   if (best) bot.contact = { id: best.id, aircraftId: best.aircraftId, position: { ...best.position }, velocity: { ...best.velocity }, acceleration: { ...best.acceleration }, tick }
   else if (bot.contact && (tick - bot.contact.tick) * WORLD_STEP > botRules.memorySeconds) bot.contact = null
@@ -331,8 +360,8 @@ function velocityFrame(v: Vec3) {
   return new Quaternion().setFromUnitVectors(new Vector3(1, 0, 0), FLAT.normalize())
 }
 
-function decide(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], missiles: readonly Missile[], tick: number) {
-  perceive(bot, self, aircraft, tick)
+function decide(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], missiles: readonly Missile[], tick: number, engagements: Engagements) {
+  perceive(bot, self, aircraft, tick, engagements)
   perceiveThreats(bot, self, aircraft, missiles, tick)
   const next = wanted(bot, self, tick)
   if (next === bot.tactic) { bot.pending = null; return }
@@ -548,11 +577,11 @@ function dispense(bot: BotState, self: AircraftState, tick: number) {
 
 /** One tick of a bot: decisions at 10 Hz, steering and trigger every tick. `index` spreads decisions across bots.
  * `missiles` are those in flight, for its warning gear. */
-export function botCommand(bot: BotState, steering: MouseAim, self: AircraftState, aircraft: readonly AircraftState[], tick: number, index = 0, missiles: readonly Missile[] = []): PilotCommand {
+export function botCommand(bot: BotState, steering: MouseAim, self: AircraftState, aircraft: readonly AircraftState[], tick: number, index = 0, missiles: readonly Missile[] = [], engagements?: Engagements): PilotCommand {
   const command = neutralCommand(tick, self.id)
   if (!self.alive) return command
   const period = Math.round(1 / (botRules.decisionHz * WORLD_STEP))
-  if ((tick + index) % period === 0) decide(bot, self, aircraft, missiles, tick)
+  if ((tick + index) % period === 0) decide(bot, self, aircraft, missiles, tick, engagements ?? engagementsOf(aircraft))
   if (bot.pending && tick >= bot.pending.at) {
     if (bot.pending.tactic === 'evade') bot.breakSide = breakSide(self)
     switchTo(bot, bot.pending.tactic, tick)

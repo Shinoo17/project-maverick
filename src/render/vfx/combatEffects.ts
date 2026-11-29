@@ -45,7 +45,8 @@ import { flareHeat } from '../../game/combat/countermeasures'
 import { createParticleLayer } from './particles'
 import { advanceWreck, createWreck, type Wreck } from './wreck'
 
-export const WRECK_SLOTS = 2
+/** Four, one per aircraft in a 2v2: a wreck falls 14–35 s, longer than a respawn. */
+export const WRECK_SLOTS = 4
 const MAX_HITS_PER_FRAME = 6
 /** Metres a hit effect is drawn toward the camera from the hit point. */
 const HIT_LIFT = 2.5

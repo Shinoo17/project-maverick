@@ -173,6 +173,24 @@ match?: {
 
 **ผ่านเมื่อ:** 2v2 เล่นจนจบ เพื่อนไม่ยิงกันเอง ไม่มีใครล็อกเพื่อน fps อยู่ใน budget
 
+**สถานะ (2026-11-30): สร้างแล้ว ยังไม่ commit บน branch `feat/match-loop`**
+- Roster N ลำใน runtime มีตั้งแต่ M0 (`aircraft-1..n`) ไม่ได้ใช้ `drone-1`; M3 เปิด `playableTeamSize = teamSizeRange.max` (2) PVE Setup ที่บันทึก 2v2 ได้ ALLY-1 และ BOT-1/BOT-2 จริง
+- Renderer: `MatchAircraft` (ใน `TargetDrone.tsx`) วาดทุก slot ยกเว้นผู้เล่น หนึ่ง view ต่อ slot id ตาม `aircraftId` และสีเครื่องเอง เอียงสีเล็กน้อยตามทีม (เพื่อนฟ้า ศัตรูแดง, 22% + glow 0.12) ให้เครื่องแบบเดียวกันคนละทีมแยกได้; ทุก slot มี spawn shield ของตัวเอง; `WRECK_SLOTS` 2 → 4; Playground `drone-1` เหมือนเดิม
+- Vapor (CondensationVolume) ยังวาดเฉพาะผู้เล่น ตามที่แผนยอมไว้; เสียงเครื่องลำอื่นใน `flightSound` แยก voice และ fly-by ตาม entity id อยู่แล้ว (อ่านโค้ดยืนยัน)
+- มิสไซล์ยังจุดชนวนใกล้เพื่อนได้ (proximity fuse ตรวจทุกลำ) ไม่ทำ damage แต่มีลูกไฟและเสียงที่เพื่อน เหมือนกติกาของกระสุนปืน
+- "ally bot บินกับผู้เล่น" ทำเป็นการเลือกเป้า (ช่วยไล่ศัตรูที่ไล่เพื่อน) ไม่ใช่การบินหมู่ ยังไม่ได้วัดว่าคุ้มกันผู้เล่นได้จริงแค่ไหน
+- IFF บน HUD (`iffSymbols.ts`): เครื่องลำอื่นที่อยู่ในจอมีเครื่องหมายเหนือเครื่อง เพื่อน = caret ฟ้า + callsign, ศัตรู = diamond แดง + callsign (ลำที่อยู่ใน target box ใช้กรอบแทน) จางลงหลัง 4 km หายที่ 7 km; target box ใช้ callsign เช่น "BOT-1 · SU-57"
+- Radar scope: เพื่อนเป็นวงกลมฟ้าเห็นเสมอ (เหมือน datalink) มิสไซล์เพื่อนเป็นจุดฟ้าและไม่เป็น threat; carets บน heading tape เฉพาะศัตรู
+- Team datalink (`src/game/combat/datalink.ts`, เจ้าของตัดสิน 2026-11-30): ศัตรูที่เพื่อนร่วมทีมเห็น (radar ของเพื่อน หรือระยะสายตา 2 km) ขึ้นบน scope ของทุกคนในทีมไม่ว่าหันไปทางไหน เป็น diamond แดงจางมีจุดตรงกลาง; **เห็นอย่างเดียว lock ไม่ได้** การ lock ยังต้องอยู่ในกรวย radar ของตัวเอง; ใช้กับ bot ทั้งสองฝั่ง (`perceive` นับศัตรูที่อยู่ในระยะ sensor ของเพื่อนร่วมทีมด้วย); Playground ไม่มี link; test ใน `tests/datalink.test.ts`
+- RWR/MAWS: radar และมิสไซล์ของเพื่อนไม่เตือน (เดิม MAWS เตือนมิสไซล์เพื่อนที่บินผ่าน และ bot ฝ่ายเดียวกันจะปล่อย flare หนีมิสไซล์เพื่อน)
+- Aim assist, gun lock, seeker ใช้ `targeting.targetId` ที่กรอง `isHostile` แล้วตั้งแต่ M0 จึงไม่ดูดเข้าเพื่อน
+- Bot teamwork (`perceive`): แต่ละเพื่อนร่วมทีมที่ไล่เป้าเดียวกันอยู่ทำให้เป้านั้นดูไกลขึ้น ×(1 + 0.6) และศัตรูที่ไล่เพื่อนร่วมทีมอยู่ดูใกล้ลง ×0.6 (ally bot ช่วยผู้เล่น) อ่านจาก snapshot `engagementsOf` ก่อน bot ตัดสินใจใน tick จึงไม่ขึ้นกับลำดับ
+  - วัด 2v2 bot ทั้งหมด 8 match (4 seed × guns/full, 3 นาที): ศัตรูสองลำไล่เป้าเดียวกัน 81% → 41% ของเวลา, รุมผู้เล่นพร้อมกัน 45% → 22%
+- Performance: browser 2v2 frame median 8.3 ms p95 8.7 ms (ติด 120 Hz cap จึงต่ำกว่าจริงไม่ได้) budget ของ 17 คือ 60 FPS p95 ≤ 16.7 ms; simulation ใน node 2v2 p95 0.13 ms ต่อ tick (budget ≤ 3 ms)
+- Test: `match.test.ts` 21 ผ่าน (2v2 กระจายเป้า + เล่นซ้ำได้ผลเดิม, ไม่มี RWR จากเพื่อน, สร้าง roster 2v2/1v1 จาก setup, history 2v2) และ `rwr.test.ts` เพิ่มกรณีเพื่อน; ทั้งชุดเหลือ 9 test กล้องเดิม; `vite build` ผ่าน
+- ตรวจใน browser (2v2 จาก PVE Setup ที่บันทึกไว้, keyboard ผ่าน `__flight.preset`): ALLY-1 caret ฟ้า ไม่ถูก lock, BOT-1 ใน target box, BOT-2 diamond แดง, radar วงกลมฟ้า + มิสไซล์เพื่อนสีฟ้า, RWR มีแต่ศัตรู, feed "BOT-1 ▸ ALLY-1 · ปืน", บังคับหมดเวลาแล้ว Results แสดง 4 นักบินไม่ล้น, history บันทึกศัตรูสองลำ, เล่นอีกครั้งได้ 2v2 ใหม่ (คะแนน 0, life 1 ทุกลำ), ไม่มี console error ยังไม่ได้บินด้วย mouse และยังไม่ได้เล่น 2v2 จนจบด้วยมือ
+- Test กระจายเป้าแยกได้จริง: ปิดน้ำหนัก teamwork แล้ว seed เดียวกันได้ 78% และ test ล้ม
+
 ### หลังจากนี้ (นอกแผนนี้)
 
 โหมด objective ทั้งสี่ (P5b) ใช้ `stepMatch` + โมดูลกติกาต่อโหมด และ objective ใน `MapDefinition`; IR/guns-only toggle ถ้า Q2 เลือก guns-only ก่อน

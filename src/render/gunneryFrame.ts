@@ -50,9 +50,11 @@ export function between(before: WorldState | null, now: WorldState | null, pick:
 export const FAR_LEAD_RANGE = 2000
 
 const radii = new Map<string, number>()
-/** No pilot names yet: the designation, marked DRONE for an entity with no pilot and BANDIT for a combat bot. */
-export function targetLabel(entity: AircraftState) {
+/** The designation, after the pilot's callsign in a match (`callsign`), else marked DRONE for an
+ * entity with no pilot and BANDIT for a combat bot. */
+export function targetLabel(entity: AircraftState, callsign?: string) {
   const designation = getAircraft(entity.aircraftId).designation.toUpperCase()
+  if (callsign) return `${callsign} · ${designation}`
   return entity.control === 'pilot' ? designation : `${entity.control === 'bot' ? 'BANDIT' : 'DRONE'} · ${designation}`
 }
 function radiusOf(entity: AircraftState) {
@@ -102,7 +104,7 @@ export function createGunnery(aircraftId: string) {
       ...base,
       // Out of reach, the reticle at the target's range would mark a point no round arrives at.
       reticle,
-      target: { position: target.position, radius: radius * distanceScale(range), range, closure, hp: target.entity.hp / AIRCRAFT_HP, label: targetLabel(target.entity),
+      target: { position: target.position, radius: radius * distanceScale(range), range, closure, hp: target.entity.hp / AIRCRAFT_HP, label: targetLabel(target.entity, now?.match?.pilots[target.entity.id]?.callsign),
         lockLeft: shooter.lockOutside ? Math.max(0, targetingRules.lockGraceSeconds - shooter.lockOutside) : null,
         ...(now?.match && isProtected(now.match, target.entity.id, now.tick) ? { shielded: true } : {}) },
       lead: reachable ? solution!.lead : null,

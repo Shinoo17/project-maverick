@@ -85,4 +85,17 @@ describe('radar warning receiver', () => {
     world.missiles = [missile(me, them, 'ir', { x: -1000, y: me.position.y, z: 0 }, { x: -600, y: 0, z: 0 }, burning)]
     expect(rwrPicture(me, world)).toEqual([])
   })
+
+  it('a teammate never warns: not its radar on us, not its missile closing past us', () => {
+    const { world, me, them } = scene({ x: 4000, y: 0, z: 0 })
+    them.targeting.targetId = me.id
+    them.targeting.seeker.slot = slotOf('su57', 'radar')
+    const burning = getWeapon(missileStations(getAircraft('su57'))[slotOf('su57', 'ir')].weapon.id).missile!.burnSeconds / 2
+    world.missiles = [missile(them, me, 'ir', { x: 2000, y: me.position.y, z: 0 }, { x: -600, y: 0, z: 0 }, burning)]
+    expect(rwrPicture(me, world).map(threat => threat.level)).toEqual(['missile', 'lock'])
+    me.team = 'ally'; them.team = 'ally'
+    expect(rwrPicture(me, world)).toEqual([])
+    them.team = 'enemy'
+    expect(rwrPicture(me, world)).toHaveLength(2)
+  })
 })

@@ -30,7 +30,7 @@ why), so the reticle sitting on the lead marker on screen means a hit.
 import type { Camera, PerspectiveCamera } from 'three'
 import { WORLD_STEP } from '../../game/runtime/clock'
 
-type Vec3Like = { x: number; y: number; z: number }
+export type Vec3Like = { x: number; y: number; z: number }
 type Point = { x: number; y: number }
 
 export interface GunneryMarks {

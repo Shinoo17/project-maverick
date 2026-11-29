@@ -2,16 +2,16 @@
 Builds a match from the saved PVE Setup (docs/game-design/23-match-loop.md, M1).
 
 The player flies the Hangar's aircraft as the ally team's first slot; the enemy bots fly the
-aircraft picked on the roster, at the chosen difficulty. Until M3 draws more than one other
-aircraft, every match is 1v1 whatever team size a saved setup still holds.
+aircraft picked on the roster, at the chosen difficulty; in a 2v2 an ally bot flies the
+second ally slot (M3).
 */
-import { getPveMode } from '../../content/pve/modes'
+import { getPveMode, teamSizeRange } from '../../content/pve/modes'
 import type { SessionConfig } from '../../content/schemas'
 import type { MatchConfig, MatchSlot } from '../../game/match/config'
 import type { Settings } from '../../platform/storage'
 
-/** Aircraft per team this build can draw: the player and one bot (M3 lifts it). */
-export const playableTeamSize = 1
+/** Aircraft per team this build can draw (M3: up to the setup's 2v2). */
+export const playableTeamSize = teamSizeRange.max
 
 export function buildMatchConfig(settings: Pick<Settings, 'aircraftId' | 'callsign' | 'pveSetup'>): MatchConfig {
   const setup = settings.pveSetup

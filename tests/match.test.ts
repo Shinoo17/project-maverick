@@ -13,6 +13,7 @@ import { botCommand, createBotState, createBotSteering } from '../src/game/bot/b
 import { matchRules, type MatchConfig, type MatchSlot } from '../src/game/match/config'
 import { createMatch, FEED_LENGTH, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, secondsLeft, stepPhase, ticksOf } from '../src/game/match/match'
 import { flatRange } from '../src/content/maps/flatRange'
+import { rwrPicture } from '../src/game/combat/rwr'
 import { matchSpawn, respawnPose, type SpawnPose } from '../src/game/match/spawns'
 import { createArcadeFlight } from '../src/game/arcadeCore/step'
 import { Quaternion, Vector3 } from 'three'
@@ -362,8 +363,38 @@ describe('match session (GameRuntime)', () => {
     expect(damage.length).toBeGreaterThan(0)
     expect(damage.filter(event => teamOf(event.targetId) === teamOf(event.sourceId!))).toEqual([])
     expect(teammateLocks).toBe(0)
+    // No warning from a teammate's radar or missiles, for anyone.
+    for (const entity of live(runtime).aircraft) {
+      for (const threat of rwrPicture(entity, live(runtime))) {
+        const source = threat.kind === 'aircraft' ? threat.sourceId : live(runtime).missiles.find(missile => `missile-${missile.id}` === threat.sourceId)?.ownerId
+        if (source) expect(teamOf(source)).not.toBe(entity.team)
+      }
+    }
     const causes = events.filter(event => event.type === 'aircraft-destroyed').map(event => event.type === 'aircraft-destroyed' ? event.cause : '')
     console.info(`2v2: ${damage.length} hits, score ${JSON.stringify(live(runtime).match!.score)}, deaths: ${causes.join(', ')}`)
+  }, 120_000)
+
+  it('2v2 bots spread over both enemies rather than all chasing one, and the match replays the same', () => {
+    const run = () => {
+      const runtime = new GameRuntime(session(matchConfig({ timeLimitSeconds: 60, scoreLimit: 20, roster: [pilot, bot('ally', 'f22', 'ALLY-1'), bot('enemy'), bot('enemy', 'su57', 'BOT-2')] })))
+      runtime.start()
+      const pilotFn = asBot(5)
+      let both = 0, seen = 0
+      const events: GameEvent[] = []
+      for (let tick = 0; tick < ticksOf(64); tick++) {
+        events.push(...fly(runtime, 1, pilotFn))
+        const [, , a, b] = live(runtime).aircraft
+        if (a.alive && b.alive && a.bot?.contact && b.bot?.contact) { seen++; if (a.bot.contact.id === b.bot.contact.id) both++ }
+      }
+      return { match: runtime.snapshot().match!, events: events.map(event => [event.tick, event.type]), share: both / Math.max(1, seen) }
+    }
+    const first = run()
+    expect(first.match.phase).toBe('ended')
+    expect(first.share).toBeLessThan(0.7)
+    const second = run()
+    expect(second.match).toEqual(first.match)
+    expect(second.events).toEqual(first.events)
+    console.info(`2v2 spread: enemies on one target ${(first.share * 100).toFixed(0)}% of the time, score ${JSON.stringify(first.match.score)}`)
   }, 120_000)
 
   it('Playground sessions carry no match and no teams', () => {
@@ -376,14 +407,19 @@ describe('match session (GameRuntime)', () => {
 describe('match from PVE Setup (matchSession.ts, storage, history)', () => {
   const settings = { aircraftId: 'f22', callsign: 'VIPER 1-1', pveSetup: { ...defaultPveSetup, teamSize: 2, difficulty: 'easy' as const, enemyAircraft: ['f22', 'su57'], allyAircraft: ['su57'], weapons: 'guns' as const, killsPerPilot: 5 as const } }
 
-  it('builds a 1v1 TDM whatever team size is saved: player first, the first enemy aircraft, kills × team size', () => {
+  it('builds the saved team size: player first, an ally bot in 2v2, the enemy aircraft in order, kills × team size', () => {
     const config = buildMatchConfig(settings)
     expect(config.roster).toEqual([
       { team: 'ally', aircraftId: 'f22', control: 'pilot', callsign: 'VIPER 1-1' },
+      { team: 'ally', aircraftId: 'su57', control: 'bot', callsign: 'ALLY-1', difficulty: 'easy' },
       { team: 'enemy', aircraftId: 'f22', control: 'bot', callsign: 'BOT-1', difficulty: 'easy' },
+      { team: 'enemy', aircraftId: 'su57', control: 'bot', callsign: 'BOT-2', difficulty: 'easy' },
     ])
-    expect(config).toMatchObject({ gameMode: 'tdm', timeLimitSeconds: 300, scoreLimit: 5, weapons: 'guns' })
+    expect(config).toMatchObject({ gameMode: 'tdm', timeLimitSeconds: 300, scoreLimit: 10, weapons: 'guns' })
     expect(() => new GameRuntime(matchSessionConfig(config, 'flat-range', 'arcade'))).not.toThrow()
+    const single = buildMatchConfig({ ...settings, pveSetup: { ...settings.pveSetup, teamSize: 1 } })
+    expect(single.roster.map(slot => slot.callsign)).toEqual(['VIPER 1-1', 'BOT-1'])
+    expect(single.scoreLimit).toBe(5)
   })
 
   it('reads the new PVE Setup fields, and falls back on bad ones', () => {
@@ -397,11 +433,11 @@ describe('match from PVE Setup (matchSession.ts, storage, history)', () => {
     const match = createMatch(config)
     expect(matchRecord(match, config, 'flat-range', new Date(0))).toBeNull()
     match.phase = 'playing'
-    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', cause: 'weapon' }], match.startTick + 600)
+    recordDeaths(match, [{ entityId: 'aircraft-3', sourceId: 'aircraft-1', weaponId: 'm61a2', cause: 'weapon' }], match.startTick + 600)
     recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, weaponId: null, cause: 'terrain' }], match.startTick + 900)
     stepPhase(match, match.endTick)
     const record = matchRecord(match, config, 'flat-range', new Date(0))!
-    expect(record).toMatchObject({ outcome: 'win', reason: 'time', score: { ally: 1, enemy: 0 }, kills: 1, deaths: 1, enemies: ['f22'], difficulty: 'easy', weapons: 'guns', seconds: 300 })
+    expect(record).toMatchObject({ outcome: 'win', reason: 'time', score: { ally: 1, enemy: 0 }, kills: 1, deaths: 1, enemies: ['f22', 'su57'], difficulty: 'easy', weapons: 'guns', seconds: 300 })
     expect(parseMatchHistory(JSON.stringify([record, { outcome: 'maybe' }, 3]))).toEqual([record])
     expect(parseMatchHistory('not json')).toEqual([])
   })

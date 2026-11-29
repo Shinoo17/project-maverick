@@ -2,7 +2,8 @@
 The radar scope at the bottom left (doc 12): a map of what the player's sensors show.
 THESIS: A heading-up scope beside the glass, in the weapon column's off-white line art.
 OWN-WORLD: Off-white rings and the radar cone on a dark disc; enemies are red diamonds, the one
-locked is boxed and named; nothing glows and nothing fills but the faint cone. Missiles are dots
+locked is boxed and named; teammates (match) are blue circles, and their missiles blue dots; an enemy only a teammate sees
+(datalink) is a dim red diamond with a dot in it: on the map, not lockable; nothing glows and nothing fills but the faint cone. Missiles are dots
 with a short stick along their course: ours a hollow off-white dot, another's a solid red one,
 ringed and blinking while it chases the player.
 STORY: The jet sits in the middle pointing up. The wedge is what the radar paints: anything inside
@@ -18,7 +19,7 @@ import type { RadarPicture } from '../../render/radarFrame'
 
 /** Metres from the middle to the rim. Provisional: a gun fight lives inside 2 km, a merge starts at 3. */
 export const SCOPE_RANGE = 5000
-const INK = '#f2f4ee', DIM = 'rgba(242, 244, 238, 0.62)', FAINT = 'rgba(242, 244, 238, 0.18)', HOSTILE = '#ff5c5c', HOSTILE_DIM = 'rgba(255, 92, 92, 0.6)'
+const INK = '#f2f4ee', DIM = 'rgba(242, 244, 238, 0.62)', FAINT = 'rgba(242, 244, 238, 0.18)', HOSTILE = '#ff5c5c', HOSTILE_DIM = 'rgba(255, 92, 92, 0.6)', FRIENDLY = '#9ad7e8'
 const FONT = '"Barlow Condensed", "IBM Plex Sans Thai", "Arial Narrow", sans-serif'
 /** Above or below by more than this (metres), a contact carries an up or down tick. */
 const LEVEL_BAND = 150
@@ -89,7 +90,7 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
     for (const missile of picture.missiles) {
       const flat = Math.min(SCOPE_RANGE, Math.hypot(missile.position.x - picture.position.x, missile.position.z - picture.position.z))
       const at = toScope(missile.bearing, flat), course = (missile.course - picture.heading) * radians
-      const color = missile.own ? INK : HOSTILE
+      const color = missile.own ? INK : missile.friendly ? FRIENDLY : HOSTILE
       if (missile.threat && Math.floor(seconds * 4) % 2 === 1) continue
       // A stick ahead of the dot along the missile's course, heading-up like the contacts.
       stroke(color, 1.4, []); ctx.beginPath(); ctx.moveTo(at.x, at.y); ctx.lineTo(at.x + Math.sin(course) * 9, at.y - Math.cos(course) * 9); ctx.stroke()
@@ -100,7 +101,7 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
     const ordered = [...picture.contacts].sort((a, b) => Number(a.locked) - Number(b.locked))
     for (const contact of ordered) {
       const flat = Math.hypot(contact.position.x - picture.position.x, contact.position.z - picture.position.z)
-      const color = contact.painted || contact.locked ? HOSTILE : HOSTILE_DIM
+      const color = contact.friendly ? FRIENDLY : contact.painted || contact.locked ? HOSTILE : HOSTILE_DIM
       if (flat > SCOPE_RANGE) {
         // Beyond the scope: a small arrow on the rim, pointing out.
         const at = toScope(contact.bearing, SCOPE_RANGE), a = Math.atan2(at.y - cy, at.x - cx)
@@ -111,9 +112,14 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
         continue
       }
       const at = toScope(contact.bearing, flat), s = 5
-      // Painted: a solid diamond outline. Seen only by eye: dashed.
-      stroke(color, 1.7, contact.painted || contact.locked ? [] : [2, 2])
-      ctx.beginPath(); ctx.moveTo(at.x, at.y - s); ctx.lineTo(at.x + s, at.y); ctx.lineTo(at.x, at.y + s); ctx.lineTo(at.x - s, at.y); ctx.closePath(); ctx.stroke()
+      // Painted: a solid diamond outline. Seen only by eye: dashed. A teammate: a circle, never dashed.
+      stroke(color, 1.7, contact.painted || contact.locked || contact.linked ? [] : [2, 2])
+      ctx.beginPath()
+      if (contact.friendly) ctx.arc(at.x, at.y, s - 0.5, 0, Math.PI * 2)
+      else { ctx.moveTo(at.x, at.y - s); ctx.lineTo(at.x + s, at.y); ctx.lineTo(at.x, at.y + s); ctx.lineTo(at.x - s, at.y); ctx.closePath() }
+      ctx.stroke()
+      // Over the datalink: a dot in the diamond, so it reads apart from one the radar paints.
+      if (contact.linked) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(at.x, at.y, 1.6, 0, Math.PI * 2); ctx.fill() }
       if (Math.abs(contact.above) > LEVEL_BAND) {
         const up = contact.above > 0, y = up ? at.y - s - 4 : at.y + s + 4
         stroke(color, 1.4, []); ctx.beginPath(); ctx.moveTo(at.x - 3, y + (up ? 2 : -2)); ctx.lineTo(at.x, y + (up ? -2 : 2)); ctx.lineTo(at.x + 3, y + (up ? 2 : -2)); ctx.stroke()

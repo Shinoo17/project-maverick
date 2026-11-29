@@ -15,6 +15,7 @@ nothing is recomposited when the frame changes.
 import { MathUtils, Quaternion, Vector3, type Camera } from 'three'
 import type { EnvelopeLabel } from '../../game/flight/envelope'
 import { drawGunnery, type GunneryMarks, type Pen } from './gunnerySymbols'
+import { drawIff, type IffMark } from './iffSymbols'
 import { createLockPainter } from './lockSymbols'
 import type { LockMarks } from '../../render/lockFrame'
 
@@ -136,6 +137,9 @@ export interface GlassState {
   aim: ({ direction: Vec3Like } | { /** Screen steering: the held × in pixels from the middle of the frame. */ screen: { x: number; y: number } }) & { share: number; /** The gun lock (game/combat/gunLock.ts): ring fill 0..1, and whether it holds. */ lock?: { progress: number; locked: boolean } } | null
   /** Radar contacts by world bearing (degrees, the heading's convention), for the heading tape. */
   contacts: { bearing: number; painted: boolean; locked: boolean }[]
+  /** Match IFF marks over the other aircraft, and the boxed target they leave to the box. */
+  iff: IffMark[]
+  targetId: string | null
 }
 
 /*
@@ -742,6 +746,7 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
       drawVelocityMarker(state, state.camera)
       if (state.aim) drawAimCursor(state.aim, state, state.camera)
       const kit = pen(state.camera)
+      drawIff(kit, state.iff, state.targetId)
       const framed = state.seeker ? lock.draw(kit, state.seeker, state.camera, width, height) : 0
       if (!state.seeker) lock.reset()
       if (state.gunnery) drawGunnery(kit, state.gunnery, state.camera, height, state.position, framed)

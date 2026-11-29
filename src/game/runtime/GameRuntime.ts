@@ -25,7 +25,7 @@ import { selectedMissile, stepSeeker } from '../combat/seeker'
 import { hardpointOf, launchMissile, missileRules, stepMissile } from '../combat/missiles'
 import { createCountermeasureState, releaseDecoys, startBurst, stepDecoy } from '../combat/countermeasures'
 import type { GameEvent } from './events'
-import { botCommand, createBotState, createBotSteering } from '../bot/botPilot'
+import { botCommand, createBotState, createBotSteering, engagementsOf } from '../bot/botPilot'
 import type { MouseAim } from '../input/mouseAim'
 import { getAircraft } from '../../content/aircraft'
 import { getFlightProfile, flightProfileVersion } from '../flight/profile'
@@ -242,8 +242,9 @@ export class GameRuntime {
       // Every bot decides from the world as the tick began, before anything moves, so the order
       // aircraft are stepped in never changes what a bot does.
       const botCommands = new Map<string, PilotCommand>()
+      const engagements = engagementsOf(this.world.aircraft)
       this.world.aircraft.forEach((entity, index) => {
-        if (entity.control === 'bot' && entity.bot) botCommands.set(entity.id, botCommand(entity.bot, this.steering.get(entity.id)!, entity, this.world.aircraft, this.world.tick, index, this.world.missiles))
+        if (entity.control === 'bot' && entity.bot) botCommands.set(entity.id, botCommand(entity.bot, this.steering.get(entity.id)!, entity, this.world.aircraft, this.world.tick, index, this.world.missiles, engagements))
       })
       for (const entity of this.world.aircraft) {
         // The drone has no pilot: it is never asked for a command, so player input is read once per tick.

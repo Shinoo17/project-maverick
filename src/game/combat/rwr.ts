@@ -17,6 +17,9 @@ Threats, lowest first (`threatRank`):
 One entry per aircraft at its highest level, and one per missile. A radar missile on memory, or
 coasting after burnout outside its own pitbull, is not seen at all.
 
+In a match a teammate is not a threat (teams.ts): its radar and its missiles, even one passing
+close on its way to an enemy, never set the gear off.
+
 Bearings are in the aircraft's own frame: degrees around its up axis, 0 on the nose, positive to
 the right (body +Z), ±180 behind; elevation positive above its wings.
 */
@@ -27,6 +30,7 @@ import type { AircraftState, Vec3 } from '../state/WorldState'
 import { motorBurning, type Missile } from './missiles'
 import { bearing, insideRadar, radarOf } from './radar'
 import { selectedMissile } from './seeker'
+import { isHostile } from './teams'
 
 /** Provisional values, waiting on playtest. */
 export const rwrRules = {
@@ -70,7 +74,7 @@ export function rwrPicture(self: AircraftState, world: { aircraft: readonly Airc
   const levels = new Map<string, ThreatLevel>()
   const raise = (id: string, level: ThreatLevel) => { if (!levels.has(id) || threatRank(level) > threatRank(levels.get(id)!)) levels.set(id, level) }
   for (const other of world.aircraft) {
-    if (other.id === self.id || !other.alive) continue
+    if (other.id === self.id || !other.alive || !isHostile(self, other)) continue
     const { angle, range } = bearing(other, self)
     if (!insideRadar(radarOf(other.aircraftId), angle, range)) continue
     raise(other.id, 'search')
@@ -78,6 +82,9 @@ export function rwrPicture(self: AircraftState, world: { aircraft: readonly Airc
   }
   for (const missile of world.missiles) {
     if (missile.ownerId === self.id) continue
+    // A teammate's missile. An owner gone from the world (never in a match: slots keep their ids) still counts.
+    const owner = world.aircraft.find(entity => entity.id === missile.ownerId)
+    if (owner && !isHostile(self, owner)) continue
     const weapon = getWeapon(missile.weaponId)
     const radar = weapon.kind === 'radar' && missile.targetId === self.id
     if (radar && missile.guidance === 'datalink') raise(missile.ownerId, 'launch')

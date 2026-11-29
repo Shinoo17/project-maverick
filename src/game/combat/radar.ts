@@ -12,8 +12,9 @@ so nothing on the map is out of reach of the lock and nothing lockable is missin
 - Missiles (the scope only, `seesPoint`): its own always, as the fire control tracks them; any
   other aircraft's by the same radar and visual rules as an aircraft.
 
-No line of sight yet: the flat range has nothing to hide behind. There are no teams either, so
-every other live aircraft is a possible contact; friends are left out once teams exist (IFF).
+No line of sight yet: the flat range has nothing to hide behind. This reads one aircraft's own
+sensors only, teammates included; readers leave friends out (teams.ts), and what the rest of the
+team sees comes over the datalink (datalink.ts), for the scope and the bots, never for the lock.
 */
 import { Quaternion, Vector3 } from 'three'
 import { getAircraft } from '../../content/aircraft'

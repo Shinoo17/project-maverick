@@ -5,13 +5,15 @@ import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
 import { buildFlightModel } from './aircraft/flightModel'
 import { applyEnvironment, createSkyEnvironment } from './aircraft/skyEnvironment'
-import { DroneWrecks, TargetDrone, type WreckModels } from './TargetDrone'
+import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type SlotView, type WreckModels } from './TargetDrone'
 import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
 import { createTracers } from './tracers'
 import { between, createGunnery } from './gunneryFrame'
 import { createSpawnShield, OWN_SHIELD } from './spawnShield'
 import { createMatchTones } from './matchTones'
+import { slotId } from '../game/match/config'
+import type { IffMark } from '../features/flight/iffSymbols'
 import { radarFrame } from './radarFrame'
 import { createLockFrame } from './lockFrame'
 import { createLockTone } from './lockTone'
@@ -106,11 +108,13 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // In a match: the enemy drawn on the drone's view in its own paint, and a wreck model for every
   // type that can die (the player's too, for a wreck still falling when the player flies again).
   const match = session.match
-  const opponentId = match?.roster.find(slot => slot.control === 'bot')?.aircraftId
+  // Every slot but the player's, drawn by MatchAircraft (M3); views by slot id, each with its shield.
+  const others = useMemo<MatchSlotModel[]>(() => match ? match.roster.map((slot, index) => ({ id: slotId(index), aircraftId: slot.aircraftId, team: slot.team })).slice(1) : [], [match])
+  const otherViews = useRef(new Map<string, SlotView>())
+  const otherShields = useMemo(() => new Map(others.map(slot => [slot.id, createSpawnShield(slot.aircraftId)])), [others])
   const wreckTypes = useMemo(() => match ? [...new Set(match.roster.map(slot => slot.aircraftId))] : undefined, [match])
   // The spawn shield on the player's jet and on the enemy's (spawnShield.ts), match only.
   const ownShield = useMemo(() => match ? createSpawnShield(aircraftId, OWN_SHIELD) : null, [match, aircraftId])
-  const enemyShield = useMemo(() => opponentId ? createSpawnShield(opponentId) : null, [opponentId])
   // The player's life in a match, to notice a respawn; null until the first frame after a reset.
   const life = useRef<number | null>(null)
   const gunnery = useMemo(() => createGunnery(aircraftId), [aircraftId])
@@ -310,10 +314,17 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const shown = world.current, live = shown?.match
     const shieldLeft = (id: string | undefined) => shown && live && id ? (live.pilots[id].protectedUntil - (shown.tick - 1 + alpha)) * WORLD_STEP : 0
     ownShield?.update(state.alive && !wreck ? shieldLeft(state.id) : 0, simClock)
-    if (enemyShield) {
-      if (droneModel.current && enemyShield.mesh.parent !== droneModel.current) droneModel.current.add(enemyShield.mesh)
-      const enemy = shown?.aircraft.find(entity => entity.control !== 'pilot' && entity.alive)
-      enemyShield.update(shieldLeft(enemy?.id), simClock)
+    // IFF marks over each slot as drawn (iffSymbols.ts); none for the player's own jet.
+    const iff: IffMark[] = []
+    const mine = live?.pilots[state.id]?.team
+    for (const [id, view] of otherViews.current) {
+      const drawn = placeSlot(view, id, previousWorld.current, world.current, alpha, camera.position)
+      const pilot = live?.pilots[id]
+      if (drawn && pilot && view.group) iff.push({ id, position: view.group.position.clone(), ally: pilot.team === mine, label: pilot.callsign, range: view.group.position.distanceTo(pose.position) })
+      const shield = otherShields.get(id)
+      if (!shield) continue
+      if (view.scaled && shield.mesh.parent !== view.scaled) view.scaled.add(shield.mesh)
+      shield.update(drawn ? shieldLeft(id) : 0, simClock)
     }
     placeMissiles(missilePool.current, previousWorld.current, world.current, alpha, camera.position)
     // Each queue is drained once a frame and shared: a second drain would come back empty.
@@ -356,7 +367,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // The HUD glass (ladder, nose pipper, tapes) is redrawn from the
     // rendered, interpolated pose through the same camera every frame; React only
     // receives the 10 Hz telemetry below for text status.
-    indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker,
+    indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker, iff,
       aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
     if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick, world.current?.match ?? null) }
@@ -375,7 +386,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
-    {(targetDrone || opponentId) && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} aircraftId={opponentId} paint={!opponentId} /><DroneWrecks models={wreckModels} aircraftIds={wreckTypes} /></Suspense>}</>
+    {targetDrone && !match && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}
+    {match && <><MatchAircraft slots={others} views={otherViews} showHitboxes={showHitboxes} /><Suspense fallback={null}><DroneWrecks models={wreckModels} aircraftIds={wreckTypes} /></Suspense></>}</>
 }
 const FALL_VIEW = { mode: 'horizon', roll: 'horizon', horizonStyle: 'balanced' } as const
 const view = new Vector3(), toTarget = new Vector3()
@@ -385,6 +397,16 @@ function zoomOn(camera: { position: Vector3; getWorldDirection(target: Vector3):
   if (!target) return 0
   toTarget.set(target.position.x, target.position.y, target.position.z).sub(camera.position)
   return zoomShare(camera.getWorldDirection(view).angleTo(toTarget) * 180 / Math.PI)
+}
+/** Draws one match slot between ticks, like the drone below. Returns whether it is drawn. */
+function placeSlot(view: SlotView, id: string, before: WorldState | null, now: WorldState | null, alpha: number, eye: Vector3) {
+  if (!view.group) return false
+  const drawn = between(before, now, entity => entity.id === id, alpha)
+  view.group.visible = !!drawn
+  if (!drawn) return false
+  view.group.position.copy(drawn.position); view.group.quaternion.copy(drawn.orientation)
+  view.scaled?.scale.setScalar(distanceScale(eye.distanceTo(drawn.position)))
+  return true
 }
 /** Draws the drone between ticks, larger with distance from the camera. Shot down it is hidden; just respawned it is drawn where it is, not swept from the wreck. */
 function placeDrone(group: Group | null, model: Group | null, before: WorldState | null, now: WorldState | null, alpha: number, eye: Vector3) {
