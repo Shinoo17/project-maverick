@@ -57,8 +57,10 @@ describe('P1 flight acceptance', () => {
     expect(Object.values(state.velocity).every(Number.isFinite)).toBe(true)
     state.position.y = 1; stepFlight(state, neutralCommand(0, state.id), 1 / 120)
     expect(state.stopReason).toBe('terrain')
-    const boundary = run(60, 63).snapshot().aircraft[0]
-    expect(boundary.stopReason).toBe('boundary')
+    // The flat range has no edge; a dev-grid map keeps the 8 km one.
+    const edged = new GameRuntime({ mode: 'playground', mapId: 'mountains', aircraftIds: ['f22'] }); edged.start()
+    for (let i = 0; i < 60 * 63; i++) edged.advance(1 / 60)
+    expect(edged.snapshot().aircraft[0].stopReason).toBe('boundary')
     runtime.start(); runtime.advance(0.05); runtime.pause(); const before = runtime.snapshot(); runtime.advance(40)
     expect(runtime.snapshot()).toEqual(before)
     runtime.reset(); expect(runtime.snapshot()).toEqual(make().snapshot())

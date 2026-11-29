@@ -35,4 +35,8 @@ export interface MapDefinition {
   pveModes: PveModeId[]
   /** Present when the flight page can fly this map. */
   flight?: FlightSceneSpec
+  /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
+   * ceiling stays). `canyon`: the canyon and tunnels (canyon.ts) are solid. `courses`: the ring
+   * courses (src/game/playground/course.ts) can be flown here. */
+  world?: { boundless?: boolean; canyon?: boolean; courses?: boolean }
 }

@@ -32,6 +32,8 @@ import type { CameraRig } from './cameraRig'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { ArcadeCamera } from './ArcadeCamera'
 import { MapEnvironment } from './maps/MapEnvironment'
+import { CourseRings } from './range/CourseRings'
+import { findMap } from '../content/maps'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
 import { createBayDoors, type BayDoors } from './aircraft/bayDoors'
@@ -126,7 +128,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   useEffect(() => () => tracers.dispose(), [tracers])
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
-    const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}) })
+    const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}) })
     session.runtime = runtime; runtime.start(); runtime.pause()
     // The new core starts on the Flight Lab's tuning: patch, then rebuild the world on it.
     applyCoreTuning(session, aircraftId); if (flightCore === 'new') runtime.reset()
@@ -215,9 +217,11 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       // same camera, so the × stays a place on the screen; once the lock holds, the × rides the
       // direction itself (placed below, through this frame's camera).
       const input = session.input, steered = input.screenAim
-      if (steered && !input.aimHeld) input.readCursor(camera)
+      // While the view eases home from a free look the × steers through the look-free chase view.
+      const aimView = rig.lookingAway ? steadyView : camera as PerspectiveCamera
+      if (steered && !input.aimHeld) input.readCursor(aimView)
       stepGunLock(gunLock, { level: input.mouse.aimAssist, shooter, target, mount, aim: steered ? input.cursorAim.dir : input.aim.direction, dt: frameDt })
-      if (steered && !input.aimHeld && !gunLock.locked && gunLock.charging) input.placeCursor(camera as PerspectiveCamera)
+      if (steered && !input.aimHeld && !gunLock.locked && gunLock.charging) input.placeCursor(aimView)
       input.aimHeld = steered && gunLock.locked
       if (session.running) assisting.current = gunLock.locked
     } else { releaseGunLock(gunLock); session.input.aimHeld = false }
@@ -240,19 +244,23 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.
     // The chase shot's view, so neither shake nor a view easing back from a free look can skew it.
     const lens = camera as PerspectiveCamera
-    steadyView.position.copy(camera.position); steadyView.quaternion.copy(rig.chase)
+    steadyView.position.copy(rig.chasePosition ?? camera.position); steadyView.quaternion.copy(rig.chase)
     if (steadyView.fov !== lens.fov || steadyView.aspect !== lens.aspect) { steadyView.fov = lens.fov; steadyView.aspect = lens.aspect; steadyView.near = lens.near; steadyView.far = lens.far; steadyView.updateProjectionMatrix() }
     steadyView.updateMatrixWorld()
     session.input.setView(steadyView)
     // Screen steering: the × the gun lock holds is drawn on its direction; then the ray through the ×
     // for the next commands, and the lens it was read through.
     session.input.setViewport(size.width, size.height)
-    if (steered) session.input.settleCursor(camera)
-    if (steered && session.input.aimHeld) session.input.placeCursor(lens)
+    // Screen steering reads the × through the drawn camera, or through the look-free chase view while
+    // the picture eases home from a free look (the controls answer at once, not once it is home).
+    const steerView = rig.lookingAway ? steadyView : lens
+    if (steered) session.input.settleCursor(steerView)
+    if (steered && session.input.aimHeld) session.input.placeCursor(steerView)
+    if (steered) session.input.resumeCursor(steadyView)
     // The hand steers along the horizon where the view only leans with the bank (control/levelView.ts).
     session.input.levelView = !wreck && session.camera.mode !== 'aircraft'
-    const steerAt = steered && state.alive ? session.input.steerPoint(camera) : null
-    session.input.cursorRay = steerAt ? cursorRay(camera, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
+    const steerAt = steered && state.alive ? session.input.steerPoint(steerView) : null
+    session.input.cursorRay = steerAt ? cursorRay(steerView, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
     session.input.setLens(lens.fov)
     const hits = runtime.drainHits(), events = runtime.drainEvents()
     // The player's bay doors open for each missile leaving them.
@@ -304,7 +312,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // rendered, interpolated pose through the same camera every frame; React only
     // receives the 10 Hz telemetry below for text status.
     indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker,
-      aim: !aiming || steered && rig.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
+      aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
     if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick) }
     // Counted over wall time while flying only; the window restarts on resume.
@@ -319,6 +327,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   return <><group ref={group}><primitive object={model} dispose={null} />{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
     <primitive object={tracers.mesh} />
     <primitive object={effects.mesh} />
+    <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
     {targetDrone && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}</>

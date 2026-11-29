@@ -15,7 +15,6 @@ freezes them.
 Framework-free like hudPainter: one canvas, one draw call.
 */
 import type { RadarPicture } from '../../render/radarFrame'
-import { trainingMap } from '../../content/maps'
 
 /** Metres from the middle to the rim. Provisional: a gun fight lives inside 2 km, a merge starts at 3. */
 export const SCOPE_RANGE = 5000
@@ -80,7 +79,7 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
     ctx.save()
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip()
     const centre = toScope(Math.atan2(-picture.position.z, -picture.position.x) / radians, Math.hypot(picture.position.x, picture.position.z))
-    stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, trainingMap.radius * scale, 0, Math.PI * 2); ctx.stroke()
+    if (picture.boundaryRadius !== null) { stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, picture.boundaryRadius * scale, 0, Math.PI * 2); ctx.stroke() }
     ctx.restore()
     // The player: a chevron pointing up.
     stroke(INK, 1.6, [])

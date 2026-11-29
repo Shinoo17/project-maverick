@@ -44,6 +44,7 @@ export class ArcadeCamera implements CameraRig {
   /** The PSM key is held. Stands in for the FCS mode on cores without the example's FCS. */
   psm = false
   readonly chase = new Quaternion()
+  readonly chasePosition = new Vector3()
   private readonly rig = new ArcadeChase(1)
   // Smoothed afterburner engagement, 0..1, as the example's controls fed its camera.
   private burner = 0
@@ -107,7 +108,9 @@ export class ArcadeCamera implements CameraRig {
     this.zoom = this.snapFov ? this.gunZoom : this.zoom + (this.gunZoom - this.zoom) * (1 - Math.exp(-ZOOM_RATE * dt))
     const fov = rig.camera.fov * this.baseFov / cameraFovRange.default * (1 - visibility.zoom * this.zoom)
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix() }
-    this.chase.copy(rig.steady.quaternion)
+    // Before the look turn (CameraRig.chase): the controls never steer through a view still turned away.
+    this.chase.copy(rig.chaseQuaternion)
+    this.chasePosition.copy(rig.chasePosition)
     if (this.trace) this.recordTrace(this.trace, camera, view, state, flight, dt)
   }
 

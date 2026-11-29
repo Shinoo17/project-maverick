@@ -65,6 +65,9 @@ export interface AircraftState {
   rates: { pitch: number; yaw: number; roll: number }
   /** Read-only diagnostics, populated after the first integrated flight substep. */
   flightForces?: FlightForces
+  /** On a map without a horizontal edge (MapDefinition.world.boundless). Absent = the edge at
+   * trainingMap.radius. The altitude ceiling, trainingMap.radius, holds on every map. */
+  boundless?: boolean
   /** Why the aircraft stopped: shot down, hit the ground, or left the range. Set with `alive = false`. */
   stopReason?: 'weapon' | 'terrain' | 'boundary'
   /** Hit points, 0 to AIRCRAFT_HP (src/game/combat/damage.ts). */

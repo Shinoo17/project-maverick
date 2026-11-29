@@ -167,12 +167,17 @@ export class FlightInput {
   holds(action: FlightAction) { return this.keyboard.bindings[action].some(code => code !== null && this.held.has(code)) }
   private switched(action: 'afterburner' | 'airbrake' | 'psm') { return this.keyboard[action] === 'toggle' ? this.latched.has(action) : this.holds(action) }
 
-  /** While the view is turned away the mouse moves the camera, not the aim, and the aim holds still,
-   * so the jet keeps flying where it was going. */
-  get lookingAway() { return this.viewAway || this.holds('freeLook') || this.holds('lookBack') }
+  /** While free look or look back is held the mouse moves the camera, not the aim, and the aim holds
+   * its world direction, so the jet flies on to where it was aimed and holds that line. Let go, the
+   * controls answer at once: the view easing home (`viewAway`) does not hold them, since the aim
+   * reads the look-free chase view. */
+  get lookingAway() { return this.holds('freeLook') || this.holds('lookBack') }
   /** Where the camera looks off the chase shot: the free look while its key is held, plus a half turn for look back.
-   * Yaw > 0 turns the view left, pitch > 0 up. */
+   * Yaw > 0 turns the view left, pitch > 0 up. Once per rendered frame. */
   lookTarget() {
+    const held = this.lookingAway
+    if (this.lookWasHeld && !held) this.lookReleased = true
+    this.lookWasHeld = held
     if (!this.holds('freeLook')) this.look = { yaw: 0, pitch: 0 }
     return { yaw: wrapPi(this.look.yaw + (this.holds('lookBack') ? Math.PI : 0)), pitch: this.look.pitch }
   }
@@ -195,7 +200,7 @@ export class FlightInput {
   clear() {
     this.mouseGun = false; this.nextTarget = false; this.select = null; this.launch = false; this.dispense = false
     this.held.clear(); this.latched.clear(); this.controls.reset(); this.stepTick = -1; this.resync = true
-    this.pose = null; this.look = { yaw: 0, pitch: 0 }; this.viewAway = false; this.gunTracking = false; this.aimHeld = false; this.target = null; this.cursor.px = this.cursor.py = 0; this.cursorRay = null; this.lensFov = 0; resetInstructor(this.instructor)
+    this.pose = null; this.look = { yaw: 0, pitch: 0 }; this.viewAway = false; this.lookWasHeld = this.lookReleased = false; this.gunTracking = false; this.aimHeld = false; this.target = null; this.cursor.px = this.cursor.py = 0; this.cursorRay = null; this.lensFov = 0; resetInstructor(this.instructor)
   }
 
   /** The rendered view the mouse aims through, without shake or free look (the chase shot). */
@@ -217,7 +222,7 @@ export class FlightInput {
       this.look.pitch = MathUtils.clamp(this.look.pitch - (this.mouse.invertPitch ? -y : y) * k, -most, most)
       return
     }
-    if (this.viewAway || this.resync || !this.view || !this.pose?.alive) return
+    if (this.resync || !this.view || !this.pose?.alive) return
     this.mixer.aim.level = this.cursorAim.level = this.levelView
     const k = this.mouse.sensitivity
     // Sideways motion only: a move up or down with a few stray pixels across is not a move against the bank.
@@ -232,6 +237,21 @@ export class FlightInput {
     }
     this.mixer.mouseMove(x * k, (this.mouse.invertPitch ? -y : y) * k, this.view)
   }
+
+  /*
+  Screen steering, once per rendered frame after the view is set: the look key was just let go.
+  The × is put where the held aim shows through the look-free `camera`, so the jet carries on along
+  the line it was flying and the hand takes over from there, with no jump to the old ×.
+  */
+  resumeCursor(camera: PerspectiveCamera) {
+    if (!this.lookReleased) return
+    this.lookReleased = false
+    if (!this.screenAim || this.aimHeld || this.resync || this.mixer.stickMode || !this.pose?.alive) return
+    this.cursorAim.dir.copy(this.mixer.aim.dir)
+    this.placeCursor(camera)
+  }
+  private lookWasHeld = false
+  private lookReleased = false
 
   /** Screen steering is chosen (Settings › Controls › Mouse steering). */
   get screenAim() { return this.mouse.aimMode === 'screen' }

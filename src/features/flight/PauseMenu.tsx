@@ -6,7 +6,8 @@ blurred, paused flight. Little on screen at rest; detail only when asked for.
             the amber launch button (start / resume / respawn / retry), Restart,
             Settings, Exit
   bottom    the sortie strip: one cell per subject showing what is set now
-            (AIRCRAFT · MAP · OPPONENT · SPAWN, and LAB for developer tools)
+            (AIRCRAFT · MAP · COURSE · OPPONENT · SPAWN, and LAB for developer tools;
+            COURSE only on a map with ring courses)
   right     the drawer, only while a cell is open: that subject's choices
 
 Aircraft and Map open a grid of cards that wraps and scrolls, with a search field once
@@ -16,7 +17,7 @@ Esc closes the drawer. Every setup choice restarts the flight; the drawer says s
 The drone and the bot share one opponent slot: FlightPage turns one off when the other
 is chosen.
 */
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronUp, LogOut, Play, RotateCcw, Search, Settings, X } from 'lucide-react'
 import { useSessionSettings } from '../../app/sessionStore'
@@ -25,12 +26,13 @@ import { flightMaps, type MapDefinition } from '../../content/maps'
 import { difficulties } from '../../content/pve/modes'
 import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } from '../../game/bot/botSetup'
 import { dronePaths } from '../../game/playground/dronePath'
+import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { MenuTile } from '../menu/parts'
 import { BriefingChoice, type ChoiceOption } from './BriefingControls'
 
 export type DroneChoice = 'off' | 'circle' | 'flares'
 export type BotChoice = 'off' | BotDifficulty
-type PanelId = 'aircraft' | 'map' | 'opponent' | 'spawn' | 'lab'
+type PanelId = 'aircraft' | 'map' | 'course' | 'opponent' | 'spawn' | 'lab'
 /** The search field appears once a list is longer than this. */
 const SEARCH_FROM = 9
 
@@ -52,6 +54,10 @@ interface Props {
   onAircraft: (id: string) => void
   mapId: string
   onMap: (id: string) => void
+  /** The ring course (null for none); offered only where the map has courses. */
+  course: CourseLevel | null
+  onCourse: (value: CourseLevel | null) => void
+  courseAvailable: boolean
   drone: DroneChoice
   onDrone: (value: DroneChoice) => void
   bot: BotChoice
@@ -87,7 +93,7 @@ export function PauseMenu(props: Props) {
     return () => removeEventListener('keydown', onKeyDown, true)
   }, [panel])
 
-  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), opponent: t('pauseOpponent'), spawn: t('pauseSpawn'), lab: t('flightLab') }
+  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), course: t('courseTitle'), opponent: t('pauseOpponent'), spawn: t('pauseSpawn'), lab: t('flightLab') }
   return <div className="settings-scope pause" data-state={state} data-panel={panel ?? undefined}>
     <div className="pause-side">
       <p className="pause-eyebrow"><span aria-hidden="true" />{flown ? `${flown.designation} ${flown.name}` : props.aircraftId}<i aria-hidden="true">/</i>{map.name[locale]}</p>
@@ -118,6 +124,10 @@ export function PauseMenu(props: Props) {
           options={roster.map(entry => ({ value: entry.id, title: entry.designation, subtitle: entry.name, tag: entry.hangar.playStyle[locale], search: `${entry.designation} ${entry.name} ${entry.hangar.playStyle.en} ${entry.hangar.gameRole.en}` }))} />}
         {panel === 'map' && <CardGrid label={titles.map} value={props.mapId} onChange={id => { props.onMap(id); setPanel(null) }}
           options={flightMaps.map(entry => ({ value: entry.id, title: entry.name[locale], subtitle: entry.info[locale], swatch: mapSwatch(entry), tag: entry.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined, search: `${entry.name.en} ${entry.name.th} ${entry.id}` }))} />}
+        {panel === 'course' && <BriefingChoice label={t('courseTitle')} hideLabel stacked value={props.course ?? 'off'} onChange={value => props.onCourse(value === 'off' ? null : value as CourseLevel)}
+          hint={props.course ? t(`courseHint_${props.course}`) : t('courseHint')}
+          options={[{ value: 'off', name: t('drone_off'), detail: t('courseOffDetail') },
+            ...courseLevels.map(id => ({ value: id, name: t(`course_${id}`), detail: t('courseDetail', { count: courses[id].length, radius: courses[id][0].radius }) }))]} />}
         {panel === 'opponent' && <>
           <BriefingChoice label={t('targetDrone')} value={props.drone} onChange={props.onDrone}
             hint={props.drone === 'off' ? undefined : t(props.drone === 'flares' ? 'droneFlaresHint' : 'targetDroneHint')}
@@ -137,9 +147,10 @@ export function PauseMenu(props: Props) {
       </div>
     </section>}
 
-    <div className="pause-strip" role="group" aria-label={t('pauseSetup')}>
+    <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 5 : 4 } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
+      {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
       <StripCell label={t('pauseSpawn')} value={spawn?.name ?? props.spawn} sub={spawn?.detail} open={panel === 'spawn'} disabled={!ready} onClick={() => toggle('spawn')} />
       {props.children && <button type="button" className="pause-cell is-lab" aria-expanded={panel === 'lab'} onClick={() => toggle('lab')}><small>DEV</small><strong>LAB</strong></button>}

@@ -25,6 +25,8 @@ import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { CameraRigId, FlightSession } from './session'
 import { PlaygroundHud } from './PlaygroundHud'
+import { CourseHud } from './CourseHud'
+import type { CourseLevel } from '../../game/playground/course'
 import { PauseMenu, type BotChoice, type DroneChoice } from './PauseMenu'
 import { RadarScope, type RadarDriver } from './RadarScope'
 import { RwrScope, type RwrDriver } from './RwrScope'
@@ -63,11 +65,12 @@ export function FlightPage() {
   const { aircraftId: selectedAircraftId, controls, camera, cameraFov, keyboard, graphics, audio, locale } = useSessionSettings()
   const reducedMotion = useReducedMotion(), uiScale = useUiScale()
   const [aircraftId, setAircraftId] = useState(selectedAircraftId)
-  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion }), [])
+  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion }), [])
   const [practicePreset, setPracticePreset] = useState<PracticePreset>('free')
   const [lab, setLab] = useState(false), [cameraChanged, setCameraChanged] = useState(false)
   const [timeScale, setTimeScale] = useState(1)
   const [mapId, setMapId] = useState(defaultFlightMapId)
+  const [course, setCourse] = useState<CourseLevel | null>(null)
   // The opponent slot: a target drone or the combat bot, never both (one drone entity in the runtime).
   const [drone, setDrone] = useState<DroneChoice>('off'), [bot, setBot] = useState<BotChoice>('off'), [loadout, setLoadout] = useState<BotLoadout>(defaultBotSetup.loadout)
   const targetDrone: TargetDroneMode | null = bot !== 'off' ? 'bot' : drone === 'off' ? null : drone
@@ -216,7 +219,17 @@ export function FlightPage() {
     // A roster aircraft becomes the active one everywhere (Home, Hangar); a Flight Lab variant does not.
     if (roster.some(entry => entry.id === id)) selectAircraft(id)
   }
-  function chooseMap(id: string) { if (id !== mapId) { rebuild(); setMapId(id) } }
+  function chooseMap(id: string) {
+    if (id === mapId) return
+    // A course belongs to its map: another map without courses drops it.
+    if (!getMap(id).world?.courses) { session.course = null; setCourse(null) }
+    rebuild(); setMapId(id)
+  }
+  /** Sets the ring course and restarts the flight. */
+  function chooseCourse(level: CourseLevel | null) {
+    setCourse(level); session.course = level
+    session.runtime?.setCourse(level); resetFlight()
+  }
   function download(data: unknown, name: string) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
     const link = document.createElement('a'); link.href = url; link.download = name; link.click()
@@ -255,6 +268,7 @@ export function FlightPage() {
       <FlightSystemStatus state={telemetry} />
       {/* The Flight Lab readout takes the same corner, so the column steps aside while it is open. */}
       {!lab && <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={telemetryTick} refusals={refusals} preset={preset} bindings={keyboard.bindings} reducedMotion={reducedMotion} />}
+      {course && <CourseHud progress={session.runtime?.snapshot().practice.course ?? null} position={telemetry?.position ?? null} />}
       <PlaygroundHud state={telemetry} practice={session.runtime?.snapshot().practice} lesson={0} cameraChanged={cameraChanged} lab={lab} input={session.input} />
       {running && warning && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning)}</p>}
       {/* The PSM virtual stick (Space + mouse): shown by the scene only while the mouse flies it. */}
@@ -277,6 +291,7 @@ export function FlightPage() {
           : { ref: launch, retry: false, disabled: !ready || !webgl, label: !ready && webgl ? t('flightLoading') : stopped ? t('respawn') : hasStarted ? t('resumeFlight') : t('beginFlight'), onClick: () => stopped ? respawn() : void begin() }}
         onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={routes[flightReturnRoute()]} onLeave={pause}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
+        course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}
         loadout={loadout} onLoadout={value => chooseOpponent(drone, bot, value)}

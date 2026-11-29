@@ -1,8 +1,7 @@
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { BackSide, Color, Mesh, MeshStandardMaterial, ShaderMaterial, Vector3 } from 'three'
-import { trainingMap } from '../../content/maps'
-import { trainingRings } from '../../game/playground/practice'
+import { Canyon } from './Canyon'
 import { groundFragmentPars, groundVertex, groundVertexPars, skyFragment, skyVertex } from './shaders'
 
 // Must stay the vector CondensationVolume lights the vapor from.
@@ -30,7 +29,8 @@ function Ground() {
   const material = useMemo(() => {
     const standard = new MeshStandardMaterial({ color: '#ffffff', roughness: 1 })
     standard.onBeforeCompile = shader => {
-      shader.uniforms.rangeRadius = { value: trainingMap.radius }
+      // The range has no edge (flatRange.world.boundless): no boundary line, the grid everywhere.
+      shader.uniforms.rangeRadius = { value: 1e7 }
       shader.vertexShader = groundVertexPars + shader.vertexShader.replace('#include <project_vertex>', groundVertex)
       shader.fragmentShader = groundFragmentPars + shader.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= rangeGround(vRangeWorld.xz);')
     }
@@ -69,10 +69,7 @@ export function RangeAtmosphere() {
 export function TrainingRange() {
   return <>
     <RangeAtmosphere />
-    <Ground /><Airfield />
-    {trainingRings.map(x => <mesh key={x} rotation={[0, Math.PI / 2, 0]} position={[x, 400, 0]}>
-      <torusGeometry args={[65, 2.2, 10, 64]} />
-      <meshStandardMaterial color="#f2b545" emissive="#7a4f0f" emissiveIntensity={.7} roughness={.45} metalness={.15} />
-    </mesh>)}
+    <Ground /><Airfield /><Canyon />
+    {/* The rings (the practice line and the courses) follow the flight: render/range/CourseRings.tsx. */}
   </>
 }
