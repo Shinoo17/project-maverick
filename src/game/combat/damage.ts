@@ -20,8 +20,8 @@ import type { ProjectileHit } from './projectiles'
 /** Baseline HP for every aircraft (doc 07). */
 export const AIRCRAFT_HP = 100
 
-/** `killed`: this hit took the last HP. */
-export interface DamageApplied { targetId: string; sourceId: string; amount: number; killed: boolean }
+/** `killed`: this hit took the last HP. `weaponId`: the round's or missile's weapon. */
+export interface DamageApplied { targetId: string; sourceId: string; weaponId: string; amount: number; killed: boolean }
 
 /** Applies one tick's hits in order. Returns the damage actually taken, one entry per hit that did damage.
  * `canHurt` turns a hit harmless: friendly fire, or a match aircraft under spawn protection. */
@@ -40,7 +40,7 @@ export function applyHits(aircraft: readonly AircraftState[], hits: readonly Pro
     target.hp -= amount
     const killed = target.hp <= 0
     if (killed) { target.alive = false; target.stopReason = 'weapon' }
-    applied.push({ targetId, sourceId: entry.ownerId, amount, killed })
+    applied.push({ targetId, sourceId: entry.ownerId, weaponId: entry.weaponId, amount, killed })
   }
   return applied
 }

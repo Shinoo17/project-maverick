@@ -11,8 +11,9 @@ import type { WorldState } from '../src/game/state/WorldState'
 import { neutralCommand, type PilotCommand } from '../src/game/runtime/commands'
 import { botCommand, createBotState, createBotSteering } from '../src/game/bot/botPilot'
 import { matchRules, type MatchConfig, type MatchSlot } from '../src/game/match/config'
-import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, secondsLeft, stepPhase, ticksOf } from '../src/game/match/match'
+import { createMatch, FEED_LENGTH, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, secondsLeft, stepPhase, ticksOf } from '../src/game/match/match'
 import { flatRange } from '../src/content/maps/flatRange'
+import { matchSpawn, respawnPose, type SpawnPose } from '../src/game/match/spawns'
 import { createArcadeFlight } from '../src/game/arcadeCore/step'
 import { Quaternion, Vector3 } from 'three'
 import { buildMatchConfig, matchSessionConfig } from '../src/features/flight/matchSession'
@@ -61,8 +62,8 @@ describe('match rules (match.ts)', () => {
     const match = createMatch(matchConfig({ scoreLimit: 1 }))
     match.phase = 'playing'
     const changes = recordDeaths(match, [
-      { entityId: 'aircraft-1', sourceId: 'aircraft-2', cause: 'weapon' },
-      { entityId: 'aircraft-2', sourceId: 'aircraft-1', cause: 'weapon' },
+      { entityId: 'aircraft-1', sourceId: 'aircraft-2', weaponId: 'm61a2', cause: 'weapon' },
+      { entityId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', cause: 'weapon' },
     ], 500)
     expect(match.score).toEqual({ ally: 1, enemy: 1 })
     expect(match.pilots['aircraft-1']).toMatchObject({ kills: 1, deaths: 1 })
@@ -74,14 +75,25 @@ describe('match rules (match.ts)', () => {
     const match = createMatch(matchConfig())
     match.phase = 'playing'
     recordHits(match, [{ targetId: 'aircraft-1', sourceId: 'aircraft-2' }], 1000)
-    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, cause: 'terrain' }], 1000 + ticksOf(8))
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, weaponId: null, cause: 'terrain' }], 1000 + ticksOf(8))
     expect(match.score.enemy).toBe(1)
     recordHits(match, [{ targetId: 'aircraft-1', sourceId: 'aircraft-2' }], 2000)
-    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, cause: 'terrain' }], 2001 + ticksOf(8))
-    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: null, cause: 'boundary' }], 3000)
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, weaponId: null, cause: 'terrain' }], 2001 + ticksOf(8))
+    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: null, weaponId: null, cause: 'boundary' }], 3000)
     expect(match.score).toEqual({ ally: 0, enemy: 1 })
     expect(match.pilots['aircraft-1'].deaths).toBe(2)
     expect(match.pilots['aircraft-2'].deaths).toBe(1)
+  })
+
+  it('keeps a kill feed of the newest scored deaths: the weapon for a shoot-down, none for a crash', () => {
+    const match = createMatch(matchConfig({ scoreLimit: 99 }))
+    match.phase = 'playing'
+    recordHits(match, [{ targetId: 'aircraft-1', sourceId: 'aircraft-2' }], 10)
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, weaponId: null, cause: 'terrain' }], 20)
+    expect(match.feed).toEqual([{ tick: 20, victimId: 'aircraft-1', killerId: 'aircraft-2', weaponId: null, cause: 'terrain' }])
+    for (let tick = 30; tick < 30 + FEED_LENGTH; tick++) recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'aim9', cause: 'weapon' }], tick)
+    expect(match.feed).toHaveLength(FEED_LENGTH)
+    expect(match.feed[0]).toEqual({ tick: 30, victimId: 'aircraft-2', killerId: 'aircraft-1', weaponId: 'aim9', cause: 'weapon' })
   })
 
   it('time up: higher score wins, equal is a draw; a limit reached the same tick reads as score', () => {
@@ -94,7 +106,7 @@ describe('match rules (match.ts)', () => {
     expect(ahead.result).toMatchObject({ winner: 'enemy', reason: 'time' })
     const lastTick = createMatch(matchConfig({ timeLimitSeconds: 10, scoreLimit: 1 }))
     lastTick.phase = 'playing'
-    recordDeaths(lastTick, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', cause: 'weapon' }], lastTick.endTick - 1)
+    recordDeaths(lastTick, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', cause: 'weapon' }], lastTick.endTick - 1)
     expect(lastTick.result).toMatchObject({ winner: 'ally', reason: 'score' })
     expect(stepPhase(lastTick, lastTick.endTick)).toEqual([])
   })
@@ -102,7 +114,7 @@ describe('match rules (match.ts)', () => {
   it('respawns 3 s after a death with 2 s protection; a fire press ends it only after 0.5 s; none after the end', () => {
     const match = createMatch(matchConfig())
     match.phase = 'playing'
-    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: 'aircraft-2', cause: 'weapon' }], 100)
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: 'aircraft-2', weaponId: 'm61a2', cause: 'weapon' }], 100)
     expect(dueRespawns(match, 100 + ticksOf(3) - 1)).toEqual([])
     expect(dueRespawns(match, 100 + ticksOf(3))).toEqual(['aircraft-1'])
     const at = 100 + ticksOf(3)
@@ -115,7 +127,7 @@ describe('match rules (match.ts)', () => {
     expect(mayFire(match, 'aircraft-1', at + ticksOf(0.5), false)).toBe(false)
     expect(mayFire(match, 'aircraft-1', at + ticksOf(0.5), true)).toBe(true)
     expect(isProtected(match, 'aircraft-1', at + ticksOf(0.5) + 1)).toBe(false)
-    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: null, cause: 'terrain' }], 900)
+    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: null, weaponId: null, cause: 'terrain' }], 900)
     match.phase = 'ended'
     expect(dueRespawns(match, 2000)).toEqual([])
     expect(mayFire(match, 'aircraft-1', 2000, true)).toBe(false)
@@ -238,6 +250,37 @@ describe('match session (GameRuntime)', () => {
     expect(Math.hypot(a.position.x - b.position.x, a.position.z - b.position.z)).toBeGreaterThan(1000)
   })
 
+  it('a respawn keeps the nearest enemy off the nose, and avoids a point an enemy nose covers', () => {
+    const runtime = new GameRuntime(session())
+    const world = live(runtime)
+    const enemy = world.aircraft[1]
+    const map = flatRange.match!
+    const nose = (pose: SpawnPose) => new Vector3(1, 0, 0).applyQuaternion(new Quaternion(pose.orientation.x, pose.orientation.y, pose.orientation.z, pose.orientation.w))
+    const offNose = (pose: SpawnPose) => nose(pose).angleTo(new Vector3(enemy.position.x - pose.position.x, 0, enemy.position.z - pose.position.z)) * 180 / Math.PI
+    // The enemy at the centre, nose pointing away (north-east, at nothing): every ally point faces it head-on.
+    Object.assign(enemy.position, { x: map.centre.x, y: 1500, z: map.centre.z })
+    enemy.orientation = { x: 0, y: Math.sin(-Math.PI / 4), z: 0, w: Math.cos(Math.PI / 4) }
+    const away = respawnPose(map, 'ally', world.aircraft)
+    expect(offNose(away)).toBeCloseTo(matchSpawn.offNoseDeg, 0)
+    expect(nose(away).y).toBeCloseTo(0)
+    // Out east on the ally line: from the farthest point the centre heading already keeps it off the nose, and stands.
+    Object.assign(enemy.position, { x: map.centre.x + 6000, z: -3000 })
+    const point = respawnPose(map, 'ally', world.aircraft)
+    expect(offNose(point)).toBeGreaterThan(matchSpawn.offNoseDeg)
+    const toCentre = new Vector3(map.centre.x - point.position.x, 0, map.centre.z - point.position.z).normalize()
+    expect(nose(point).angleTo(toCentre)).toBeCloseTo(0)
+    // An enemy 3.9 km from the farthest point (the east one), nose on it: the next point is taken instead.
+    const east = map.spawns.ally[2]
+    Object.assign(enemy.position, { x: -1700, y: 1500, z: 500 })
+    const yaw = Math.atan2(-(east.z - enemy.position.z), east.x - enemy.position.x)
+    enemy.orientation = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+    const range = (p: { x: number; y: number; z: number }) => Math.hypot(p.x - enemy.position.x, p.y - enemy.position.y, p.z - enemy.position.z)
+    expect(map.spawns.ally.every(p => range(p) <= range(east))).toBe(true)
+    expect(respawnPose(map, 'ally', world.aircraft).position).not.toEqual(east)
+    enemy.orientation = { x: 0, y: 0, z: 0, w: 1 } // nose along +x, off every point
+    expect(respawnPose(map, 'ally', world.aircraft).position).toEqual(east)
+  })
+
   it('a crash soon after an enemy hit scores for that enemy; the slot flies again 3 s later at its team\'s safest point', () => {
     const runtime = new GameRuntime(session())
     runtime.start()
@@ -291,6 +334,9 @@ describe('match session (GameRuntime)', () => {
       const death = kills.filter(kill => kill.type === 'match-kill' && kill.victimId === (event as { entityId: string }).entityId && kill.tick < event.tick).at(-1)!
       expect(event.tick - death.tick).toBe(ticksOf(matchRules.respawnSeconds))
     }
+    // Each weapon kill names the weapon in its event and in the feed; the feed keeps the newest.
+    for (const kill of kills) if (kill.type === 'match-kill') expect(kill.weaponId === null).toBe(kill.cause !== 'weapon')
+    expect(first.match.feed.map(record => record.tick)).toEqual(kills.slice(-FEED_LENGTH).map(kill => kill.tick))
     const second = run()
     expect(second.match).toEqual(first.match)
     expect(second.events.map(event => [event.tick, event.type])).toEqual(first.events.map(event => [event.tick, event.type]))
@@ -351,8 +397,8 @@ describe('match from PVE Setup (matchSession.ts, storage, history)', () => {
     const match = createMatch(config)
     expect(matchRecord(match, config, 'flat-range', new Date(0))).toBeNull()
     match.phase = 'playing'
-    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', cause: 'weapon' }], match.startTick + 600)
-    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, cause: 'terrain' }], match.startTick + 900)
+    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', cause: 'weapon' }], match.startTick + 600)
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, weaponId: null, cause: 'terrain' }], match.startTick + 900)
     stepPhase(match, match.endTick)
     const record = matchRecord(match, config, 'flat-range', new Date(0))!
     expect(record).toMatchObject({ outcome: 'win', reason: 'time', score: { ally: 1, enemy: 0 }, kills: 1, deaths: 1, enemies: ['f22'], difficulty: 'easy', weapons: 'guns', seconds: 300 })

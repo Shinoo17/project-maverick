@@ -10,6 +10,8 @@ import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
 import { createTracers } from './tracers'
 import { between, createGunnery } from './gunneryFrame'
+import { createSpawnShield, OWN_SHIELD } from './spawnShield'
+import { createMatchTones } from './matchTones'
 import { radarFrame } from './radarFrame'
 import { createLockFrame } from './lockFrame'
 import { createLockTone } from './lockTone'
@@ -106,6 +108,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const match = session.match
   const opponentId = match?.roster.find(slot => slot.control === 'bot')?.aircraftId
   const wreckTypes = useMemo(() => match ? [...new Set(match.roster.map(slot => slot.aircraftId))] : undefined, [match])
+  // The spawn shield on the player's jet and on the enemy's (spawnShield.ts), match only.
+  const ownShield = useMemo(() => match ? createSpawnShield(aircraftId, OWN_SHIELD) : null, [match, aircraftId])
+  const enemyShield = useMemo(() => opponentId ? createSpawnShield(opponentId) : null, [opponentId])
   // The player's life in a match, to notice a respawn; null until the first frame after a reset.
   const life = useRef<number | null>(null)
   const gunnery = useMemo(() => createGunnery(aircraftId), [aircraftId])
@@ -113,6 +118,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // One audio context for the synthesised tones and the recorded sounds.
   const mixer = useMemo(createAudioMixer, [])
   const lockTone = useMemo(() => createLockTone(mixer), [mixer])
+  const matchTones = useMemo(() => createMatchTones(mixer), [mixer])
   const flightSound = useMemo(() => createFlightSound(mixer), [mixer])
   const rwrFrame = useMemo(createRwrFrame, [])
   useEffect(() => () => { flightSound.reset(); mixer.dispose() }, [mixer, flightSound])
@@ -159,7 +165,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // A camera switched in mid-flight starts from its own first frame.
     if (activeRig.current !== rig) { activeRig.current = rig; rig.reset() }
     if (rigReset) {
-      reset.current = session.resetId; downAt.current = null; life.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
+      reset.current = session.resetId; downAt.current = null; life.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); matchTones.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
       previous.current = current.current = takeSnapshot(runtime); previousWorld.current = world.current
     }
     let alpha = 1
@@ -300,6 +306,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const ended = session.running && previousWorld.current ? { previous: previousWorld.current.projectiles, hits: endedHits.current.points } : undefined
     tracers.update(world.current?.projectiles ?? [], alpha, camera as PerspectiveCamera, size.height, viewport.dpr, ended)
     placeDrone(drone.current, droneModel.current, previousWorld.current, world.current, alpha, camera.position)
+    // Spawn shields, from the live match: a fire press can end one early.
+    const shown = world.current, live = shown?.match
+    const shieldLeft = (id: string | undefined) => shown && live && id ? (live.pilots[id].protectedUntil - (shown.tick - 1 + alpha)) * WORLD_STEP : 0
+    ownShield?.update(state.alive && !wreck ? shieldLeft(state.id) : 0, simClock)
+    if (enemyShield) {
+      if (droneModel.current && enemyShield.mesh.parent !== droneModel.current) droneModel.current.add(enemyShield.mesh)
+      const enemy = shown?.aircraft.find(entity => entity.control !== 'pilot' && entity.alive)
+      enemyShield.update(shieldLeft(enemy?.id), simClock)
+    }
     placeMissiles(missilePool.current, previousWorld.current, world.current, alpha, camera.position)
     // Each queue is drained once a frame and shared: a second drain would come back empty.
     // Damage is applied inside the simulation; the HUD shows the player's confirmed hits, the effects show every hit and kill.
@@ -323,6 +338,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const warning = rwrFrame.update(world.current, state, simClock)
     indicators.rwr?.current?.(state.alive ? warning : null, simClock)
     lockTone.warn(warning, session.running && state.alive && !document.hidden)
+    // Kill confirmed and 30 seconds left (match only); heard while dead too.
+    matchTones.update(events, world.current?.match, world.current?.tick ?? 0, state.id, session.running && !document.hidden)
     // The recorded sounds: engines, guns, missiles, explosions and the lock warning.
     flightSound.update({ active: session.running && !document.hidden, world: world.current, player: state, velocity: pose.velocity, camera, events, hits, warning: warning.top, crash: wreck?.landedNow ? wreck.position : null, falling: !!wreck && !wreck.landed })
     session.input.setViewport(size.width, size.height)
@@ -352,7 +369,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       counter.frames = 0; counter.since = now
     }
   })
-  return <><group ref={group}><primitive object={model} dispose={null} />{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
+  return <><group ref={group}><primitive object={model} dispose={null} />{ownShield && <primitive object={ownShield.mesh} dispose={null} />}{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
     <primitive object={tracers.mesh} />
     <primitive object={effects.mesh} />
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />

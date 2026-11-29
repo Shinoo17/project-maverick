@@ -152,6 +152,17 @@ match?: {
 - สัญลักษณ์ protection บนเครื่อง (ผู้เล่นและศัตรู) และเสียงเตือนตอนเวลาเหลือ 30 s
 - Spawn ไม่หันเข้าศัตรูทันที (เกิดแบบ merge ห่าง ≥ 1,500 m ตาม 09) และปรับค่าจาก playtest
 
+**สถานะ (2026-11-30): สร้างแล้ว ยังไม่ commit บน branch `feat/match-loop`**
+- Kill feed อยู่ใน `MatchState.feed` (`KillRecord` ล่าสุด 5 รายการ, เขียนใน `recordDeaths`) ไม่ใช่ React state จึงเล่นซ้ำได้และหยุดตาม pause; `weaponId` ของนัดสุดท้ายส่งผ่าน `DamageApplied` → `killers` → `MatchDeath` → event `match-kill` (event `damage-applied` และ `aircraft-destroyed` รูปร่างเดิม)
+- `MatchHud`: feed มุมขวาบน แสดง 6 s ตามเวลา simulation, ใหม่สุดอยู่บน, "ผู้ยิง ▸ ผู้ตาย · ปืน/มิสไซล์/ชนพื้น/ตกเอง" สีตามทีม บรรทัดที่เกี่ยวกับผู้เล่นมีขอบเหลือง; ชนพื้นที่ได้เครดิตแสดงผู้ยิงด้วย
+- นาฬิกาเปลี่ยนเป็นสีเหลืองอำพันและกะพริบ 3 ครั้งเมื่อเหลือ ≤ 30 s (`WARN_SECONDS`)
+- เสียง (`src/render/matchTones.ts`, synth ใน channel warning): kill ของผู้เล่น (รับจาก `match-kill` จึงรวมชนพื้นที่ได้เครดิต) เป็นโน้ตขึ้นสามตัว; เหลือ 30 s เป็น beep สามครั้ง hit marker, SPLASH และเสียง hit knock มีอยู่แล้วจาก P4
+- Protection บนเครื่อง: `src/render/spawnShield.ts` เปลือกฟ้าใส (fresnel) รอบเครื่องผู้เล่นและศัตรู หายใจช้าๆ และกะพริบใน 0.5 s สุดท้าย ของศัตรูอยู่ใน group ที่ขยายตามระยะ ของผู้เล่นจางกว่า (45%) เพราะกินพื้นที่กล้อง chase; target box ขึ้น SHIELD ใต้แถบ HP อ่านค่าสดจาก `protectedUntil` ทุก frame เพราะการกดยิงจบ protection ก่อนเวลาได้
+- Spawn: `respawnPose` หันหัวให้ศัตรูใกล้สุดอยู่นอก ±30° (`matchSpawn.offNoseDeg`) และลดอันดับจุดเกิดที่จมูกศัตรูชี้อยู่ (ภายใน 4 km, กรวย 30°) การเกิดครั้งแรกยังเป็น head-on เหมือนเดิม
+  - วัดจาก bot-vs-bot 12 match ต่อค่า (6 seed × guns/full): ก่อนแก้ ศัตรูอยู่ห่างจมูก 3–38° (ส่วนใหญ่ < 20°); ในโหมดอาวุธเต็ม ตายภายใน 10 s: 0° 4 ครั้ง, 30° 2 ครั้ง, 60° 9 ครั้ง, 90° 6 ครั้ง (guns-only ไม่ต่างกัน) 60–90° แย่ลงชัดเพราะเครื่องที่หันหนีต้องเสียเวลาเลี้ยวกลับ ส่วน 0° กับ 30° ต่างกันอยู่ในระดับ noise จึงเลือก 30° เพราะตรงกับข้อกำหนดว่าไม่เกิดหันหัวเข้าศัตรู ค่าทั้งหมดยังเป็นค่าทดลองรอ playtest
+- Test: `tests/match.test.ts` 20 ผ่าน (เพิ่ม feed, spawn heading/กรวยจมูก, weaponId ใน bot-vs-bot); ทั้งชุดเหลือแค่ 9 test กล้องเดิม; `vite build` ผ่าน
+- ตรวจใน browser (keyboard preset): feed ทั้งยิงตก/ชนพื้นมีเครดิต/ชนพื้นเอง, SHIELD บน target box, bubble ทั้งสองลำ, นาฬิกาเหลือง 0:30, oscillator ของเสียง kill และเตือนเวลาเล่นจริง ไม่มี console error ยังไม่ได้ฟังด้วยหูและยังไม่ได้บินด้วย mouse
+
 ### M3 — 2v2 และ ally bot
 
 - Roster N ลำใน runtime แทน `drone-1` ลำเดียว; renderer วาดทุกลำตาม `aircraftId` และสีทีม (เพื่อนฟ้า ศัตรูแดง/ส้ม)

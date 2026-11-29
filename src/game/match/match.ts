@@ -37,6 +37,13 @@ export interface PilotRecord {
   lastHit?: { sourceId: string; tick: number }
 }
 
+/** One scored death for the kill feed. `killerId` null: nobody is credited. `weaponId`: what shot
+ * it down, null for a crash or a flight off the map (credited or not). */
+export interface KillRecord { tick: number; victimId: string; killerId: string | null; weaponId: string | null; cause: MatchDeath['cause'] }
+
+/** The kill feed keeps this many newest records. */
+export const FEED_LENGTH = 5
+
 /** `winner` null is a draw. */
 export interface MatchResult { winner: Team | null; reason: 'score' | 'time'; tick: number }
 
@@ -51,6 +58,8 @@ export interface MatchState {
   score: Record<Team, number>
   /** By slot id. */
   pilots: Record<string, PilotRecord>
+  /** The newest scored deaths, oldest first, at most FEED_LENGTH. */
+  feed: KillRecord[]
   result?: MatchResult
 }
 
@@ -61,13 +70,17 @@ export interface MatchMode {
 }
 const modes: Record<MatchConfig['gameMode'], MatchMode> = { tdm }
 
-/** One aircraft that stopped this tick, as GameRuntime reports it. */
-export interface MatchDeath { entityId: string; sourceId: string | null; cause: 'weapon' | 'terrain' | 'boundary' }
+/** Who fired the round or missile that took an aircraft's last HP, and with what. */
+export interface Killer { sourceId: string; weaponId: string }
+
+/** One aircraft that stopped this tick, as GameRuntime reports it. `sourceId` and `weaponId` are
+ * the killer's for a weapon death, null otherwise. */
+export interface MatchDeath { entityId: string; sourceId: string | null; weaponId: string | null; cause: 'weapon' | 'terrain' | 'boundary' }
 
 /** What changed in the match this tick, for GameRuntime to emit as events. */
 export type MatchChange =
   | { type: 'match-phase'; phase: MatchPhase }
-  | { type: 'match-kill'; victimId: string; killerId: string | null; cause: MatchDeath['cause'] }
+  | { type: 'match-kill'; victimId: string; killerId: string | null; weaponId: string | null; cause: MatchDeath['cause'] }
   | { type: 'match-ended'; winner: Team | null; reason: MatchResult['reason'] }
 
 export const ticksOf = (seconds: number) => Math.round(seconds / WORLD_STEP)
@@ -81,7 +94,7 @@ export function createMatch(config: MatchConfig): MatchState {
   })
   return {
     gameMode: config.gameMode, phase: 'countdown', startTick, endTick: startTick + ticksOf(config.timeLimitSeconds),
-    scoreLimit: config.scoreLimit, score: { ally: 0, enemy: 0 }, pilots,
+    scoreLimit: config.scoreLimit, score: { ally: 0, enemy: 0 }, pilots, feed: [],
   }
 }
 
@@ -137,7 +150,9 @@ export function recordDeaths(match: MatchState, deaths: readonly MatchDeath[], t
     delete pilot.lastHit
     pilot.respawnTick = tick + ticksOf(matchRules.respawnSeconds)
     mode.kill(match, death.entityId, killerId)
-    changes.push({ type: 'match-kill', victimId: death.entityId, killerId, cause: death.cause })
+    const record: KillRecord = { tick, victimId: death.entityId, killerId, weaponId: death.cause === 'weapon' ? death.weaponId : null, cause: death.cause }
+    match.feed = [...match.feed, record].slice(-FEED_LENGTH)
+    changes.push({ type: 'match-kill', victimId: record.victimId, killerId, weaponId: record.weaponId, cause: death.cause })
   }
   if (deaths.length && match.phase === 'playing') changes.push(...end(match, mode.result(match, tick, false)))
   return changes

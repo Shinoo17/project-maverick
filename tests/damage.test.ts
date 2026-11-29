@@ -23,8 +23,8 @@ describe('damage batch', () => {
     const ground: ProjectileHit = { tick: 0, projectileId: 99, ownerId: 'aircraft-1', weaponId: 'm61a2', hit: { kind: 'ground', t: 0.5, point } }
     const applied = applyHits(aircraft, [hitOn('aircraft-2', 'aircraft-1', 'm61a2'), ground, hitOn('aircraft-2', 'aircraft-1', 'm61a2')])
     expect(applied).toEqual([
-      { targetId: 'aircraft-2', sourceId: 'aircraft-1', amount: 2, killed: false },
-      { targetId: 'aircraft-2', sourceId: 'aircraft-1', amount: 2, killed: false },
+      { targetId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', amount: 2, killed: false },
+      { targetId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', amount: 2, killed: false },
     ])
     expect(aircraft.map(entity => entity.hp)).toEqual([AIRCRAFT_HP, AIRCRAFT_HP - 4])
   })
@@ -32,7 +32,7 @@ describe('damage batch', () => {
     const aircraft = pair()
     aircraft[1].hp = 1
     const applied = applyHits(aircraft, [hitOn('aircraft-2', 'aircraft-1', 'm61a2'), hitOn('aircraft-2', 'aircraft-1', 'm61a2')])
-    expect(applied).toEqual([{ targetId: 'aircraft-2', sourceId: 'aircraft-1', amount: 1, killed: true }])
+    expect(applied).toEqual([{ targetId: 'aircraft-2', sourceId: 'aircraft-1', weaponId: 'm61a2', amount: 1, killed: true }])
     expect(aircraft[1]).toMatchObject({ hp: 0, alive: false, stopReason: 'weapon' })
     expect(applyHits(aircraft, [hitOn('aircraft-2', 'aircraft-1', 'm61a2')])).toEqual([])
   })

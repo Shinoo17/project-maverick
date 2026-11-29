@@ -19,7 +19,7 @@ import { hitboxes } from '../../content/hitboxes'
 import { createGunState, stepGun } from '../combat/gun'
 import { spawnRound, stepRound, type CombatBody, type Projectile, type ProjectileHit } from '../combat/projectiles'
 import { boundingRadius } from '../combat/collision'
-import { AIRCRAFT_HP, applyHits } from '../combat/damage'
+import { AIRCRAFT_HP, applyHits, type DamageApplied } from '../combat/damage'
 import { createTargetingState, stepTargeting } from '../combat/targeting'
 import { selectedMissile, stepSeeker } from '../combat/seeker'
 import { hardpointOf, launchMissile, missileRules, stepMissile } from '../combat/missiles'
@@ -37,7 +37,7 @@ import { hitsRock } from '../../content/maps/canyon'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
 import { slotId, type MatchSlot } from '../match/config'
-import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, stepPhase, weaponsHot, type MatchChange, type MatchDeath } from '../match/match'
+import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, stepPhase, weaponsHot, type Killer, type MatchChange, type MatchDeath } from '../match/match'
 import { firstSpawn, matchSpawn, respawnPose, type SpawnPose } from '../match/spawns'
 import type { MapDefinition } from '../../content/maps/types'
 
@@ -325,7 +325,7 @@ export class GameRuntime {
     }
   }
   /** Moves rounds and missiles in flight, then fires this tick's new rounds and launches its missiles. */
-  private stepGuns(before: CombatBody['from'][], triggers: Map<string, boolean>, launches: Set<string>): { killers: Map<string, string>; damage: { targetId: string; sourceId: string }[] } {
+  private stepGuns(before: CombatBody['from'][], triggers: Map<string, boolean>, launches: Set<string>): { killers: Map<string, Killer>; damage: DamageApplied[] } {
     const world = this.world
     const bodies = new Map<string, CombatBody>()
     world.aircraft.forEach((entity, index) => { if (entity.alive) bodies.set(entity.id, combatBody(entity, before[index], poseOf(entity))) })
@@ -353,7 +353,7 @@ export class GameRuntime {
     // One batch after every round and missile has moved: an aircraft alive at the start of the tick
     // takes all its hits, so two aircraft can shoot each other down in the same tick.
     // Returns who fired the killing round or missile, by the aircraft it destroyed.
-    const killers = new Map<string, string>()
+    const killers = new Map<string, Killer>()
     // Friendly fire is off. In a match nothing takes damage under spawn protection, or after the
     // end (rounds and missiles still in the air then do nothing).
     const match = world.match
@@ -362,9 +362,9 @@ export class GameRuntime {
       return (!source || isHostile(source, target)) && !(match && (match.phase === 'ended' || isProtected(match, target.id, world.tick)))
     }
     const applied = applyHits(world.aircraft, [...hits, ...bursts], canHurt)
-    for (const { killed, ...damage } of applied) {
+    for (const { killed, weaponId, ...damage } of applied) {
       this.emit({ type: 'damage-applied', ...damage })
-      if (killed) killers.set(damage.targetId, damage.sourceId)
+      if (killed) killers.set(damage.targetId, { sourceId: damage.sourceId, weaponId })
     }
     this.hits.push(...hits)
     return { killers, damage: applied }
@@ -406,14 +406,15 @@ export class GameRuntime {
     return hits
   }
   /** The single place deaths are reported, whatever the cause, so each aircraft is reported once. */
-  private reportDeaths(wasAlive: boolean[], killers: Map<string, string>): MatchDeath[] {
+  private reportDeaths(wasAlive: boolean[], killers: Map<string, Killer>): MatchDeath[] {
     const deaths: MatchDeath[] = []
     this.world.aircraft.forEach((entity, index) => {
       if (!wasAlive[index] || entity.alive) return
       // Terrain and boundary deaths have no source.
-      const death: MatchDeath = { entityId: entity.id, sourceId: killers.get(entity.id) ?? null, cause: entity.stopReason ?? 'terrain' }
+      const killer = killers.get(entity.id)
+      const death: MatchDeath = { entityId: entity.id, sourceId: killer?.sourceId ?? null, weaponId: killer?.weaponId ?? null, cause: entity.stopReason ?? 'terrain' }
       deaths.push(death)
-      this.emit({ type: 'aircraft-destroyed', ...death })
+      this.emit({ type: 'aircraft-destroyed', entityId: death.entityId, sourceId: death.sourceId, cause: death.cause })
       if (entity.id === 'drone-1') this.world.droneRespawnTick = this.world.tick + Math.round(targetDrone.respawnSeconds / WORLD_STEP)
     })
     return deaths

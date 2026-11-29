@@ -28,6 +28,7 @@ import type { AircraftState, WorldState } from '../game/state/WorldState'
 import type { GunneryMarks } from '../features/flight/gunnerySymbols'
 import { distanceScale } from './targetVisibility'
 import { targetingRules } from '../game/combat/targeting'
+import { isProtected } from '../game/match/match'
 
 /** An aircraft between the last two ticks; null when it is not alive now. */
 export function between(before: WorldState | null, now: WorldState | null, pick: (entity: AircraftState) => boolean, alpha: number) {
@@ -102,7 +103,8 @@ export function createGunnery(aircraftId: string) {
       // Out of reach, the reticle at the target's range would mark a point no round arrives at.
       reticle,
       target: { position: target.position, radius: radius * distanceScale(range), range, closure, hp: target.entity.hp / AIRCRAFT_HP, label: targetLabel(target.entity),
-        lockLeft: shooter.lockOutside ? Math.max(0, targetingRules.lockGraceSeconds - shooter.lockOutside) : null },
+        lockLeft: shooter.lockOutside ? Math.max(0, targetingRules.lockGraceSeconds - shooter.lockOutside) : null,
+        ...(now?.match && isProtected(now.match, target.entity.id, now.tick) ? { shielded: true } : {}) },
       lead: reachable ? solution!.lead : null,
       farLead: far ? far.lead : null,
       inRange: reachable && range <= EFFECTIVE_RANGE,

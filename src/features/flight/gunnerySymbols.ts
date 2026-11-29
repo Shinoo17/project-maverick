@@ -23,6 +23,7 @@ why), so the reticle sitting on the lead marker on screen means a hit.
   the lead marker turns amber while aim assist has captured it and red once the reticle sits
   on it with the target in range, where rounds fired now hit. The mouse-aim × takes the same
   colour (hudPainter.ts). It only tells: rounds never steer and hitboxes never grow (doc 07).
+- SHIELD under the HP bar while the target is under a match's spawn protection.
 - Hit: ticks flare off the box corners for a moment after each confirmed hit. SPLASH where
   the target went down. Both are timed in simulation ticks, so pause freezes them.
 */
@@ -48,6 +49,8 @@ export interface GunneryMarks {
     label: string
     /** Seconds before the lock drops, while the target is outside the radar cone; null inside it. */
     lockLeft: number | null
+    /** Under a match's spawn protection: hits on it do no damage (SHIELD under the box). */
+    shielded?: boolean
   } | null
   /** Where the target will be when the rounds arrive (world); null without a reachable solution. */
   lead: Vec3Like | null
@@ -161,7 +164,9 @@ function drawTarget(pen: Pen, marks: GunneryMarks, target: NonNullable<GunneryMa
   const barX = at.x - barWidth / 2
   pen.line(barX, barY, barX + barWidth, barY, 1, pen.dim)
   if (target.hp > 0) pen.line(barX, barY, barX + barWidth * target.hp, barY, 3.4, color)
-  if (target.lockLeft !== null) pen.text(`LOST ${target.lockLeft.toFixed(1)}`, at.x, barY + 14, pen.font(11, 700), pen.locked.color, 'center')
+  // Spawn protection: rounds on it do nothing yet, so say so where the HP would fall.
+  if (target.shielded) pen.text('SHIELD', at.x, barY + 14, pen.font(11, 700), pen.bright, 'center')
+  if (target.lockLeft !== null) pen.text(`LOST ${target.lockLeft.toFixed(1)}`, at.x, barY + (target.shielded ? 28 : 14), pen.font(11, 700), pen.locked.color, 'center')
   return { x: at.x, y: at.y, half }
 }
 
