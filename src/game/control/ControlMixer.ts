@@ -63,6 +63,12 @@ export class ControlMixer implements ControlState {
   readonly viewport = { w: 1280, h: 720 };
   /** The PSM key is held, so mouse movement drives `stick` instead of the aim. */
   stickMode = false;
+  /**
+   * This project's (not in the example): the hand has moved the aim since RECOVERY began, so the
+   * aim stops riding on the nose and the hand-back flies to where the player points. The example
+   * synced the aim to the nose all through RECOVERY and threw the hand's motion away.
+   */
+  private handInRecovery = false;
 
   pitch = 0;
   roll = 0;
@@ -105,6 +111,7 @@ export class ControlMixer implements ControlState {
   mouseMove(dx: number, dy: number, camera: AimView): void {
     if (!this.stickMode) {
       this.aim.rotate(dx, dy, camera);
+      this.handMoved();
       return;
     }
     const st = this.stick;
@@ -112,6 +119,11 @@ export class ControlMixer implements ControlState {
     st.x = MathUtils.clamp(st.x + dx / (this.viewport.w / 2), -1, 1);
     st.y = MathUtils.clamp(st.y + (MOUSE.invertY ? dy : -dy) / (this.viewport.h / 2), -1, 1);
     st.active = true;
+  }
+
+  /** The hand moved the aim (world aim here, or the screen steering ×): in RECOVERY the aim stops riding on the nose. */
+  handMoved(): void {
+    if (!this.stickMode) this.handInRecovery = true;
   }
 
   /**
@@ -137,6 +149,8 @@ export class ControlMixer implements ControlState {
     const psmTarget = fcs.mode === 'ARMED' || fcs.mode === 'PSM' ? fcs.wHigh : 0;
     this.psmWeight = approach(this.psmWeight, psmTarget, dt / PSM_BLEND_TIME);
     this.aimShare = recovering ? 0 : approach(this.aimShare, 1, dt / RECOVERY_HANDBACK_TIME);
+    // Only motion made in this RECOVERY counts: a move before it (or in the stick) is not a new aim.
+    if (!recovering) this.handInRecovery = false;
     this.stickMode = this.mode === 'mouse' && m.psm;
     if (!this.stickMode) this.resetStick();
 
@@ -156,7 +170,9 @@ export class ControlMixer implements ControlState {
     this.aim.idle += dt;
     // RECOVERY and the virtual stick: the aim rides on the nose, so it does
     // not fight the FCS and is where the nose is when the mouse aims again.
-    if (this.pitchSync || this.yawSync || recovering || this.stick.active) this.aim.syncTo(nose);
+    // In RECOVERY only until the hand moves it (this project's): from then on it is the player's.
+    const riding = recovering && !this.handInRecovery;
+    if (this.pitchSync || this.yawSync || riding || this.stick.active) this.aim.syncTo(nose);
     if (this.aimLimit === 'limited') this.aim.clampToCone(nose);
 
     // Roll made by hand is the player's; only the controller's own roll is unwound.
@@ -223,6 +239,7 @@ export class ControlMixer implements ControlState {
     this.psmWeight = 0;
     this.aimShare = 1;
     this.stickMode = false;
+    this.handInRecovery = false;
     this.resetStick();
     this.pitch = this.roll = this.yaw = 0;
   }
@@ -231,8 +248,12 @@ export class ControlMixer implements ControlState {
 const NORMAL_FCS = { mode: 'NORMAL' as FcsMode, wHigh: 0 };
 /** Seconds for the aim controller to blend into / out of its PSM direct regime. */
 const PSM_BLEND_TIME = 0.25;
-/** The example's `PSM.recovery.handbackTime`: seconds for the mouse to take back over after RECOVERY. */
-const RECOVERY_HANDBACK_TIME = 0.4;
+/**
+ * Seconds for the mouse to take back over after RECOVERY. The example's was 0.4
+ * (`PSM.recovery.handbackTime`); this project's is shorter, so control is back at once after a
+ * turnaround (2026-11-29).
+ */
+const RECOVERY_HANDBACK_TIME = 0.15;
 
 /** One virtual stick axis (-1..1) through the dead zone and response curve. */
 function shapeStick(v: number): number {

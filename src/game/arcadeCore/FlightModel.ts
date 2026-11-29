@@ -106,6 +106,12 @@ export class FlightModel {
   fcsMode: FcsMode = 'NORMAL';
   agility = 0;
   /**
+   * This project's (not in the example): the FCS is thrust aligning after a turnaround
+   * (`PSM.recovery.alignSwingRateDeg`). Set by the FCS every step before this one flies, so it is
+   * not saved.
+   */
+  aligning = false;
+  /**
    * 0..1: how much pitch control power there is to hold the commanded pitch
    * rate, 1 from `FLIGHT.minAuthority` up (all of NORMAL flight). Below it
    * the rate stops snapping to the command and the airframe's own moments
@@ -193,9 +199,10 @@ export class FlightModel {
     this.profile = profile;
   }
 
-  setFcs(mode: FcsMode, agility: number): void {
+  setFcs(mode: FcsMode, agility: number, aligning = false): void {
     this.fcsMode = mode;
     this.agility = agility;
+    this.aligning = aligning;
   }
 
   /** Airspeed, m/s. */
@@ -499,7 +506,12 @@ export class FlightModel {
     // Afterburner past the attached range: the player wants to go where the
     // nose points, so the velocity swings round onto it (arcade) instead of
     // being braked to a stop against the old motion first.
-    if (c.afterburner > 0 && ps > 0) this.swingToNose(vel, f, r, E.abSwingRateDeg * DEG2RAD * c.afterburner * ps * dt);
+    // This project's (not in the example): thrust aligning after a turnaround swings it round at
+    // military power too, so a 180° flip let go dry leaves along the nose instead of sliding on
+    // tail first until the old motion has bled away (~11 s, 2026-11-29).
+    const ab = c.afterburner > 0 && ps > 0 ? E.abSwingRateDeg * c.afterburner * ps : 0;
+    const swing = Math.max(ab, this.aligning ? PSM.recovery.alignSwingRateDeg : 0);
+    if (swing > 0) this.swingToNose(vel, f, r, swing * DEG2RAD * dt);
     this.position.addScaledVector(vel, dt);
 
     // Manoeuvre acceleration along body up, scaled like the pre-PSM G.

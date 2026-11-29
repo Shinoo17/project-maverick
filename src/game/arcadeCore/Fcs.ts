@@ -22,6 +22,8 @@ export interface ArcadeFcsData {
   sinceRelease: number;
   releaseDir: [number, number, number];
   releaseSigma: number;
+  /** Optional: snapshots from before it was added read as false. */
+  aligned?: boolean;
 }
 
 /**
@@ -89,6 +91,13 @@ export class Fcs implements ControlState {
   private readonly releaseDir = new Vector3();
   /** σ (deg) when Space was let go: the afterburner may come late, after RECOVERY has started to bring the nose down. */
   private releaseSigma = 0;
+  /**
+   * This project's (not in the example): this RECOVERY has thrust aligned, so the velocity has
+   * been swung onto the nose (`PSM.recovery.alignSwingRateDeg`) and RECOVERY ends at the lower
+   * speed floor `alignExitSpeed`: a turnaround from 450 km/h or slower ends under the 1 g stall
+   * speed and otherwise never handed the mouse back without the afterburner.
+   */
+  private aligned = false;
 
   /** Call once per fixed step, after the control mixer. */
   step(input: ControlState, fm: FlightModel): void {
@@ -103,7 +112,7 @@ export class Fcs implements ControlState {
     if (this.mode === 'NORMAL') this.boost = 0;
     else if (this.mode === 'ARMED') this.boost = Math.min(wLow, this.wHigh);
     else this.boost = Math.min(this.wLowLatched, this.wHigh);
-    fm.setFcs(this.mode, this.boost);
+    fm.setFcs(this.mode, this.boost, this.mode === 'RECOVERY' && this.alignTimer > 0);
     const quiet = this.mode === 'ARMED' && Math.abs(fm.rates.x) < L.capturePlaneRateDeg * DEG2RAD;
     if (this.capture === 0 && (this.mode === 'NORMAL' || quiet)) {
       this.planeGamma = Math.asin(clamp(fm.pathDir.y, -1, 1));
@@ -270,7 +279,8 @@ export class Fcs implements ControlState {
     } else if (prev === 'RECOVERY') {
       const m = R.exitMarginDeg;
       const inside = a < L.alphaLimitDeg - m && b < L.betaLimitDeg - m;
-      next = inside && v > R.exitSpeedFactor * R.stallSpeed ? 'NORMAL' : 'RECOVERY';
+      const floor = this.aligned ? R.alignExitSpeed : R.exitSpeedFactor * R.stallSpeed;
+      next = inside && v > floor ? 'NORMAL' : 'RECOVERY';
     } else next = 'NORMAL';
     // The low side of w is latched as the aircraft enters PSM, so the speed
     // bled in a Cobra does not take the boost away mid-manoeuvre.
@@ -289,12 +299,15 @@ export class Fcs implements ControlState {
     const burnerAlign = burner && this.alignTimer <= 0 && this.sinceRelease <= R.alignBurnerGrace && this.releaseSigma > R.alignBurnerDeg;
     if (released && sigma > R.alignDeg && v > R.trackSpeed) {
       this.alignTimer = R.alignTime;
+      this.aligned = true;
       fm.forward(this.alignDir);
     } else if (next === 'RECOVERY' && burnerAlign) {
       this.alignTimer = R.alignTime;
+      this.aligned = true;
       this.alignDir.copy(this.releaseDir);
     } else if (next !== 'RECOVERY' || sigma < (burner ? R.alignDoneBurnerDeg : R.alignDoneDeg)) this.alignTimer = 0;
     else this.alignTimer = Math.max(0, this.alignTimer - SIM.fixedDt);
+    if (next !== 'RECOVERY') this.aligned = false;
     this.mode = next;
   }
 
@@ -305,6 +318,7 @@ export class Fcs implements ControlState {
       recoveryDir: this.recoveryDir.toArray(), capture: this.capture, planeGamma: this.planeGamma,
       alignTimer: this.alignTimer, alignDir: this.alignDir.toArray(),
       sinceRelease: this.sinceRelease, releaseDir: this.releaseDir.toArray(), releaseSigma: this.releaseSigma,
+      aligned: this.aligned,
     };
   }
 
@@ -313,6 +327,7 @@ export class Fcs implements ControlState {
     this.recoveryDir.fromArray(d.recoveryDir); this.capture = d.capture; this.planeGamma = d.planeGamma;
     this.alignTimer = d.alignTimer; this.alignDir.fromArray(d.alignDir);
     this.sinceRelease = d.sinceRelease; this.releaseDir.fromArray(d.releaseDir); this.releaseSigma = d.releaseSigma;
+    this.aligned = d.aligned ?? false;
   }
 
   reset(): void {
@@ -324,6 +339,7 @@ export class Fcs implements ControlState {
     this.capture = 0;
     this.planeGamma = 0;
     this.alignTimer = 0;
+    this.aligned = false;
     this.sinceRelease = Infinity;
   }
 }

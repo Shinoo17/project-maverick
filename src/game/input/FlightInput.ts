@@ -251,10 +251,10 @@ export class FlightInput {
     if (Math.abs(x) > 2 * Math.abs(y)) this.handAside += x * k * MOUSE.sensitivityDegPerPx
     if (this.screenAim && !this.mixer.stickMode) {
       // The gun lock has the ×: the hand turns the direction it rides, as under world aim.
-      if (this.aimHeld) { this.cursorAim.rotate(x * k, (this.mouse.invertPitch ? -y : y) * k, this.view); return }
+      if (this.aimHeld) { this.cursorAim.rotate(x * k, (this.mouse.invertPitch ? -y : y) * k, this.view); this.mixer.handMoved(); return }
       this.cursor.px += x * k; this.cursor.py += (this.mouse.invertPitch ? -y : y) * k
       this.holdCursor()
-      if (x || y) this.mixer.aim.idle = 0
+      if (x || y) { this.mixer.aim.idle = 0; this.mixer.handMoved() }
       return
     }
     this.mixer.mouseMove(x * k, (this.mouse.invertPitch ? -y : y) * k, this.view)

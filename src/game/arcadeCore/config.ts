@@ -203,7 +203,21 @@ export const PSM = {
      */
     alignBurnerDeg: 60,
     alignBurnerGrace: 0.7,
-    alignDoneDeg: 90,
+    alignDoneDeg: 10,
+    /**
+     * This project's (not in the example): while thrust aligning the velocity swings onto the
+     * nose at this rate (deg/s) on military power too (`PSM.engine.abSwingLoss` per 180°), the
+     * afterburner's own swing when that is faster. The example aligned dry until σ was under 90°
+     * (`alignDoneDeg` was 90) and left the rest to RECOVERY, which then pointed the nose back
+     * along the old motion: a 180° flip let go dry came out on its old heading after ~11 s.
+     */
+    alignSwingRateDeg: 180,
+    /**
+     * This project's: after a thrust align RECOVERY ends once inside the limits above this speed
+     * (m/s, = `trackSpeed`, 144 km/h) instead of stallSpeed × exitSpeedFactor (227 km/h), so the
+     * mouse is back as soon as the jet points the new way. Slower, the nose-low dive comes first.
+     */
+    alignExitSpeed: 40,
     alignDoneBurnerDeg: 10,
     alignTime: 8,
     alignFade: 0.5,

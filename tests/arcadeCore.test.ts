@@ -120,6 +120,67 @@ describe('arcade core', () => {
     expect(structuredClone(b.arcadeFlight)).toEqual(b.arcadeFlight)
   })
 
+  /** From `kmh` (airbrake from the 500 km/h Cobra preset), Space + the virtual stick held full up until the nose points back (forward · start under −0.97). */
+  function turnaround(runtime: GameRuntime, input: FlightInput, kmh = 500) {
+    const view = new PerspectiveCamera(62, 16 / 9, 0.5, 14000)
+    view.position.set(-30, 1004, 0); view.lookAt(1000, 1000, 0); view.updateMatrixWorld()
+    input.setView(view); input.setViewport(1600, 900)
+    runtime.reset('cobra')
+    let state = fly(runtime, input, 0.2, 'mouse')
+    input.press('KeyX')
+    while (speedOf(state) * 3.6 > kmh) state = fly(runtime, input, WORLD_STEP, 'mouse')
+    input.held.delete('KeyX')
+    state = fly(runtime, input, 0.1, 'mouse')
+    const start = forwardOf(state.orientation)
+    input.press('Space')
+    fly(runtime, input, 1 / 60, 'mouse')
+    input.move(0, -450)
+    for (let t = 0; forwardOf(state.orientation).dot(start) > -0.97; t += WORLD_STEP) {
+      expect(t).toBeLessThan(3)
+      state = fly(runtime, input, WORLD_STEP, 'mouse')
+    }
+    input.held.delete('Space')
+    return start
+  }
+
+  for (const id of ['f22', 'su57'] as const) for (const kmh of [500, 400]) for (const burner of [false, true]) {
+    it(`a 180° PSM turnaround from ${kmh} km/h let go ${burner ? 'on afterburner' : 'dry'} hands the mouse back within a second, still reversed (${id})`, () => {
+      const runtime = arcade(id), input = new FlightInput()
+      const start = turnaround(runtime, input, kmh)
+      if (burner) input.press('ShiftLeft')
+      let back = Infinity, t = 0
+      const after = fly(runtime, input, 3, 'mouse', state => {
+        t += WORLD_STEP
+        if (back === Infinity && state.arcadeFlight!.fcs.mode === 'NORMAL' && input.aim.share >= 1) back = t
+      })
+      // The example aligned dry only until σ was under 90° and then pointed the nose back down the
+      // old motion: NORMAL after ~11 s on the old heading. On afterburner, mouse back after ~2.3 s.
+      // From 400 km/h the swing ends under the 1 g stall speed, which RECOVERY used to wait out.
+      expect(back).toBeLessThan(1.2)
+      expect(after.alive).toBe(true)
+      expect(forwardOf(after.orientation).dot(start)).toBeLessThan(-0.8)
+      expect(readFlight(after).incidenceDeg).toBeLessThan(15)
+      expect(speedOf(after) * 3.6).toBeGreaterThan(150)
+    })
+  }
+
+  it('keeps the hand\'s aim through RECOVERY and flies to it once the mouse is back', () => {
+    const runtime = arcade(), input = new FlightInput()
+    turnaround(runtime, input)
+    let state = fly(runtime, input, 0.1, 'mouse')
+    expect(state.arcadeFlight!.fcs.mode).toBe('RECOVERY')
+    // Mouse right during RECOVERY: the aim leaves the nose and stays where it was put.
+    input.move(300, 0)
+    state = fly(runtime, input, WORLD_STEP, 'mouse')
+    const aim = input.aim.direction.clone()
+    expect(aim.angleTo(forwardOf(state.orientation)) * 180 / Math.PI).toBeGreaterThan(10)
+    state = fly(runtime, input, 0.3, 'mouse')
+    expect(input.aim.direction.angleTo(aim)).toBeLessThan(1e-9)
+    state = fly(runtime, input, 3, 'mouse')
+    expect(state.arcadeFlight!.fcs.mode).toBe('NORMAL')
+    expect(forwardOf(state.orientation).angleTo(aim) * 180 / Math.PI).toBeLessThan(5)
+  })
+
   it('feeds the FCS mode to the chase camera', () => {
     const runtime = arcade(), input = new FlightInput()
     input.press('Space'); input.press('ArrowUp')
