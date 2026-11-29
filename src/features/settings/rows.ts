@@ -14,7 +14,7 @@ import {
 import { defaultAudioSettings, volumeRange, type VolumeChannel } from '../../render/audio/audioSettings'
 import { cameraFovRange, cameraModeOption, cameraModeOptions, defaultCameraSettings } from '../../game/camera/cameraSettings'
 import { defaultKeyboardSettings, sameBindings, type KeyboardSettings } from '../../game/input/keyBindings'
-import { aimLimits, aimModes, defaultMouseSettings, type AimLimit, type AimMode } from '../../game/control/mouseSettings'
+import { aimLimits, aimModes, assistModels, defaultMouseSettings, type AimLimit, type AimMode, type AssistModel } from '../../game/control/mouseSettings'
 import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssist'
 import type { Translation } from '../../locales/en'
 import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platform/storage'
@@ -98,6 +98,15 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
           choice({ id: 'aimAssist', label: t('aimAssist'), detail: t('settingsAimAssistDetail'), disabled: noReason,
             options: aimAssistLevels.map(level => ({ value: level, label: t(`aimAssist_${level}` as const) })),
             value: m.aimAssist, modified: m.aimAssist !== dm.aimAssist, set: level => selectControls({ aimAssist: level as AimAssistLevel }), reset: () => selectControls({ aimAssist: dm.aimAssist }) }),
+          choice({ id: 'assistModel', label: t('assistModel'), detail: t('settingsAssistModelDetail'), disabled: mouseOff,
+            options: assistModels.map(model => ({ value: model, label: t(`assistModel_${model}` as const) })),
+            value: m.assistModel, modified: m.assistModel !== dm.assistModel, set: model => selectControls({ assistModel: model as AssistModel }), reset: () => selectControls({ assistModel: dm.assistModel }) }),
+          choice({ id: 'leadTracking', label: t('leadTracking'), detail: t('settingsLeadTrackingDetail'), options: onOff(t),
+            disabled: mouseOff ?? (m.assistModel === 'proto' ? t('settingsNotWithCarry') : m.aimMode !== 'screen' ? t('settingsNeedsScreenSteering') : noReason),
+            value: m.leadTracking, modified: m.leadTracking !== dm.leadTracking, set: on => selectControls({ leadTracking: on as boolean }), reset: () => selectControls({ leadTracking: dm.leadTracking }) }),
+          choice({ id: 'closeFollow', label: t('closeFollow'), detail: t('settingsCloseFollowDetail'), options: onOff(t),
+            disabled: mouseOff ?? (m.assistModel === 'proto' ? t('settingsNotWithCarry') : noReason),
+            value: m.closeFollow, modified: m.closeFollow !== dm.closeFollow, set: on => selectControls({ closeFollow: on as boolean }), reset: () => selectControls({ closeFollow: dm.closeFollow }) }),
         ] },
         { title: t('settingsSectionMouse'), rows: [
           choice({ id: 'aimMode', label: t('aimMode'), detail: t('settingsAimModeDetail'), disabled: mouseOff,

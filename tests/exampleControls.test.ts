@@ -209,9 +209,11 @@ describe('saved settings', () => {
 
   it('reads an old mouse save as the defaults plus what still applies', () => {
     expect(parseMouseSettings({ mode: 'stick', frame: 'horizon', xAxis: 'yaw', sensitivity: 1.5, invertPitch: true, aimAssist: 'strong' }))
-      .toEqual({ sensitivity: 1.5, invertPitch: true, aimMode: 'world', aimLimit: 'limited', aimAssist: 'strong' })
+      .toEqual({ sensitivity: 1.5, invertPitch: true, aimMode: 'world', aimLimit: 'limited', aimAssist: 'strong', assistModel: 'lock', leadTracking: true, closeFollow: true })
     expect(parseMouseSettings({ aimMode: 'screen' }).aimMode).toBe('screen')
     expect(parseMouseSettings({ aimLimit: 'free' }).aimLimit).toBe('free')
+    expect(parseMouseSettings({ leadTracking: false, closeFollow: false })).toMatchObject({ leadTracking: false, closeFollow: false })
+    expect(parseMouseSettings({ assistModel: 'legacy', leadTracking: 'no' })).toMatchObject({ assistModel: 'lock', leadTracking: true })
   })
 
   it('migrates bindings to version 3: the coordinated turn keys become the second roll keys', () => {
