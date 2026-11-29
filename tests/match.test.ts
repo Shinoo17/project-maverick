@@ -15,6 +15,9 @@ import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHit
 import { flatRange } from '../src/content/maps/flatRange'
 import { createArcadeFlight } from '../src/game/arcadeCore/step'
 import { Quaternion, Vector3 } from 'three'
+import { buildMatchConfig, matchSessionConfig } from '../src/features/flight/matchSession'
+import { defaultPveSetup, parsePveSetup } from '../src/platform/storage'
+import { matchRecord, parseMatchHistory } from '../src/features/flight/matchHistory'
 
 const pilot: MatchSlot = { team: 'ally', aircraftId: 'f22', control: 'pilot', callsign: 'VIPER 1-1' }
 const bot = (team: MatchSlot['team'], aircraftId = 'su57', callsign = 'BOT-1'): MatchSlot => ({ team, aircraftId, control: 'bot', callsign, difficulty: 'hard' })
@@ -321,5 +324,39 @@ describe('match session (GameRuntime)', () => {
     const world = new GameRuntime({ mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'], targetDrone: 'bot' }).snapshot()
     expect(world.match).toBeUndefined()
     expect(world.aircraft.every(entity => entity.team === undefined)).toBe(true)
+  })
+})
+
+describe('match from PVE Setup (matchSession.ts, storage, history)', () => {
+  const settings = { aircraftId: 'f22', callsign: 'VIPER 1-1', pveSetup: { ...defaultPveSetup, teamSize: 2, difficulty: 'easy' as const, enemyAircraft: ['f22', 'su57'], allyAircraft: ['su57'], weapons: 'guns' as const, killsPerPilot: 5 as const } }
+
+  it('builds a 1v1 TDM whatever team size is saved: player first, the first enemy aircraft, kills × team size', () => {
+    const config = buildMatchConfig(settings)
+    expect(config.roster).toEqual([
+      { team: 'ally', aircraftId: 'f22', control: 'pilot', callsign: 'VIPER 1-1' },
+      { team: 'enemy', aircraftId: 'f22', control: 'bot', callsign: 'BOT-1', difficulty: 'easy' },
+    ])
+    expect(config).toMatchObject({ gameMode: 'tdm', timeLimitSeconds: 300, scoreLimit: 5, weapons: 'guns' })
+    expect(() => new GameRuntime(matchSessionConfig(config, 'flat-range', 'arcade'))).not.toThrow()
+  })
+
+  it('reads the new PVE Setup fields, and falls back on bad ones', () => {
+    expect(parsePveSetup({ ...defaultPveSetup, weapons: 'guns', killsPerPilot: 3 })).toMatchObject({ weapons: 'guns', killsPerPilot: 3 })
+    expect(parsePveSetup({ ...defaultPveSetup, weapons: 'lasers', killsPerPilot: 7 })).toMatchObject({ weapons: 'full', killsPerPilot: 10 })
+    expect(parsePveSetup({ modeId: 'tdm' })).toMatchObject({ weapons: 'full', killsPerPilot: 10 })
+  })
+
+  it('records the player\'s side of a finished match, and keeps only well-formed history', () => {
+    const config = buildMatchConfig(settings)
+    const match = createMatch(config)
+    expect(matchRecord(match, config, 'flat-range', new Date(0))).toBeNull()
+    match.phase = 'playing'
+    recordDeaths(match, [{ entityId: 'aircraft-2', sourceId: 'aircraft-1', cause: 'weapon' }], match.startTick + 600)
+    recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: null, cause: 'terrain' }], match.startTick + 900)
+    stepPhase(match, match.endTick)
+    const record = matchRecord(match, config, 'flat-range', new Date(0))!
+    expect(record).toMatchObject({ outcome: 'win', reason: 'time', score: { ally: 1, enemy: 0 }, kills: 1, deaths: 1, enemies: ['f22'], difficulty: 'easy', weapons: 'guns', seconds: 300 })
+    expect(parseMatchHistory(JSON.stringify([record, { outcome: 'maybe' }, 3]))).toEqual([record])
+    expect(parseMatchHistory('not json')).toEqual([])
   })
 })

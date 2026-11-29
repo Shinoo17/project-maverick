@@ -14,6 +14,8 @@ Aircraft and Map open a grid of cards that wraps and scrolls, with a search fiel
 the list is long, so the roster and the map list can grow without a new layout. Picking
 a card applies it and closes the drawer. Opponent and Spawn keep the drawer open.
 Esc closes the drawer. Every setup choice restarts the flight; the drawer says so.
+In a match (`match`) the setup is fixed: no strip, no drawers, no LAB; a line names the match
+under the title, and Restart restarts the whole match.
 The drone and the bot share one opponent slot: FlightPage turns one off when the other
 is chosen.
 */
@@ -69,6 +71,8 @@ interface Props {
   onSpawn: (value: string) => void
   /** Developer tools (Flight Lab), shown in the LAB drawer. */
   children?: ReactNode
+  /** A PVE match: its one-line description; hides every setup choice. */
+  match?: { line: string }
 }
 
 export function PauseMenu(props: Props) {
@@ -99,6 +103,7 @@ export function PauseMenu(props: Props) {
       <p className="pause-eyebrow"><span aria-hidden="true" />{flown ? `${flown.designation} ${flown.name}` : props.aircraftId}<i aria-hidden="true">/</i>{map.name[locale]}</p>
       <h1 id="flight-menu-title">{props.title}</h1>
       {props.lede && <p className="pause-lede">{props.lede}</p>}
+      {props.match && <p className="pause-lede">{props.match.line}</p>}
 
       <nav className="pause-actions" aria-label={t('pauseActions')}>
         {props.pointerError && <p className="pause-alert" role="alert">{t('pointerError')}</p>}
@@ -107,13 +112,13 @@ export function PauseMenu(props: Props) {
           {!launch.disabled && <kbd className="mv-key" aria-hidden="true">ENTER</kbd>}
           {!launch.disabled && (launch.retry ? <RotateCcw size={24} aria-hidden="true" /> : <Play size={24} fill="currentColor" aria-hidden="true" />)}
         </button>
-        {ready && <MenuTile onClick={props.onRestart} icon={<RotateCcw size={20} aria-hidden="true" />} title={t('resetFlight')} />}
+        {ready && <MenuTile onClick={props.onRestart} icon={<RotateCcw size={20} aria-hidden="true" />} title={props.match ? t('matchRestart') : t('resetFlight')} />}
         <MenuTile onClick={props.onSettings} icon={<Settings size={20} aria-hidden="true" />} title={t('homeSettings')} />
         <MenuTile href={props.leaveHref} onClick={props.onLeave} icon={<LogOut size={20} aria-hidden="true" />} title={t('leaveFlight')} />
       </nav>
     </div>
 
-    {panel && <section className="pause-drawer mv-panel" aria-label={titles[panel]} key={panel}>
+    {panel && !props.match && <section className="pause-drawer mv-panel" aria-label={titles[panel]} key={panel}>
       <header className="pause-drawer-top">
         <h2>{titles[panel]}</h2>
         {panel !== 'lab' && <small>{t('pauseRestarts')}</small>}
@@ -147,14 +152,14 @@ export function PauseMenu(props: Props) {
       </div>
     </section>}
 
-    <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 5 : 4 } as CSSProperties}>
+    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 5 : 4 } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
       {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
       <StripCell label={t('pauseSpawn')} value={spawn?.name ?? props.spawn} sub={spawn?.detail} open={panel === 'spawn'} disabled={!ready} onClick={() => toggle('spawn')} />
       {props.children && <button type="button" className="pause-cell is-lab" aria-expanded={panel === 'lab'} onClick={() => toggle('lab')}><small>DEV</small><strong>LAB</strong></button>}
-    </div>
+    </div>}
   </div>
 }
 

@@ -9,8 +9,11 @@ like real aerial targets, on its own copies of the materials: the GLB cache
 shares materials with the player's aircraft and the menu scene, which must
 keep their colours.
 
-DroneWrecks builds the falling wrecks' models (vfx/wreck.ts): the same airframe, scorched.
-The combat effects place and show them; one per wreck slot.
+In a match the same view draws the enemy bot: its own aircraft type, in its own paint
+(`paint` false), since it is not a target drone.
+
+DroneWrecks builds the falling wrecks' models (vfx/wreck.ts): each aircraft type that can die
+in this flight, scorched, one per wreck slot. The combat effects place and show them.
 */
 import { useEffect, useMemo, type RefObject } from 'react'
 import { useThree } from '@react-three/fiber'
@@ -25,9 +28,9 @@ import { WRECK_SLOTS } from './vfx/combatEffects'
 const highVisibility = new Color('#ff7a2e')
 const scorched = new Color('#2a2420')
 
-/** The drone airframe on its own copies of the materials, recoloured by `paint` (a module-level function, so it never changes). */
-function usePaintedModel(paint: (material: Material) => void) {
-  const definition = getAircraft(targetDrone.aircraftId)
+/** `aircraftId`'s airframe on its own copies of the materials, recoloured by `paint` (a module-level function, so it never changes). */
+function usePaintedModel(aircraftId: string, paint: (material: Material) => void) {
+  const definition = getAircraft(aircraftId)
   const asset = useAircraftAsset(modelUrl(definition))
   const built = useMemo(() => {
     const model = buildFlightModel(asset, definition), painted: Material[] = []
@@ -57,8 +60,10 @@ function paintScorched(material: Material) {
   if (material instanceof MeshStandardMaterial) { material.emissive.set(0, 0, 0); material.roughness = 1 }
 }
 
-export function TargetDrone({ group, scaled, showHitboxes }: { group: RefObject<Group | null>; scaled: RefObject<Group | null>; showHitboxes: boolean }) {
-  const { definition, model } = usePaintedModel(paintHighVisibility)
+function paintNone() {}
+/** `aircraftId` absent = the target drone's Su-57; `paint` false keeps the airframe's own colours. */
+export function TargetDrone({ group, scaled, showHitboxes, aircraftId = targetDrone.aircraftId, paint = true }: { group: RefObject<Group | null>; scaled: RefObject<Group | null>; showHitboxes: boolean; aircraftId?: string; paint?: boolean }) {
+  const { definition, model } = usePaintedModel(aircraftId, paint ? paintHighVisibility : paintNone)
   const invalidate = useThree(state => state.invalidate)
   // Paused, the canvas draws on demand: draw once the model has loaded.
   useEffect(() => { invalidate() }, [model, invalidate])
@@ -68,10 +73,12 @@ export function TargetDrone({ group, scaled, showHitboxes }: { group: RefObject<
   </group>
 }
 
-function Wreck({ slot, models }: { slot: number; models: RefObject<(Group | null)[]> }) {
-  const { model } = usePaintedModel(paintScorched)
-  return <group ref={group => { models.current[slot] = group }} visible={false}><primitive object={model} dispose={null} /></group>
+export type WreckModels = Record<string, (Group | null)[]>
+function Wreck({ aircraftId, slot, models }: { aircraftId: string; slot: number; models: RefObject<WreckModels> }) {
+  const { model } = usePaintedModel(aircraftId, paintScorched)
+  return <group ref={group => { (models.current[aircraftId] ??= [])[slot] = group }} visible={false}><primitive object={model} dispose={null} /></group>
 }
-export function DroneWrecks({ models }: { models: RefObject<(Group | null)[]> }) {
-  return <>{Array.from({ length: WRECK_SLOTS }, (_, slot) => <Wreck key={slot} slot={slot} models={models} />)}</>
+/** Wreck models for every type in `aircraftIds` (absent = the target drone's). */
+export function DroneWrecks({ models, aircraftIds = [targetDrone.aircraftId] }: { models: RefObject<WreckModels>; aircraftIds?: readonly string[] }) {
+  return <>{aircraftIds.flatMap(id => Array.from({ length: WRECK_SLOTS }, (_, slot) => <Wreck key={`${id}-${slot}`} aircraftId={id} slot={slot} models={models} />))}</>
 }

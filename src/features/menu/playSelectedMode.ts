@@ -1,7 +1,6 @@
 /*
 What PLAY on Home does with the saved mode choice.
-Only free flight on the Flat Training Range can start today, so:
-- Training and a playable PVE setup open the flight page.
+- Training opens free flight; a playable PVE setup opens the match.
 - Anything that cannot start yet opens its setup screen, which says why.
 */
 import { launchFlight, navigate } from '../../app/routes'
@@ -17,6 +16,6 @@ export function playSelectedMode(settings: Settings) {
   switch (settings.selectedMode) {
     case 'training': return launchFlight('home')
     case 'campaign': return navigate('campaign')
-    case 'pve': return canStartPve(settings) ? launchFlight('home') : navigate('pve')
+    case 'pve': return canStartPve(settings) ? navigate('match') : navigate('pve')
   }
 }

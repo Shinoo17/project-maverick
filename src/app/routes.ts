@@ -13,6 +13,8 @@ export const routes = {
   pve: '#/pve',
   settings: '#/settings',
   flight: '#/flight',
+  /** A PVE match, built from the saved PVE Setup (docs/game-design/23-match-loop.md). */
+  match: '#/match',
   /** Previous aircraft studio (stages, flight preview, weapons). Not linked from the menus. */
   studio: '#/studio',
 } as const

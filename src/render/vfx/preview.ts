@@ -42,7 +42,7 @@ const wreckModels = Array.from({ length: WRECK_SLOTS }, () => {
 let clock = 0, paused = false, loop = true, alive = true, nextLoop = 0.5, eventId = 0
 const SPEED = 150, START_X = -170
 const pathX = () => START_X + ((clock * SPEED) % 1200)
-const drone = () => ({ id: 'drone-1', control: 'path', alive, position: { x: pathX(), y: 400, z: 0 }, velocity: { x: SPEED, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } })
+const drone = () => ({ id: 'drone-1', aircraftId: 'su57', control: 'path', alive, position: { x: pathX(), y: 400, z: 0 }, velocity: { x: SPEED, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } })
 // Timed on the preview's own clock, so pause and ?at= replay it exactly.
 let firingUntil = -1, destroyAt = -1, reviveAt = -1, nextBurst = 0.5
 function fire(seconds: number, thenDestroy: boolean) { firingUntil = clock + seconds; if (thenDestroy) destroyAt = clock + seconds }
@@ -111,7 +111,7 @@ function draw(frame: { events: GameEvent[]; hits: ProjectileHit[] }) {
   target.visible = alive; target.position.set(pathX(), 400, 0)
   // Drawn larger with distance, like the drone in flight, so hits are checked against the drawn size.
   target.scale.setScalar(distanceScale(camera.position.distanceTo(target.position)))
-  effects.update({ clock, events: frame.events, hits: frame.hits, world, camera, viewportHeight: innerHeight, wreckModels })
+  effects.update({ clock, events: frame.events, hits: frame.hits, world, camera, viewportHeight: innerHeight, wreckModels: { su57: wreckModels } })
   renderer.render(scene, camera)
 }
 

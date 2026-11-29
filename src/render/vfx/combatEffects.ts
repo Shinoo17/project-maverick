@@ -21,6 +21,10 @@ latest world snapshot, and changes nothing in the simulation.
 - A flare is a round orange ball trailing thick white smoke; each shrinks and dims on its own
   as it burns out (flareHeat). Chaff scatters faint specks where it bursts, over a thin haze.
 - Up to WRECK_SLOTS wrecks fall at once. Another death then blows up the oldest in the air.
+  Each slot draws a scorched model of the aircraft type that died (wreckModels, by type).
+- In a match the player flies again while the old wreck is still falling: releaseOwn() hands
+  the player's wreck to a slot, so the player's model goes back to the new aircraft and the
+  wreck falls on as a scorched copy.
 
 Everything is timed by the simulation clock passed in, so pause freezes it, and reset() clears
 it when the flight is reset. useSprites() swaps the sprite set (atlas.ts) under live effects;
@@ -67,8 +71,8 @@ export interface EffectsFrame {
   camera: PerspectiveCamera
   /** CSS pixels. */
   viewportHeight: number
-  /** One model per wreck slot, hidden while the slot is empty. */
-  wreckModels: readonly (Group | null)[]
+  /** By aircraft type, one model per wreck slot; each is hidden unless its slot holds that type. */
+  wreckModels: Readonly<Record<string, readonly (Group | null)[]>>
 }
 
 export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
@@ -81,9 +85,10 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
   // Smoke first, then the glow over it.
   const mesh = new Group().add(layers.smoke.mesh, layers.glow.mesh)
   const random = randomStream(7)
-  const slots: ({ wreck: Wreck; trail: ReturnType<typeof createTrail>; started: number } | null)[] = Array(WRECK_SLOTS).fill(null)
+  type Slot = { wreck: Wreck; trail: ReturnType<typeof createTrail>; started: number; aircraftId: string }
+  const slots: (Slot | null)[] = Array(WRECK_SLOTS).fill(null)
   // The player's own wreck, apart from the slots: it never blows up early to make room.
-  let own: { wreck: Wreck; trail: ReturnType<typeof createTrail>; view: OwnWreck } | null = null
+  let own: { wreck: Wreck; trail: ReturnType<typeof createTrail>; view: OwnWreck; aircraftId: string; started: number } | null = null
   // Each missile's trail emitter, by missile id; dropped once the missile is gone.
   const trails = new Map<number, ReturnType<typeof createMissileTrail>>()
   // Each flare's emitter, and the chaff already burst, by decoy id; dropped once the decoy is gone.
@@ -105,15 +110,23 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
   const eye = new Vector3(), at = new Vector3(), nose = new Vector3(), centre = new Vector3()
   const scaleAt = (point: { x: number; y: number; z: number }) => distanceScale(eye.distanceTo(at.set(point.x, point.y, point.z)))
 
-  function startWreck(entity: WorldState['aircraft'][number], clock: number) {
+  /** A free slot, or the oldest one, blown up where it is to make room. */
+  function freeSlot(clock: number) {
     let index = slots.findIndex(slot => slot === null)
     if (index < 0) {
-      // All slots falling: the oldest blows up where it is.
       index = slots.reduce((oldest, slot, i) => slot!.started < slots[oldest]!.started ? i : oldest, 0)
       const old = slots[index]!.wreck
       airExplosion(layers, clock, old.position, old.velocity, random, scaleAt(old.position))
     }
-    slots[index] = { wreck: createWreck(entity, clock, deaths++), trail: createTrail(), started: clock }
+    return index
+  }
+  function startWreck(entity: WorldState['aircraft'][number], clock: number) {
+    slots[freeSlot(clock)] = { wreck: createWreck(entity, clock, deaths++), trail: createTrail(), started: clock, aircraftId: entity.aircraftId }
+  }
+  /** The player flies again: a wreck still falling goes on falling in a slot; the player's model is free. */
+  function releaseOwn(clock: number) {
+    if (own && !own.wreck.landed) slots[freeSlot(clock)] = { wreck: own.wreck, trail: own.trail, started: own.started, aircraftId: own.aircraftId }
+    own = null
   }
 
   /** Steps the player's wreck to `clock` and returns where to draw it, or null while there is none. */
@@ -167,7 +180,7 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
         if (event.cause === 'weapon') {
           airExplosion(layers, clock, entity.position, entity.velocity, random, scaleAt(entity.position))
           const wreck = createWreck(entity, clock, deaths++)
-          own = { wreck, trail: createTrail(), view: { position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone(), landed: false, landedNow: false } }
+          own = { wreck, trail: createTrail(), aircraftId: entity.aircraftId, started: clock, view: { position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone(), landed: false, landedNow: false } }
         } else if (event.cause === 'terrain') groundExplosion(layers, clock, { ...entity.position, y: Math.max(GROUND_Y + 2, entity.position.y) }, random)
         continue
       }
@@ -209,8 +222,10 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
     for (const id of flares.keys()) if (!airborne.has(id)) flares.delete(id)
     for (const id of bloomed) if (!airborne.has(id)) bloomed.delete(id)
     slots.forEach((slot, index) => {
-      const model = frame.wreckModels[index]
-      if (!slot) { if (model) model.visible = false; return }
+      // Only the model of the type in this slot shows.
+      for (const [id, models] of Object.entries(frame.wreckModels)) if (models[index] && id !== slot?.aircraftId) models[index]!.visible = false
+      if (!slot) return
+      const model = frame.wreckModels[slot.aircraftId]?.[index] ?? null
       const { wreck } = slot
       if (advanceWreck(wreck, clock)) {
         groundExplosion(layers, clock, { x: wreck.position.x, y: GROUND_Y + 2, z: wreck.position.z }, random)
@@ -249,5 +264,5 @@ export function createCombatEffects({ sprites = 'classic' as SpriteSet } = {}) {
     layers.smoke.dispose(); layers.glow.dispose()
     for (const atlas of atlases.values()) atlas.then(loaded => loaded.texture.dispose()).catch(() => {})
   }
-  return { mesh, update, ownWreck, reset, dispose, useSprites, get sprites() { return wanted } }
+  return { mesh, update, ownWreck, releaseOwn, reset, dispose, useSprites, get sprites() { return wanted } }
 }

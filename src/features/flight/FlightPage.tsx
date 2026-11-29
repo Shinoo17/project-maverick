@@ -41,6 +41,13 @@ import type { CoreTuning } from '../../game/flightCore/profile'
 import { CoreTuningPanel } from './CoreFlightLab'
 import { setCoreTuning } from './coreTuning'
 import { CameraTrace } from '../../render/cameraTrace'
+import { buildMatchConfig } from './matchSession'
+import { MatchHud } from './MatchHud'
+import { MatchResults } from './MatchResults'
+import { matchRecord, saveMatchRecord } from './matchHistory'
+import type { MatchState } from '../../game/match/match'
+import type { MatchConfig } from '../../game/match/config'
+import { getPveMode } from '../../content/pve/modes'
 import './flight.css'
 
 /*
@@ -57,19 +64,30 @@ function lockPointer(element: Element): Promise<void> | void {
     throw error
   })
 }
+/** Simulation ticks the result banner stays up before Results (2 s). */
+const RESULTS_DELAY = 120
+/** "1v1", "2v2": aircraft per team. */
+const teamLine = (match: MatchConfig) => `${match.roster.filter(slot => slot.team === 'ally').length}v${match.roster.filter(slot => slot.team === 'enemy').length}`
 const FlightScene = lazy(() => import('../../render/FlightScene'))
 // Menu title for each way a flight can stop.
 const stopTitle = { weapon: 'shotDown', terrain: 'crashed', boundary: 'boundaryReached' } as const
-export function FlightPage() {
+/** `match`: a PVE match built from the saved PVE Setup (#/match), not free flight. Its setup is
+ * fixed for the session: the pause menu offers no sortie choices, and a death never opens it. */
+export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const { t } = useTranslation()
-  const { aircraftId: selectedAircraftId, controls, camera, cameraFov, keyboard, graphics, audio, locale } = useSessionSettings()
+  const settings = useSessionSettings()
+  const { aircraftId: selectedAircraftId, controls, camera, cameraFov, keyboard, graphics, audio, locale } = settings
+  // Built once: a change on another screen applies to the next match, not this one.
+  const [match] = useState(() => isMatch ? buildMatchConfig(settings) : null)
   const reducedMotion = useReducedMotion(), uiScale = useUiScale()
   const [aircraftId, setAircraftId] = useState(selectedAircraftId)
-  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion }), [])
+  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion, match }), [])
+  // Development builds only: the live session for browser checks (window.__flight).
+  useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __flight?: FlightSession }).__flight = session }, [session])
   const [practicePreset, setPracticePreset] = useState<PracticePreset>('free')
   const [lab, setLab] = useState(false), [cameraChanged, setCameraChanged] = useState(false)
   const [timeScale, setTimeScale] = useState(1)
-  const [mapId, setMapId] = useState(defaultFlightMapId)
+  const [mapId, setMapId] = useState(() => match ? settings.pveSetup.mapId : defaultFlightMapId)
   const [course, setCourse] = useState<CourseLevel | null>(null)
   // The opponent slot: a target drone or the combat bot, never both (one drone entity in the runtime).
   const [drone, setDrone] = useState<DroneChoice>('off'), [bot, setBot] = useState<BotChoice>('off'), [loadout, setLoadout] = useState<BotLoadout>(defaultBotSetup.loadout)
@@ -77,7 +95,7 @@ export function FlightPage() {
   const [flightCore, setFlightCore] = useState<FlightCoreId>('arcade'), [tracing, setTracing] = useState(false)
   const [cameraRig, setCameraRig] = useState<CameraRigId>('arcade')
   const [coreTuning, setTuning] = useState<CoreTuning>({})
-  const [view, setView] = useState<'pause' | 'settings'>('pause')
+  const [view, setView] = useState<'pause' | 'settings' | 'results'>('pause')
   // Presses the aircraft refuses, by weapon slot (weaponSlots.ts): each plays on the card it was
   // made on, whatever is selected after, with a tone: a wait or no lock (the card shakes, a low
   // knock) or empty (EMPTY flashes red, two flat beeps). Read from the live world, not the 10 Hz
@@ -119,16 +137,31 @@ export function FlightPage() {
   }, [session])
   const onReady = useCallback(() => setReady(true), [])
   const onError = useCallback(() => { setFailed(true); pause() }, [pause])
-  const onTelemetry = useCallback((state: AircraftState, tick: number) => { setTelemetry(state); setTelemetryTick(tick) }, [])
+  // The match as of the last telemetry (10 Hz): the match HUD and the move to Results read it.
+  const [matchState, setMatchState] = useState<MatchState | null>(null)
+  const onTelemetry = useCallback((state: AircraftState, tick: number, now: MatchState | null) => { setTelemetry(state); setTelemetryTick(tick); setMatchState(now) }, [])
   // Shot down, the flight runs on while the wreck falls; the scene calls this once it is down.
   const onDown = useCallback(() => pause(), [pause])
   useEffect(() => {
     if (!running) { if (!dialog.current?.open) dialog.current?.showModal() }
     else { closeDialog(); setView('pause') }
   }, [running, closeDialog])
+  // A match ended: the result banner shows for RESULTS_DELAY of simulation time, then the flight
+  // pauses on Results. Each result is saved to the history once.
+  const savedResult = useRef<number | null>(null)
+  useEffect(() => {
+    const result = matchState?.result
+    if (!match || !matchState || !result || !running || telemetryTick === undefined || telemetryTick < result.tick + RESULTS_DELAY) return
+    if (savedResult.current !== result.tick) {
+      savedResult.current = result.tick
+      const record = matchRecord(matchState, match, mapId, new Date())
+      if (record) saveMatchRecord(record)
+    }
+    setView('results'); pause()
+  }, [match, matchState, running, telemetryTick, mapId, pause])
   // The launch button takes focus once it can be used, so Enter starts or resumes the flight.
   // It is disabled while loading, so the dialog's own first focus cannot land on it.
-  useEffect(() => { if (ready && !running && view === 'pause') launch.current?.focus({ preventScroll: true }) }, [ready, running, view])
+  useEffect(() => { if (ready && !running && (view === 'pause' || view === 'results')) launch.current?.focus({ preventScroll: true }) }, [ready, running, view])
   useEffect(() => {
     const keydown = (e: KeyboardEvent) => {
       if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes((e.target as HTMLElement)?.tagName)) return
@@ -199,10 +232,13 @@ export function FlightPage() {
     } catch (error) { if (import.meta.env.DEV) console.warn('Flight pointer lock:', error); setPointerError(true); dialog.current?.showModal() }
   }
   function resetFlight(nextPreset: PracticePreset = practicePreset) {
+    savedResult.current = null; setMatchState(null)
     pause(); setHasStarted(false); session.resetId++; session.runtime?.reset(nextPreset); setCameraChanged(false); setTelemetry(session.runtime?.snapshot().aircraft[0] ?? null); session.invalidate?.()
   }
-  /** After a death: a fresh flight, flying at once. */
+  /** After a death: a fresh flight, flying at once. A match never comes here: it respawns on its own. */
   function respawn() { resetFlight(); void begin() }
+  // The match's enemy, for the asset retry and the identity line.
+  const enemyId = match?.roster.find(slot => slot.team === 'enemy')?.aircraftId
   /** Sets the opponent slot and restarts the flight. Choosing the bot turns the drone off, and the other way round. */
   function chooseOpponent(nextDrone: DroneChoice, nextBot: BotChoice, nextLoadout: BotLoadout) {
     setDrone(nextDrone); setBot(nextBot); setLoadout(nextLoadout)
@@ -242,7 +278,8 @@ export function FlightPage() {
   // CAMERA_TRACE: recording starts empty each time it is switched on; the export keeps the frames.
   function traceCamera(on: boolean) { session.cameraTrace = on ? new CameraTrace() : null; setTracing(on) }
   function exportCameraTrace() { if (session.cameraTrace) download(session.cameraTrace, 'maverick-camera-trace.json') }
-  const stopped = telemetry && !telemetry.alive
+  // In a match a death is not a stop: the flight runs on and the slot flies again.
+  const stopped = !match && telemetry && !telemetry.alive
   heldWarning.current = holdWarning(heldWarning.current, flightWarning(telemetry), performance.now())
   const warning = heldWarning.current.warning
   const inSettings = view === 'settings'
@@ -256,40 +293,45 @@ export function FlightPage() {
   return <main className="flight-root" data-settings={inSettings || undefined} style={{ '--ui-scale': uiScale } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t('flightTitle')}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
-        <FlightScene indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
+        <FlightScene indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
       </Suspense></SceneBoundary>}
     </div>
     <div className="flight-hud">
       <FlightInstruments driver={indicators.hud} />
       <RadarScope driver={indicators.radar} />
       <RwrScope driver={indicators.rwr} />
-      <div className="flight-identity"><strong>{getAircraft(aircraftId).designation}</strong><span>{t('training')} / {mapName}</span></div>
+      <div className="flight-identity"><strong>{getAircraft(aircraftId).designation}</strong><span>{match ? `PVE · ${getPveMode(match.gameMode).short[locale]}` : t('training')} / {mapName}</span></div>
       <div className="flight-actions">{graphics.showFps && <span ref={indicators.fps} className="flight-fps" aria-hidden="true" />}<span>{t(cameraModeOption(camera.mode).labelKey)}</span><button onClick={pause}>{t('pauseFlight')} · Esc</button></div>
       <FlightSystemStatus state={telemetry} />
       {/* The Flight Lab readout takes the same corner, so the column steps aside while it is open. */}
       {!lab && <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={telemetryTick} refusals={refusals} preset={preset} bindings={keyboard.bindings} reducedMotion={reducedMotion} />}
-      {course && <CourseHud progress={session.runtime?.snapshot().practice.course ?? null} position={telemetry?.position ?? null} />}
-      <PlaygroundHud state={telemetry} practice={session.runtime?.snapshot().practice} lesson={0} cameraChanged={cameraChanged} lab={lab} input={session.input} />
+      {match && <MatchHud match={matchState} state={telemetry} tick={telemetryTick} />}
+      {course && !match && <CourseHud progress={session.runtime?.snapshot().practice.course ?? null} position={telemetry?.position ?? null} />}
+      {!match && <PlaygroundHud state={telemetry} practice={session.runtime?.snapshot().practice} lesson={0} cameraChanged={cameraChanged} lab={lab} input={session.input} />}
       {running && warning && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning)}</p>}
       {/* The PSM virtual stick (Space + mouse): shown by the scene only while the mouse flies it. */}
       {running && preset === 'mouse' && <div ref={indicators.stick} className="flight-stick" aria-hidden="true" hidden>
         <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" pathLength="96" /><path d="M50 14V8M86 50H92M50 86V92M14 50H8" /></svg>
       </div>}
       {/* Active practice modifiers stay on screen while flying (docs/game-design/10-playground.md). */}
-      {(timeScale !== 1 || opponentLabel) && <p className="flight-timescale">{[timeScale !== 1 && `${t('practiceSpeed')} ×${timeScale}`, opponentLabel].filter(Boolean).join(' · ')}</p>}
+      {!match && (timeScale !== 1 || opponentLabel) && <p className="flight-timescale">{[timeScale !== 1 && `${t('practiceSpeed')} ×${timeScale}`, opponentLabel].filter(Boolean).join(' · ')}</p>}
       <p className="flight-controls">{controlsHint}</p>
     </div>
     <dialog ref={dialog} className={inSettings ? 'flight-settings' : 'flight-menu'} aria-labelledby={inSettings ? 'settings-title' : 'flight-menu-title'} onCancel={e => e.preventDefault()}
       onClose={() => { if (closingDialog.current) closingDialog.current = false; else if (!session.running) dialog.current?.showModal() }}>
-      {inSettings ? <div className="settings-scope"><SettingsPanel backLabel={t('pauseFlight')} onBack={() => setView('pause')} /></div> : <PauseMenu
+      {inSettings ? <div className="settings-scope"><SettingsPanel backLabel={t('pauseFlight')} onBack={() => setView('pause')} /></div>
+      : view === 'results' && match && matchState?.result ? <MatchResults match={matchState} config={match} mapName={mapName} locale={locale} rematchRef={launch}
+        onRematch={() => { resetFlight(); setView('pause'); void begin() }} setupHref={routes.pve} homeHref={routes.home} />
+      : <PauseMenu
         state={briefState}
-        title={!webgl ? t('unsupported') : failed ? t('error') : stopped ? t(stopTitle[telemetry.stopReason ?? 'terrain']) : hasStarted ? t('pausedFlight') : t('flightReady')}
+        title={!webgl ? t('unsupported') : failed ? t('error') : stopped ? t(stopTitle[telemetry.stopReason ?? 'terrain']) : match ? (hasStarted ? t('matchPaused') : t('matchReady')) : hasStarted ? t('pausedFlight') : t('flightReady')}
         lede={!webgl ? t('unsupportedHint') : failed ? t('errorHint') : undefined}
         ready={ready} pointerError={pointerError}
         launch={failed
-          ? { ref: launch, retry: true, disabled: false, label: t('retry'), onClick: () => { retryAircraftAsset(modelUrl(getAircraft(aircraftId))); if (targetDrone) retryAircraftAsset(modelUrl(getAircraft(droneSpawn.aircraftId))); setReady(false); setFailed(false); setRetry(x => x + 1) } }
+          ? { ref: launch, retry: true, disabled: false, label: t('retry'), onClick: () => { retryAircraftAsset(modelUrl(getAircraft(aircraftId))); if (targetDrone || enemyId) retryAircraftAsset(modelUrl(getAircraft(enemyId ?? droneSpawn.aircraftId))); setReady(false); setFailed(false); setRetry(x => x + 1) } }
           : { ref: launch, retry: false, disabled: !ready || !webgl, label: !ready && webgl ? t('flightLoading') : stopped ? t('respawn') : hasStarted ? t('resumeFlight') : t('beginFlight'), onClick: () => stopped ? respawn() : void begin() }}
-        onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={routes[flightReturnRoute()]} onLeave={pause}
+        onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={match ? routes.pve : routes[flightReturnRoute()]} onLeave={pause}
+        match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${getAircraft(enemyId!).designation} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
         course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}

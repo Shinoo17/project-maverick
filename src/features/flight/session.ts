@@ -9,6 +9,7 @@ import type { FlightCoreId } from '../../game/flight/core'
 import type { CameraTrace } from '../../render/cameraTrace'
 import type { CoreTuning } from '../../game/flightCore/profile'
 import type { CourseLevel } from '../../game/playground/course'
+import type { MatchConfig } from '../../game/match/config'
 /** 'arcade': the chase camera ported from example/flight-control (the default); 'chase': the FR2
  * rewrite camera; 'legacy': FlightCamera. The last two are kept for Flight Lab comparison. */
 export type CameraRigId = 'arcade' | 'chase' | 'legacy'
@@ -29,6 +30,8 @@ export interface FlightSession {
   bot: BotSetup
   /** Training: the ring course flown (pause menu › COURSE), null for none; read when the scene creates its runtime. */
   course: CourseLevel | null
+  /** A PVE match (docs/game-design/23-match-loop.md), or null for free flight; read when the scene creates its runtime. */
+  match: MatchConfig | null
   /** Flight Lab: the flight core the scene's runtime uses (src/game/flight/core.ts). */
   flightCore: FlightCoreId
   /** Flight Lab: the tuning panel's patch on the new core's profiles; outlives each runtime. */

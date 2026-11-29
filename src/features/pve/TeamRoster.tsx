@@ -16,16 +16,18 @@ interface TeamRosterProps {
   setup: PveSetup
   player: AircraftDefinition
   callsign: string
+  /** Aircraft per team that will fly (a saved setup may hold more than this build draws). */
+  teamSize: number
 }
 
 const nextAircraft = (id: AircraftId) => roster[(roster.findIndex(entry => entry.id === id) + 1) % roster.length].id
 
-export function TeamRoster({ setup, player, callsign }: TeamRosterProps) {
+export function TeamRoster({ setup, player, callsign, teamSize }: TeamRosterProps) {
   const { t } = useTranslation()
   const { locale } = useSessionSettings()
   const difficulty = difficulties.find(item => item.id === setup.difficulty)!.label[locale]
-  const allies = setup.allyAircraft.slice(0, setup.teamSize - 1)
-  const enemies = setup.enemyAircraft.slice(0, setup.teamSize)
+  const allies = setup.allyAircraft.slice(0, teamSize - 1)
+  const enemies = setup.enemyAircraft.slice(0, teamSize)
 
   function swap(team: 'allyAircraft' | 'enemyAircraft', index: number) {
     const list = [...setup[team]]

@@ -133,6 +133,19 @@ match?: {
 
 **ผ่านเมื่อ:** เริ่มจาก Home › PVE › START เล่นจนชนะ/แพ้/เสมอ กด Rematch ได้รอบใหม่ที่ไม่มี state เก่าเหลือ ตรวจใน browser ไม่มี console error
 
+**สถานะ (2026-11-29): สร้างแล้ว ยังไม่ commit บน branch `feat/match-loop`**
+- Route `#/match` = `FlightPage` โหมด match (key ตาม route จึงได้ session ใหม่ทุกครั้ง) PVE Setup › START และ PLAY บน Home เปิด route นี้ ออกจาก match กลับ PVE Setup
+- `matchSession.ts`: `buildMatchConfig` สร้าง match จาก `pveSetup` (ล็อก 1v1 ด้วย `playableTeamSize` แม้ setting เก่าเก็บ 2v2), `matchSessionConfig`
+- `PveSetup` เพิ่ม `weapons` (`guns` / `full`) และ `killsPerPilot` (3 / 5 / 10) หน้า PVE Setup มีแถว อาวุธ และ KILL เพื่อชนะ; แถวกติกาเดิมย่อเป็นบรรทัดเดียว (เวลา · ใครถึงกี่ kill ก่อนชนะ) เพราะคอลัมน์ขวาล้นทับปุ่มเริ่ม
+- FlightScene: สร้าง runtime แบบ match, ศัตรูวาดตาม `aircraftId` ด้วยสีของเครื่องเอง (ไม่ใช่ drone สีส้ม), wreck model แยกตามแบบเครื่อง (`DroneWrecks aircraftIds`), ตรวจ respawn ของผู้เล่นจาก `match.pilots[id].life` ใน snapshot แล้วส่งซากที่ยังตกให้ slot (`effects.releaseOwn`) และ reset กล้อง/เล็ง/gunnery/เสียง; ใน match ตายแล้วไม่เปิดเมนูและไม่ pause
+- `MatchHud.tsx`: คะแนนสองทีม + เวลาที่เหลือด้านบนกลาง, นับถอยหลัง 3-2-1 + ลุย, "ถูกยิงตก/ชนพื้น · เกิดใหม่ใน x วินาที", ป้าย โล่หลังเกิด, ป้ายผล ชนะ/แพ้/เสมอ
+- `MatchResults.tsx`: ผล, เหตุผล, เวลา, คะแนน, ตาราง K/D ทุกนักบิน, ปุ่ม เล่นอีกครั้ง / ตั้งค่า PVE / หน้าหลัก; ขึ้นหลังจบ 2 s ตามเวลา simulation
+- Pause menu ใน match: ไม่มี sortie strip, drawer และ LAB; มีบรรทัดอธิบาย match และปุ่ม เริ่มแมตช์ใหม่; ปุ่มเปิดบินไม่เรียก reset ตอนตาย
+- `matchHistory.ts`: บันทึกผลล่าสุด 20 รายการใน `maverick.matchHistory.v1` ครั้งเดียวต่อผล
+- Test: `tests/match.test.ts` เพิ่ม 3 test (สร้าง match จาก setup + ล็อก 1v1, parse field ใหม่, บันทึก/parse history) รวม 18 ผ่าน; ทั้งชุดเหลือแค่ 9 test กล้องที่พังอยู่ก่อน; `vite build` ผ่าน (`npm run build` ติด prebuild ที่รัน test ทั้งชุดจึงล้มเพราะ 9 test นั้นอยู่แล้ว)
+- ตรวจใน browser (keyboard preset): countdown, bot ยิงผู้เล่นตกและผู้เล่นเกิดใหม่ซ้ำได้, ชนพื้นแล้วขึ้นป้ายเกิดใหม่, บังคับหมดเวลาแล้วขึ้นป้ายผล → Results → เล่นอีกครั้งได้ match ใหม่ (คะแนน 0, countdown), หน้า PVE Setup ไม่ล้น, ไม่มี console error
+- ยังไม่ได้บินด้วยมือ (mouse) ทั้ง match; ค่าเวลา/ตำแหน่งเกิดยังเป็นค่าทดลอง
+
 ### M2 — Feedback ของ match
 
 - Kill feed มุมจอ ("VIPER 1-1 ▸ BOT-1 · GUN"), hit marker / เสียงยืนยัน kill

@@ -28,7 +28,9 @@ export function App() {
 
   if (isMenuRoute(route)) return <div className="app-shell is-menu"><MenuLayout route={route} /></div>
 
-  return <div className={`app-shell ${route === 'flight' ? 'is-flight' : 'is-hangar'}`}>
+  // A match is the flight page built from PVE Setup; keyed by route so each opens a fresh session.
+  const flying = route === 'flight' || route === 'match'
+  return <div className={`app-shell ${flying ? 'is-flight' : 'is-hangar'}`}>
     {route === 'studio' && <header className="topbar">
       <a className="brand" href={routes.home} aria-label="Maverick"><Plane size={25} strokeWidth={1.4} /><span>MAVERICK</span></a>
       <div className="header-end"><span className="studio-label">{t('hangar')}</span><div className="locale-switch" role="group" aria-label={t('language')}>
@@ -37,7 +39,7 @@ export function App() {
       </div></div>
     </header>}
     <Suspense fallback={<p role="status">{t('flightLoading')}</p>}>
-      {route === 'flight' ? <FlightPage /> : <StudioPage />}
+      {flying ? <FlightPage key={route} match={route === 'match'} /> : <StudioPage />}
     </Suspense>
   </div>
 }

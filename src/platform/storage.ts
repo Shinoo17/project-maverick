@@ -7,6 +7,7 @@ import { cameraFovRange, defaultCameraSettings, parseCameraFov, parseCameraSetti
 import { defaultKeyboardSettings, parseKeyboardSettings, type KeyboardSettings } from '../game/input/keyBindings'
 import { defaultGraphicsSettings, parseGraphicsSettings, type GraphicsSettings } from '../render/graphicsSettings'
 import { defaultAudioSettings, parseAudioSettings, type AudioSettings } from '../render/audio/audioSettings'
+import { matchWeapons, type MatchWeapons } from '../game/match/config'
 
 export type SelectedMode = 'campaign' | 'pve' | 'training'
 export type ReducedMotionPreference = 'auto' | 'on' | 'off'
@@ -54,7 +55,14 @@ export interface PveSetup {
   difficulty: Difficulty
   allyAircraft: AircraftId[]
   enemyAircraft: AircraftId[]
+  /** What every aircraft in the match may shoot (doc 23 D21). */
+  weapons: MatchWeapons
+  /** TDM score limit per pilot; the team limit is this × team size. */
+  killsPerPilot: KillsPerPilot
 }
+/** Score limit presets offered on PVE Setup (doc 23 D21). */
+export const killsPerPilotOptions = [3, 5, 10] as const
+export type KillsPerPilot = typeof killsPerPilotOptions[number]
 
 /**
  * Fields added after v1 (`controls` in MR1; `callsign`, `selectedMode` and
@@ -81,7 +89,7 @@ export interface Settings {
 
 export const defaultPveSetup: PveSetup = {
   modeId: 'tdm', mapId: 'flat-range', teamSize: 1, difficulty: 'normal',
-  allyAircraft: ['su57'], enemyAircraft: ['su57', 'f22'],
+  allyAircraft: ['su57'], enemyAircraft: ['su57', 'f22'], weapons: 'full', killsPerPilot: 10,
 }
 export const defaultSettings: Settings = {
   version: 1, aircraftId: 'f22', locale: 'th', controls: { ...defaultMouseSettings }, camera: { ...defaultCameraSettings },
@@ -115,6 +123,8 @@ export function parsePveSetup(value: unknown): PveSetup {
     difficulty: isDifficulty(value.difficulty) ? value.difficulty : d.difficulty,
     allyAircraft: parseAircraftSlots(value.allyAircraft, d.allyAircraft),
     enemyAircraft: parseAircraftSlots(value.enemyAircraft, d.enemyAircraft),
+    weapons: matchWeapons.includes(value.weapons as MatchWeapons) ? value.weapons as MatchWeapons : d.weapons,
+    killsPerPilot: killsPerPilotOptions.includes(value.killsPerPilot as KillsPerPilot) ? value.killsPerPilot as KillsPerPilot : d.killsPerPilot,
   }
 }
 

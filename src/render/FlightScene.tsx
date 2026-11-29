@@ -5,7 +5,7 @@ import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
 import { buildFlightModel } from './aircraft/flightModel'
 import { applyEnvironment, createSkyEnvironment } from './aircraft/skyEnvironment'
-import { DroneWrecks, TargetDrone } from './TargetDrone'
+import { DroneWrecks, TargetDrone, type WreckModels } from './TargetDrone'
 import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
 import { createTracers } from './tracers'
@@ -44,9 +44,11 @@ import { createRwrFrame } from './rwrFrame'
 import { canvasDpr, type GraphicsSettings } from './graphicsSettings'
 import type { AudioSettings } from './audio/audioSettings'
 import { applyCoreTuning } from '../features/flight/coreTuning'
+import { matchSessionConfig } from '../features/flight/matchSession'
+import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
-interface Props { indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number) => void; onDown: () => void }
+interface Props { indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null) => void; onDown: () => void }
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators }: Props) {
@@ -98,7 +100,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
   const effects = useMemo(createCombatEffects, [])
-  const wreckModels = useRef<(Group | null)[]>([])
+  const wreckModels = useRef<WreckModels>({})
+  // In a match: the enemy drawn on the drone's view in its own paint, and a wreck model for every
+  // type that can die (the player's too, for a wreck still falling when the player flies again).
+  const match = session.match
+  const opponentId = match?.roster.find(slot => slot.control === 'bot')?.aircraftId
+  const wreckTypes = useMemo(() => match ? [...new Set(match.roster.map(slot => slot.aircraftId))] : undefined, [match])
+  // The player's life in a match, to notice a respawn; null until the first frame after a reset.
+  const life = useRef<number | null>(null)
   const gunnery = useMemo(() => createGunnery(aircraftId), [aircraftId])
   const lockFrame = useMemo(createLockFrame, [])
   // One audio context for the synthesised tones and the recorded sounds.
@@ -128,7 +137,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   useEffect(() => () => tracers.dispose(), [tracers])
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
-    const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}) })
+    const runtime = new GameRuntime(session.match ? matchSessionConfig(session.match, mapId, flightCore)
+      : { mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}) })
     session.runtime = runtime; runtime.start(); runtime.pause()
     // The new core starts on the Flight Lab's tuning: patch, then rebuild the world on it.
     applyCoreTuning(session, aircraftId); if (flightCore === 'new') runtime.reset()
@@ -149,7 +159,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // A camera switched in mid-flight starts from its own first frame.
     if (activeRig.current !== rig) { activeRig.current = rig; rig.reset() }
     if (rigReset) {
-      reset.current = session.resetId; downAt.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
+      reset.current = session.resetId; downAt.current = null; life.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
       previous.current = current.current = takeSnapshot(runtime); previousWorld.current = world.current
     }
     let alpha = 1
@@ -195,6 +205,17 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     updateRig(state, rigDt, rigReset)
     rigTick.current = tick
     const simClock = ((world.current?.tick ?? 0) - 1 + alpha) * WORLD_STEP
+    // A match respawn, read from the snapshot (the event would only be drained below, a frame late):
+    // a wreck still falling falls on as a scorched copy, the jet is drawn where it now is rather than
+    // swept there from the wreck, and the camera, aim and weapon views start afresh. The enemy's
+    // wrecks and the smoke in the air stay.
+    const lifeNow = world.current?.match?.pilots[state.id]?.life ?? null
+    if (life.current !== null && lifeNow !== life.current) {
+      effects.releaseOwn(simClock)
+      previous.current = state; previousWorld.current = world.current
+      rig.reset(); gunnery.reset(); rwrFrame.reset(); flightSound.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false; downAt.current = null
+    }
+    life.current = lifeNow
     // Shot down, the jet is drawn on its falling wreck, and the camera follows it there.
     const wreck = effects.ownWreck(simClock)
     // Velocity is interpolated with the pose, so the camera's path look and the drawn FPM agree between ticks.
@@ -279,10 +300,11 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     effects.update({ clock: simClock, events, hits, world: world.current, camera: camera as PerspectiveCamera, viewportHeight: size.height, wreckModels: wreckModels.current })
     // The menu comes up once the player's wreck has burned a moment on the ground; a crash into the
     // ground waits the same, a flight off the map stops at once.
-    for (const event of events) if (event.type === 'aircraft-destroyed' && event.entityId === state.id && event.cause !== 'weapon') downAt.current = simClock + (event.cause === 'terrain' ? DOWN_SETTLE : 0)
-    if (wreck?.landedNow) downAt.current = simClock + DOWN_SETTLE
+    // In a match there is no menu: the player flies again on the match's own respawn clock.
+    if (!match) for (const event of events) if (event.type === 'aircraft-destroyed' && event.entityId === state.id && event.cause !== 'weapon') downAt.current = simClock + (event.cause === 'terrain' ? DOWN_SETTLE : 0)
+    if (!match && wreck?.landedNow) downAt.current = simClock + DOWN_SETTLE
     // The menu reads the stop from telemetry, which may not have caught up with the death yet.
-    if (session.running && downAt.current !== null && simClock >= downAt.current) { downAt.current = null; downed.current = true; onTelemetry(state, tick); onDown() }
+    if (session.running && downAt.current !== null && simClock >= downAt.current) { downAt.current = null; downed.current = true; onTelemetry(state, tick, world.current?.match ?? null); onDown() }
     const marks = gunnery.update(previousWorld.current, world.current, alpha,
       { id: state.id, targetId: state.alive ? state.targeting.targetId : null, lockOutside: state.targeting.outside, position: pose.position, orientation: pose.orientation, velocity: pose.velocity }, events, session.running && assisting.current)
     // What the radar shows: the scope at the bottom left and the carets on the heading tape.
@@ -314,7 +336,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker,
       aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
-    if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick) }
+    if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick, world.current?.match ?? null) }
     // Counted over wall time while flying only; the window restarts on resume.
     const now = performance.now(), counter = fps.current
     if (!session.running || resumed || counter.since < 0) { counter.frames = 0; counter.since = now }
@@ -330,7 +352,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
-    {targetDrone && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}</>
+    {(targetDrone || opponentId) && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} aircraftId={opponentId} paint={!opponentId} /><DroneWrecks models={wreckModels} aircraftIds={wreckTypes} /></Suspense>}</>
 }
 const FALL_VIEW = { mode: 'horizon', roll: 'horizon', horizonStyle: 'balanced' } as const
 const view = new Vector3(), toTarget = new Vector3()
