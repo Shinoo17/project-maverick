@@ -5,6 +5,7 @@ import type { Tuple3 } from './hitboxes'
 import type { FlightCoreId } from '../game/flight/core'
 import type { BotSetup } from '../game/bot/botSetup'
 import type { CourseLevel } from '../game/playground/course'
+import type { MatchConfig } from '../game/match/config'
 export type AircraftId = string
 export const presentationIds = ['f22', 'su57'] as const
 export type Locale = 'th' | 'en'
@@ -77,4 +78,6 @@ export interface SessionConfig {
   flightOverrides?: Record<AircraftId, FlightSpeedOverride>
   /** Developer setting: which flight core flies every aircraft (src/game/flight/core.ts). Absent = 'legacy'. */
   flightCore?: FlightCoreId
+  /** Offline only: a match (src/game/match). `aircraftIds` then lists the roster's aircraft in order. */
+  match?: MatchConfig
 }

@@ -16,6 +16,7 @@ bots), and the screen belongs to the camera, which the simulation never sees.
 
 The selected missile's seeker then locks on to the same target over time (seeker.ts).
 */
+import { isHostile } from './teams'
 import type { AircraftState } from '../state/WorldState'
 import { bearing, insideRadar, radarContacts, radarOf } from './radar'
 import { createSeekerState, type SeekerState } from './seeker'
@@ -39,7 +40,7 @@ export const createTargetingState = (slot = 0): TargetingState => ({ targetId: n
 
 /** Aircraft the shooter could lock: painted by its radar, nearest the nose first. */
 export function candidates(shooter: AircraftState, aircraft: readonly AircraftState[]) {
-  return radarContacts(shooter, aircraft, null).filter(contact => contact.painted)
+  return radarContacts(shooter, aircraft, null).filter(contact => contact.painted && isHostile(shooter, contact.entity))
 }
 
 /** One tick of selection for `shooter`. `next` is true when the pilot pressed next-target this tick. */

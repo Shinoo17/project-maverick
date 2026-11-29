@@ -9,6 +9,7 @@ import { getAircraft } from './aircraft'
 import { defaultFlightMapId, findMap, flightMapIds } from './maps'
 import { isCourseLevel } from '../game/playground/course'
 import { isBotDifficulty, isBotLoadout } from '../game/bot/botSetup'
+import { matchWeapons, teams } from '../game/match/config'
 import { presentationIds, type AircraftDefinition, type SessionConfig } from './schemas'
 
 export function validateAircraft(entries: readonly AircraftDefinition[]) {
@@ -100,6 +101,26 @@ function validateMissileProfile(missile: MissileProfile | undefined, path: strin
   if (missile.gimbalDeg > 90) throw new Error(`${path}.gimbalDeg: expected 0 to 90 degrees`)
 }
 
+/** A match session: an Offline session on a map with match spawns, the player first, both teams flying. */
+function validateMatch(config: SessionConfig) {
+  const match = config.match!
+  if (config.mode !== 'offline') throw new Error('session.match: Offline only')
+  if (config.targetDrone || config.course !== undefined) throw new Error('session.match: no target drone or ring course in a match')
+  if (!findMap(config.mapId ?? defaultFlightMapId)?.match) throw new Error('session.match: this map has no match spawns')
+  if (match.gameMode !== 'tdm') throw new Error('session.match.gameMode: expected tdm')
+  if (!(Number.isFinite(match.timeLimitSeconds) && match.timeLimitSeconds > 0)) throw new Error('session.match.timeLimitSeconds: expected seconds above 0')
+  if (!(Number.isInteger(match.scoreLimit) && match.scoreLimit > 0)) throw new Error('session.match.scoreLimit: expected a whole number above 0')
+  if (!matchWeapons.includes(match.weapons)) throw new Error('session.match.weapons: expected guns or full')
+  const roster = match.roster
+  if (!Array.isArray(roster) || roster.length < 2) throw new Error('session.match.roster: expected at least two slots')
+  if (roster[0].control !== 'pilot' || roster.slice(1).some(slot => slot.control !== 'bot')) throw new Error('session.match.roster: the player is the first slot and every other slot is a bot')
+  roster.forEach((slot, index) => {
+    if (!teams.includes(slot.team)) throw new Error(`session.match.roster[${index}].team: expected ally or enemy`)
+    if (slot.difficulty !== undefined && !isBotDifficulty(slot.difficulty)) throw new Error(`session.match.roster[${index}].difficulty: expected easy, normal or hard`)
+  })
+  if (!teams.every(team => roster.some(slot => slot.team === team))) throw new Error('session.match.roster: both teams need an aircraft')
+  if (roster.length !== config.aircraftIds.length || roster.some((slot, index) => slot.aircraftId !== config.aircraftIds[index])) throw new Error('session.match.roster: aircraftIds must list the roster\'s aircraft in order')
+}
 export function validateSession(config: SessionConfig) {
   if (!['playground', 'offline'].includes(config.mode)) throw new Error('session.mode: unsupported mode')
   if (config.mapId !== undefined && !flightMapIds.includes(config.mapId)) throw new Error('session.mapId: unsupported map')
@@ -112,6 +133,7 @@ export function validateSession(config: SessionConfig) {
     if (config.mode !== 'playground') throw new Error('session.course: Playground only')
     if (!findMap(config.mapId ?? defaultFlightMapId)?.world?.courses) throw new Error('session.course: this map has no ring courses')
   }
+  if (config.match !== undefined) validateMatch(config)
   if (config.flightCore !== undefined && !isFlightCoreId(config.flightCore)) throw new Error('session.flightCore: expected legacy or new')
   if (config.flightCore !== undefined && !flightCoreAvailable(config.flightCore)) throw new Error(`session.flightCore: '${config.flightCore}' is not built yet`)
   config.aircraftIds.forEach((id, index) => {

@@ -35,6 +35,11 @@ import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
 import { hitsRock } from '../../content/maps/canyon'
 import { stepCourse, type CourseLevel } from '../playground/course'
+import { isHostile } from '../combat/teams'
+import { slotId, type MatchSlot } from '../match/config'
+import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, stepPhase, weaponsHot, type MatchChange, type MatchDeath } from '../match/match'
+import { firstSpawn, matchSpawn, respawnPose, type SpawnPose } from '../match/spawns'
+import type { MapDefinition } from '../../content/maps/types'
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never
 
@@ -76,6 +81,8 @@ export class GameRuntime {
   private tunedTick = 0
   // What the map adds to the simulation (MapDefinition.world): no edge, solid canyon, courses.
   private mapWorld: { boundless?: boolean; canyon?: boolean; courses?: boolean }
+  // The map's match spawns (MapDefinition.match); read only by match sessions.
+  private matchMap: MapDefinition['match']
 
   constructor(config: SessionConfig) {
     validateSession(config)
@@ -86,15 +93,19 @@ export class GameRuntime {
       ...(config.targetDrone ? { targetDrone: config.targetDrone === true ? 'still' as const : config.targetDrone } : {}),
       ...(config.bot === undefined ? {} : { bot: { ...config.bot } }),
       ...(config.course === undefined ? {} : { course: config.course }),
+      ...(config.match === undefined ? {} : { match: structuredClone(config.match) }),
       ...(config.flightOverrides === undefined ? {} : { flightOverrides: structuredClone(config.flightOverrides) }),
       // Absent and 'legacy' are the same core; only another one is kept, so older sessions and replays read unchanged.
       ...(config.flightCore === undefined || config.flightCore === 'legacy' ? {} : { flightCore: config.flightCore }) }
     this.core = getFlightCore(this.config.flightCore)
-    this.mapWorld = getMap(this.config.mapId ?? defaultFlightMapId).world ?? {}
+    const map = getMap(this.config.mapId ?? defaultFlightMapId)
+    this.mapWorld = map.world ?? {}
+    this.matchMap = map.match
     this.world = this.createWorld()
   }
 
   private createWorld(): WorldState {
+    if (this.config.match) return this.createMatchWorld()
     const spawn = practiceSpawns[this.preset]
     const aircraft = this.config.aircraftIds.map((aircraftId, index) => this.createAircraft(`aircraft-${index + 1}`, aircraftId, { x: index * 40, y: spawn.altitude, z: 0 }))
     // The drone is not in aircraftIds: those are the flown aircraft, and ids aircraft-1..n stay theirs.
@@ -104,6 +115,54 @@ export class GameRuntime {
     } else if (this.config.targetDrone) aircraft.push(this.createDrone({ x: targetDrone.ahead, y: spawn.altitude + targetDrone.above, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, 0))
     return { tick: 0, practice: createPracticeState(this.config.course), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1 }
   }
+  /** A match: one aircraft per roster slot, each team on its own spawn points, and the match state. */
+  private createMatchWorld(): WorldState {
+    const match = this.config.match!
+    const placed = { ally: 0, enemy: 0 }
+    const aircraft = match.roster.map((slot, index) => this.createMatchAircraft(index, slot, firstSpawn(this.matchMap!, slot.team, placed[slot.team]++), 0))
+    return { tick: 0, practice: createPracticeState(), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1, match: createMatch(match) }
+  }
+  /** A fresh aircraft for roster slot `index` at `pose`: full HP, gun cool, flares full, and
+   * missiles only under the 'full' weapons rule. A bot gets a new mind and steering. */
+  private createMatchAircraft(index: number, slot: MatchSlot, pose: SpawnPose, tick: number): AircraftState {
+    const weapons = this.config.match!.weapons
+    const speed = this.spawnSpeed(matchSpawn.speed)
+    const entity = this.createAircraft(slotId(index), slot.aircraftId, pose.position, speed)
+    entity.team = slot.team
+    entity.orientation = pose.orientation
+    entity.velocity = { x: pose.heading.x * speed, y: pose.heading.y * speed, z: pose.heading.z * speed }
+    if (weapons === 'guns') for (const store of entity.stores) if (getWeapon(store.weaponId).kind !== 'gun') store.count = 0
+    if (slot.control === 'bot') {
+      // A seed per slot and per life, so every life flies differently and a replay flies the same.
+      entity.control = 'bot'
+      entity.bot = createBotState(0x5eed ^ (index * 7919) ^ tick, slot.difficulty ?? 'normal', weapons === 'guns' ? 'gun' : 'full')
+      this.steering.set(entity.id, createBotSteering())
+    }
+    // Made again on the aircraft's own pose, now that it has one.
+    if (this.config.flightCore === 'arcade') entity.arcadeFlight = createArcadeFlight(entity)
+    return entity
+  }
+  /** A match slot flies again once its respawn wait is over: a new life at its team's safest
+   * spawn point. Nothing may still point at the old life: missiles aimed at it go dumb, and no
+   * aircraft keeps it as a target or a bot's contact. */
+  private respawnMatchSlots() {
+    const world = this.world, match = world.match
+    if (!match) return
+    for (const id of dueRespawns(match, world.tick)) {
+      const index = world.aircraft.findIndex(entity => entity.id === id)
+      const slot = this.config.match!.roster[index]
+      world.aircraft[index] = this.createMatchAircraft(index, slot, respawnPose(this.matchMap!, slot.team, world.aircraft), world.tick)
+      for (const missile of world.missiles) if (missile.targetId === id) missile.targetId = ''
+      for (const other of world.aircraft) {
+        if (other.id === id) continue
+        if (other.targeting.targetId === id || other.targeting.seeker.targetId === id) other.targeting = createTargetingState(other.targeting.seeker.slot)
+        if (other.bot?.contact?.id === id) other.bot.contact = null
+      }
+      respawned(match, id, world.tick)
+      this.emit({ type: 'pilot-respawned', entityId: id, life: match.pilots[id].life })
+    }
+  }
+  private emitMatch(changes: MatchChange[]) { for (const change of changes) this.emit(change) }
   /** A still drone keeps `orientation`; a moving one starts its path at `position`, heading `heading`, on `tick`. */
   private createDrone(position: Vec3, heading: Vec3, orientation: AircraftState['orientation'], tick: number) {
     const mode = this.config.targetDrone as TargetDroneMode
@@ -170,6 +229,8 @@ export class GameRuntime {
     return this.clock.advance(delta, () => {
       // Before the tick's poses are taken, so rounds see the new drone from its first tick.
       this.respawnDrone()
+      const match = this.world.match
+      if (match) { this.emitMatch(stepPhase(match, this.world.tick)); this.respawnMatchSlots() }
       const before = this.world.aircraft.map(poseOf)
       const wasAlive = this.world.aircraft.map(entity => entity.alive)
       const triggers = new Map<string, boolean>()
@@ -206,6 +267,13 @@ export class GameRuntime {
           else if (action.type === 'fire-missile') launches.add(entity.id)
           else if (action.type === 'countermeasure') dispenses.add(entity.id)
         }
+        // A match holds fire in the countdown, after the end and under spawn protection; a fire
+        // press late enough in the protection ends it (match.ts mayFire). The command track keeps
+        // what the pilot asked for, so a replay asks the same and the gate answers the same.
+        if (match && !mayFire(match, entity.id, this.world.tick, safe.gunHeld || launches.has(entity.id))) {
+          triggers.set(entity.id, false); launches.delete(entity.id)
+        }
+        if (match && !weaponsHot(match)) dispenses.delete(entity.id)
         if (entity.id === 'aircraft-1' && this.track.length < 3600) this.track.push(structuredClone(safe))
         for (let substep = 0; substep < 2; substep++) {
           const previous = { ...entity.position }
@@ -215,7 +283,7 @@ export class GameRuntime {
           if (entity.alive && this.mapWorld.canyon && hitsRock(entity.position.x, entity.position.y, entity.position.z)) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
-          if (entity.id !== 'aircraft-1') continue
+          if (entity.id !== 'aircraft-1' || match) continue
           stepPractice(this.world.practice, entity, safe, previous.x, FLIGHT_STEP)
           if (entity.alive && this.world.practice.course) stepCourse(this.world.practice.course, previous, entity.position, FLIGHT_STEP)
         }
@@ -223,8 +291,9 @@ export class GameRuntime {
       // After every aircraft has moved, and before missiles fly, so seekers see this tick's decoys.
       this.stepDecoys(dispenses)
       // After every aircraft has moved, so rounds see each one at the start and end of the same tick.
-      const killers = this.stepGuns(before, triggers, launches)
-      this.reportDeaths(wasAlive, killers)
+      const { killers, damage } = this.stepGuns(before, triggers, launches)
+      const deaths = this.reportDeaths(wasAlive, killers)
+      if (match) { recordHits(match, damage, this.world.tick); this.emitMatch(recordDeaths(match, deaths, this.world.tick)) }
       // After deaths, so a target shot down this tick is never still selected.
       this.world.aircraft.forEach((entity, index) => {
         const v = entity.velocity, w = before[index].velocity
@@ -256,7 +325,7 @@ export class GameRuntime {
     }
   }
   /** Moves rounds and missiles in flight, then fires this tick's new rounds and launches its missiles. */
-  private stepGuns(before: CombatBody['from'][], triggers: Map<string, boolean>, launches: Set<string>): Map<string, string> {
+  private stepGuns(before: CombatBody['from'][], triggers: Map<string, boolean>, launches: Set<string>): { killers: Map<string, string>; damage: { targetId: string; sourceId: string }[] } {
     const world = this.world
     const bodies = new Map<string, CombatBody>()
     world.aircraft.forEach((entity, index) => { if (entity.alive) bodies.set(entity.id, combatBody(entity, before[index], poseOf(entity))) })
@@ -285,12 +354,20 @@ export class GameRuntime {
     // takes all its hits, so two aircraft can shoot each other down in the same tick.
     // Returns who fired the killing round or missile, by the aircraft it destroyed.
     const killers = new Map<string, string>()
-    for (const { killed, ...damage } of applyHits(world.aircraft, [...hits, ...bursts])) {
+    // Friendly fire is off. In a match nothing takes damage under spawn protection, or after the
+    // end (rounds and missiles still in the air then do nothing).
+    const match = world.match
+    const canHurt = (target: AircraftState, sourceId: string) => {
+      const source = world.aircraft.find(entity => entity.id === sourceId)
+      return (!source || isHostile(source, target)) && !(match && (match.phase === 'ended' || isProtected(match, target.id, world.tick)))
+    }
+    const applied = applyHits(world.aircraft, [...hits, ...bursts], canHurt)
+    for (const { killed, ...damage } of applied) {
       this.emit({ type: 'damage-applied', ...damage })
       if (killed) killers.set(damage.targetId, damage.sourceId)
     }
     this.hits.push(...hits)
-    return killers
+    return { killers, damage: applied }
   }
   /** Moves missiles in flight and launches new ones. Returns the bursts on aircraft as hits for the
    * damage batch; every burst is also reported as `missile-detonated` (they are not gun hits, so
@@ -329,13 +406,17 @@ export class GameRuntime {
     return hits
   }
   /** The single place deaths are reported, whatever the cause, so each aircraft is reported once. */
-  private reportDeaths(wasAlive: boolean[], killers: Map<string, string>) {
+  private reportDeaths(wasAlive: boolean[], killers: Map<string, string>): MatchDeath[] {
+    const deaths: MatchDeath[] = []
     this.world.aircraft.forEach((entity, index) => {
       if (!wasAlive[index] || entity.alive) return
       // Terrain and boundary deaths have no source.
-      this.emit({ type: 'aircraft-destroyed', entityId: entity.id, sourceId: killers.get(entity.id) ?? null, cause: entity.stopReason ?? 'terrain' })
+      const death: MatchDeath = { entityId: entity.id, sourceId: killers.get(entity.id) ?? null, cause: entity.stopReason ?? 'terrain' }
+      deaths.push(death)
+      this.emit({ type: 'aircraft-destroyed', ...death })
       if (entity.id === 'drone-1') this.world.droneRespawnTick = this.world.tick + Math.round(targetDrone.respawnSeconds / WORLD_STEP)
     })
+    return deaths
   }
   private emit(event: DistributiveOmit<GameEvent, 'id' | 'tick'>) {
     this.events.push({ ...event, id: `event-${this.nextEventId++}`, tick: this.world.tick } as GameEvent)

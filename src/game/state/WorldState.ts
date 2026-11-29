@@ -18,6 +18,8 @@ import type { BotState } from '../bot/botPilot'
 import type { FlightCoreId } from '../flight/core'
 import type { CoreFlightState } from '../flightCore/state'
 import type { ArcadeFlightState } from '../arcadeCore/step'
+import type { Team } from '../match/config'
+import type { MatchState } from '../match/match'
 
 export type Vec3 = { x: number; y: number; z: number }
 export type Quat = Vec3 & { w: number }
@@ -27,6 +29,8 @@ export interface AircraftState {
   /** Who flies it. The target drone never reads a command: 'hold' keeps its pose, 'path' follows `path`.
    * 'bot' is flown by the combat bot (src/game/bot/botPilot.ts), through commands like a pilot's. */
   control: 'pilot' | 'hold' | 'path' | 'bot'
+  /** Match aircraft only (src/game/combat/teams.ts). Absent = hostile to everyone. */
+  team?: Team
   /** The moving target drone's path; set with control 'path'. */
   path?: DronePath
   /** The combat bot's own state; set with control 'bot'. */
@@ -95,4 +99,6 @@ export interface WorldState {
   nextProjectileId: number
   /** Playground target drone shot down: the tick it comes back on. */
   droneRespawnTick?: number
+  /** Offline match sessions only (src/game/match/match.ts). */
+  match?: MatchState
 }

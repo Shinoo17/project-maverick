@@ -23,14 +23,15 @@ export const AIRCRAFT_HP = 100
 /** `killed`: this hit took the last HP. */
 export interface DamageApplied { targetId: string; sourceId: string; amount: number; killed: boolean }
 
-/** Applies one tick's hits in order. Returns the damage actually taken, one entry per hit that did damage. */
-export function applyHits(aircraft: readonly AircraftState[], hits: readonly ProjectileHit[]): DamageApplied[] {
+/** Applies one tick's hits in order. Returns the damage actually taken, one entry per hit that did damage.
+ * `canHurt` turns a hit harmless: friendly fire, or a match aircraft under spawn protection. */
+export function applyHits(aircraft: readonly AircraftState[], hits: readonly ProjectileHit[], canHurt: (target: AircraftState, sourceId: string) => boolean = () => true): DamageApplied[] {
   const applied: DamageApplied[] = []
   for (const entry of hits) {
     if (entry.hit.kind !== 'aircraft') continue
     const targetId = entry.hit.entityId
     const target = aircraft.find(entity => entity.id === targetId)
-    if (!target || !target.alive || target.hp <= 0) continue
+    if (!target || !target.alive || target.hp <= 0 || !canHurt(target, entry.ownerId)) continue
     const weapon = getWeapon(entry.weaponId)
     const damage = weapon.gun?.damage ?? weapon.missile?.damage ?? 0
     // The event carries the HP actually removed, so one kill always adds up to the full pool.

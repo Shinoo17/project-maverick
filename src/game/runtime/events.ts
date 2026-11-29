@@ -1,8 +1,16 @@
+import type { MatchPhase } from '../match/match'
+import type { Team } from '../match/config'
+
 export type GameEvent =
   | { id: string; tick: number; type: 'weapon-fired'; entityId: string; weaponId: string }
   | { id: string; tick: number; type: 'damage-applied'; targetId: string; sourceId: string | null; amount: number }
   | { id: string; tick: number; type: 'aircraft-destroyed'; entityId: string; sourceId: string | null; cause: 'weapon' | 'terrain' | 'boundary' }
-  | { id: string; tick: number; type: 'match-ended'; winnerId: string | null }
+  /** A match (src/game/match): its phase changed, a death was scored, a slot flew again, or it ended. */
+  | { id: string; tick: number; type: 'match-phase'; phase: MatchPhase }
+  | { id: string; tick: number; type: 'match-kill'; victimId: string; killerId: string | null; cause: 'weapon' | 'terrain' | 'boundary' }
+  | { id: string; tick: number; type: 'pilot-respawned'; entityId: string; life: number }
+  /** `winner` null is a draw. */
+  | { id: string; tick: number; type: 'match-ended'; winner: Team | null; reason: 'score' | 'time' }
   /** A countermeasure burst started; `bursts` is what is left after it. */
   | { id: string; tick: number; type: 'countermeasure-dispensed'; entityId: string; bursts: number }
   | { id: string; tick: number; type: 'missile-launched'; entityId: string; weaponId: string; missileId: number; targetId: string; stationId: string; hardpoint: { x: number; y: number; z: number } }

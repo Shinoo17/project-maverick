@@ -55,6 +55,7 @@ import { missileStations } from '../../content/weapons'
 import type { Missile } from '../combat/missiles'
 import { rwrPicture, type RwrThreat } from '../combat/rwr'
 import { botHasGun, botHasMissiles, type BotDifficulty, type BotLoadout } from './botSetup'
+import { isHostile } from '../combat/teams'
 
 export type BotTactic = 'patrol' | 'engage' | 'evade' | 'extend' | 'defend'
 
@@ -262,7 +263,7 @@ function contactNow(contact: BotContact, tick: number) {
 function perceive(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], tick: number) {
   let best: AircraftState | null = null, bestRange: number = botRules.sensorRange
   for (const entity of aircraft) {
-    if (entity.id === self.id || !entity.alive) continue
+    if (entity.id === self.id || !entity.alive || !isHostile(self, entity)) continue
     const range = Math.hypot(entity.position.x - self.position.x, entity.position.y - self.position.y, entity.position.z - self.position.z)
     // The one already tracked wins ties within 20%, so the bot does not swap targets every decision.
     const score = entity.id === bot.contact?.id ? range * 0.8 : range
