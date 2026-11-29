@@ -191,6 +191,17 @@ match?: {
 - ตรวจใน browser (2v2 จาก PVE Setup ที่บันทึกไว้, keyboard ผ่าน `__flight.preset`): ALLY-1 caret ฟ้า ไม่ถูก lock, BOT-1 ใน target box, BOT-2 diamond แดง, radar วงกลมฟ้า + มิสไซล์เพื่อนสีฟ้า, RWR มีแต่ศัตรู, feed "BOT-1 ▸ ALLY-1 · ปืน", บังคับหมดเวลาแล้ว Results แสดง 4 นักบินไม่ล้น, history บันทึกศัตรูสองลำ, เล่นอีกครั้งได้ 2v2 ใหม่ (คะแนน 0, life 1 ทุกลำ), ไม่มี console error ยังไม่ได้บินด้วย mouse และยังไม่ได้เล่น 2v2 จนจบด้วยมือ
 - Test กระจายเป้าแยกได้จริง: ปิดน้ำหนัก teamwork แล้ว seed เดียวกันได้ 78% และ test ล้ม
 
+### 5v5 (2026-11-30, คำขอของเจ้าของหลัง M3)
+
+ยังไม่ commit บน `feat/match-loop`
+- `teamSizeRange.max` 2 → 5; ค่าเริ่มต้นของ `allyAircraft` 4 ลำ และ `enemyAircraft` 5 ลำ (สลับ Su-57/F-22) setup เก่าที่มีน้อยกว่าเติมด้วยค่าเริ่มต้น
+- จุดเกิดทีมละ 5 จุดใน flat-range และ dev grid (แถวเดิม 3 จุด + 2 จุดห่างออกมา 500 m ทางกลางสนาม) test ตรวจว่าทุกแผนที่ match มีจุดพอสำหรับทีมใหญ่สุดและห่างกัน ≥ 500 m
+- `WRECK_SLOTS` 4 → 6 (ซากเกินนั้นระเบิดกลางอากาศ)
+- PVE Setup: ตั้งแต่ 3v3 รายชื่อเหลือบรรทัดเดียวต่อเครื่อง และคอลัมน์ขวาบีบระยะ จึงไม่ทับปุ่มเริ่มที่ความสูงจอ 800 px (ยังไม่ได้ลองจอเตี้ยกว่านี้)
+- Results: ตารางสองทีมใช้คอลัมน์คงที่ให้ตรงกัน แสดง 10 นักบินได้พอดี
+- Performance: simulation ใน node 5v5 p95 0.30 ms ต่อ tick (2v2 0.19 ms; budget ≤ 3 ms); browser 5v5 (guns only, ผู้เล่นบินตรง) frame median 8.3 ms p95 9.2 ms p99 16.5 ms ที่ 120 Hz cap (budget 60 FPS p95 ≤ 16.7 ms) ยังไม่ได้วัดตอนการต่อสู้หนักรอบตัวผู้เล่นและตอนมิสไซล์เยอะ
+- Test: 5v5 bot match เล่นจนจบ ไม่ทำ damage เพื่อน และ 10 ลำเกิดคนละจุด
+
 ### หลังจากนี้ (นอกแผนนี้)
 
 โหมด objective ทั้งสี่ (P5b) ใช้ `stepMatch` + โมดูลกติกาต่อโหมด และ objective ใน `MapDefinition`; IR/guns-only toggle ถ้า Q2 เลือก guns-only ก่อน

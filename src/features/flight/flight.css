@@ -316,7 +316,10 @@ html[lang='th'] .pause h1 { line-height: 1.2; }
 .match-board-score span { font-size: 40px; color: var(--menu-muted); }
 .match-board-score .is-ally { color: var(--menu-accent); }
 .match-board-score .is-enemy { color: var(--menu-hostile); }
-.match-board-team { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.match-board-team { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; table-layout: fixed; }
+/* Fixed columns, so the two teams' tables line up whatever their names. */
+.match-board-team th:nth-child(2), .match-board-team td:nth-child(2) { width: 30%; }
+.match-board-team th:nth-child(3), .match-board-team td:nth-child(3), .match-board-team th:nth-child(4), .match-board-team td:nth-child(4) { width: 15%; }
 .match-board-team caption { padding-bottom: 6px; text-align: left; font-family: var(--font-display); font-size: 15px; font-weight: 700; letter-spacing: var(--track); text-transform: uppercase; }
 .match-board-team[data-team="ally"] caption { color: var(--menu-accent); }
 .match-board-team[data-team="enemy"] caption { color: var(--menu-hostile); }

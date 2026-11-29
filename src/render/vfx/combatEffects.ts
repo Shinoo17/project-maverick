@@ -45,8 +45,10 @@ import { flareHeat } from '../../game/combat/countermeasures'
 import { createParticleLayer } from './particles'
 import { advanceWreck, createWreck, type Wreck } from './wreck'
 
-/** Four, one per aircraft in a 2v2: a wreck falls 14–35 s, longer than a respawn. */
-export const WRECK_SLOTS = 4
+/** A wreck falls 14–35 s, longer than a respawn, so several fall at once. Six cover a 2v2 and
+ * most of a 5v5; past that the oldest blows up in the air. Each slot costs one scorched model per
+ * aircraft type in the match. */
+export const WRECK_SLOTS = 6
 const MAX_HITS_PER_FRAME = 6
 /** Metres a hit effect is drawn toward the camera from the hit point. */
 const HIT_LIFT = 2.5

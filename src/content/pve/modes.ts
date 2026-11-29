@@ -74,8 +74,8 @@ export function isPveModeId(value: unknown): value is PveModeId {
   return pveModes.some(mode => mode.id === value)
 }
 
-/** Aircraft per team. 2v2 is the current performance budget (docs 09 and 17). */
-export const teamSizeRange = { min: 1, max: 2 } as const
+/** Aircraft per team, up to 5v5 (owner request 2026-11-30; measured against doc 17's budget in doc 23). */
+export const teamSizeRange = { min: 1, max: 5 } as const
 
 export interface DifficultyDefinition {
   id: Difficulty

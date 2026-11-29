@@ -70,7 +70,7 @@ export function PveSetupScreen() {
       </div>
     </div>
 
-    <div className="pve-column is-right">
+    <div className="pve-column is-right" data-dense={teamSize >= 3 || undefined}>
       <SectionHeading title={t('pveTeamSize')} aside={t('pveMaxAircraft', { count: teamSizeRange.max * 2 })} />
       <div className="pve-stepper">
         <button type="button" aria-label={t('pveSmaller')} disabled={teamSize <= teamSizeRange.min}

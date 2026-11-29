@@ -89,7 +89,7 @@ export interface Settings {
 
 export const defaultPveSetup: PveSetup = {
   modeId: 'tdm', mapId: 'flat-range', teamSize: 1, difficulty: 'normal',
-  allyAircraft: ['su57'], enemyAircraft: ['su57', 'f22'], weapons: 'full', killsPerPilot: 10,
+  allyAircraft: ['su57', 'f22', 'su57', 'f22'], enemyAircraft: ['su57', 'f22', 'su57', 'f22', 'su57'], weapons: 'full', killsPerPilot: 10,
 }
 export const defaultSettings: Settings = {
   version: 1, aircraftId: 'f22', locale: 'th', controls: { ...defaultMouseSettings }, camera: { ...defaultCameraSettings },

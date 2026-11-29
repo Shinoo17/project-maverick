@@ -1,7 +1,9 @@
 /*
 ALLIES / ENEMIES columns of PVE Setup. The player is the first ally; the
 remaining slots are bots. Clicking a bot's aircraft switches it to the next
-aircraft in the roster.
+aircraft in the roster. From 3v3 up the rows go to one line each (no per-bot
+difficulty, which the difficulty row above already shows), so 5v5 still clears
+the START line.
 */
 import { useTranslation } from 'react-i18next'
 import { Repeat } from 'lucide-react'
@@ -37,7 +39,7 @@ export function TeamRoster({ setup, player, callsign, teamSize }: TeamRosterProp
 
   return <div className="pve-roster">
     <SectionHeading title={t('pveRoster')} />
-    <div className="pve-teams">
+    <div className="pve-teams" data-compact={teamSize >= 3 || undefined}>
       <ul aria-label={t('pveAllies')}>
         <li className="pve-team-title is-ally">{t('pveAllies')}</li>
         <li className="pve-slot"><strong>{callsign}</strong><small>{t('pveYou')}</small><span>{player.designation}</span></li>

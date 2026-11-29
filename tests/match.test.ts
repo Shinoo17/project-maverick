@@ -13,6 +13,8 @@ import { botCommand, createBotState, createBotSteering } from '../src/game/bot/b
 import { matchRules, type MatchConfig, type MatchSlot } from '../src/game/match/config'
 import { createMatch, FEED_LENGTH, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, secondsLeft, stepPhase, ticksOf } from '../src/game/match/match'
 import { flatRange } from '../src/content/maps/flatRange'
+import { maps } from '../src/content/maps'
+import { teamSizeRange } from '../src/content/pve/modes'
 import { rwrPicture } from '../src/game/combat/rwr'
 import { matchSpawn, respawnPose, type SpawnPose } from '../src/game/match/spawns'
 import { createArcadeFlight } from '../src/game/arcadeCore/step'
@@ -395,6 +397,30 @@ describe('match session (GameRuntime)', () => {
     expect(second.match).toEqual(first.match)
     expect(second.events).toEqual(first.events)
     console.info(`2v2 spread: enemies on one target ${(first.share * 100).toFixed(0)}% of the time, score ${JSON.stringify(first.match.score)}`)
+  }, 120_000)
+
+  it('every match map has a spawn point per aircraft of the largest team, none within 500 m of another', () => {
+    for (const map of maps.filter(entry => entry.match)) {
+      for (const team of ['ally', 'enemy'] as const) {
+        const points = map.match!.spawns[team]
+        expect(points.length, `${map.id} ${team}`).toBeGreaterThanOrEqual(teamSizeRange.max)
+        for (const a of points) for (const b of points) if (a !== b) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThanOrEqual(500)
+      }
+    }
+  })
+
+  it('5v5: ten aircraft on ten points, and a bot match plays to a result', () => {
+    const roster = [pilot, ...[1, 2, 3, 4].map(n => bot('ally', 'f22', `ALLY-${n}`)), ...[1, 2, 3, 4, 5].map(n => bot('enemy', 'su57', `BOT-${n}`))]
+    const runtime = new GameRuntime(session(matchConfig({ timeLimitSeconds: 60, scoreLimit: 50, roster })))
+    runtime.start()
+    const start = live(runtime).aircraft.map(entity => `${entity.position.x},${entity.position.z}`)
+    expect(new Set(start).size).toBe(10)
+    const events = fly(runtime, ticksOf(64), asBot(3))
+    expect(live(runtime).match!.phase).toBe('ended')
+    const damage = events.filter((event): event is Extract<GameEvent, { type: 'damage-applied' }> => event.type === 'damage-applied')
+    const teamOf = (id: string) => live(runtime).aircraft.find(entity => entity.id === id)!.team
+    expect(damage.filter(event => teamOf(event.targetId) === teamOf(event.sourceId!))).toEqual([])
+    console.info(`5v5: score ${JSON.stringify(live(runtime).match!.score)}, kills ${events.filter(event => event.type === 'match-kill').length}`)
   }, 120_000)
 
   it('Playground sessions carry no match and no teams', () => {

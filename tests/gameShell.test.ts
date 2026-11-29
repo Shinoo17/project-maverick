@@ -67,7 +67,7 @@ describe('menu settings', () => {
   it('falls back per field for a broken PVE setup', () => {
     expect(parsePveSetup('nope')).toEqual(defaultPveSetup)
     expect(parsePveSetup({ modeId: 'ffa', mapId: 'moon', teamSize: 9, difficulty: 'insane', allyAircraft: ['xyz'], enemyAircraft: ['f22'] }))
-      .toEqual({ ...defaultPveSetup, enemyAircraft: ['f22', defaultPveSetup.enemyAircraft[1]] })
+      .toEqual({ ...defaultPveSetup, enemyAircraft: ['f22', ...defaultPveSetup.enemyAircraft.slice(1)] })
     // Campaign-only maps are not PVE maps.
     expect(parsePveSetup({ mapId: 'open-sea' }).mapId).toBe('flat-range')
   })

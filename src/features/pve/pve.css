@@ -57,6 +57,14 @@
 .pve-slot strong { font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: var(--track-tight); }
 .pve-slot small { grid-row: 2; font-size: 12px; color: var(--menu-muted); }
 .pve-slot > :last-child { grid-row: 1 / span 2; grid-column: 2; font-family: var(--font-display); font-size: 15px; letter-spacing: var(--track-tight); text-transform: none; }
+/* 3v3 and up: one line per slot, and the right column's spacing tightened, so 5v5 clears START. */
+.pve-column.is-right[data-dense] { gap: 5px; }
+.pve-column.is-right[data-dense] .menu-section-heading:not(:first-child) { margin-top: 6px; }
+.pve-column.is-right[data-dense] .pve-roster { margin-top: 4px; }
+.pve-column.is-right[data-dense] .pve-difficulty button { padding-block: 5px; }
+.pve-teams[data-compact] .pve-slot { min-height: 30px; }
+.pve-teams[data-compact] .pve-slot small { display: none; }
+.pve-teams[data-compact] .pve-slot > :last-child { grid-row: 1; }
 
 /* Bottom: summary on the left, player + START on the right. */
 .pve-match { position: absolute; left: var(--gutter); bottom: 48px; max-width: 520px; display: flex; flex-direction: column; gap: 4px; }

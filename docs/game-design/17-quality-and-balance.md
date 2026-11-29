@@ -43,7 +43,7 @@ Same-build headless replay เป้าคลาดเคลื่อนหล�
 |---|---|
 | Flat field, 1 aircraft | 60 FPS ที่ 1080p Medium; p95 frame time ≤16.7 ms |
 | Offline 4 aircraft + combat | 60 FPS เป้าหมาย; low preset 30 FPS fallback โดย simulation rate ไม่เปลี่ยน |
-| PVE 4v4 (8 aircraft) + combat | ต้องวัดก่อนเปิดขนาดทีมเกิน 2v2; ถ้าไม่ผ่านให้จำกัดขนาดทีมใน setup |
+| PVE 5v5 (10 aircraft) + combat | วัดแล้ว 2026-11-30 (doc 23): sim p95 0.30 ms/tick, frame p95 9.2 ms ที่ 120 Hz; ยังต้องวัดตอนรบหนักรอบผู้เล่น ถ้าไม่ผ่านให้จำกัดขนาดทีมใน setup |
 | Simulation CPU | p95 ≤3 ms ต่อ world tick สำหรับ 4 aircraft + normal combat load |
 | Rendering | draw calls เป้ารวม ≤250 ที่ Medium; ปรับจาก hardware จริง |
 | Dynamic objects | รองรับ bullets 512, missiles 32, decoys 64 ตาม station capacity/cadence ที่ถูกกติกา |
