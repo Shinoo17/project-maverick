@@ -24,12 +24,12 @@ describe('missile seeker', () => {
     other.alive = false
     const ir = selectedMissile('f22', 0)!
     expect(ir.weapon.kind).toBe('ir')
-    run(me, [me, drone], ir.seeker.lockSeconds / 2)
+    run(me, [me, drone], ir.seeker.lockSeconds * 0.4)
     expect(me.targeting.seeker).toMatchObject({ targetId: 'drone-1', tracking: true, locked: false })
     expect(lockPhase(me.targeting.seeker.progress, false)).toBe('tracking')
     run(me, [me, drone], ir.seeker.lockSeconds * 0.3)
     expect(lockPhase(me.targeting.seeker.progress, me.targeting.seeker.locked)).toBe('acquiring')
-    run(me, [me, drone], ir.seeker.lockSeconds * 0.2 + WORLD_STEP)
+    run(me, [me, drone], ir.seeker.lockSeconds * 0.3 + WORLD_STEP)
     expect(me.targeting.seeker).toMatchObject({ progress: 1, locked: true, lost: null })
   })
   it('loosens outside the seeker, reports LOCK LOST once, and clears it', () => {

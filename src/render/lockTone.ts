@@ -2,8 +2,10 @@
 The missile lock's tones (doc 07), synthesised with Web Audio: no sound files. They play on the
 flight's shared context (audio/mixer.ts); the recorded sounds are audio/flightSound.ts.
 
-- While the seeker tracks, short beeps come faster and a little higher as the progress climbs.
-  Acquiring raises the pitch again.
+- One sound per step of the HUD brackets (lockSymbols.ts; user request 6 Dec 2026), so the
+  step can be told by ear. Step 1 (tracking): single beeps. Step 2 (acquiring): double beeps at a
+  higher pitch, the first pair at once on stepping in. Within each step they come faster and a
+  little higher as the progress climbs.
 - On the lock: one rising two-note confirmation, then silence while it holds (user request
   25 Oct 2026: no steady lock tone).
 - LOCK LOST: one low falling blip.
@@ -16,6 +18,7 @@ flight's shared context (audio/mixer.ts); the recorded sounds are audio/flightSo
 Driven from the render loop with the frame's lock picture (lockFrame.ts). Silent while the flight
 is paused, the jet is down or the page is hidden.
 */
+import { seekerRules } from '../game/combat/seeker'
 import type { LockMarks } from './lockFrame'
 import type { RwrDisplay } from './rwrFrame'
 import type { AudioMixer } from './audio/mixer'
@@ -26,9 +29,13 @@ export type RefusalTone = 'wait' | 'empty'
 /** Provisional values, waiting on playtest. */
 const TONE = {
   gain: 0.05,
-  /** Seconds between beeps at no progress and at the end of acquiring. */
-  slow: 0.42, fast: 0.07,
+  /** Seconds from one beep (step 1) or one pair (step 2) to the next, at the start and the end of the step. */
+  tracking: { slow: 0.42, fast: 0.22 }, acquiring: { slow: 0.3, fast: 0.14 },
   beepSeconds: 0.045,
+  /** Step 2: seconds from a pair's first beep to its second. */
+  pairGap: 0.065,
+  /** Least time between two pairs started at once on stepping into acquiring (a seeker on the line). */
+  stepEvery: 0.4,
   trackingHz: 880, acquiringHz: 1180,
   confirmHz: [1320, 1760] as const,
   lostHz: [620, 360] as const,
@@ -42,7 +49,7 @@ const TONE = {
 
 export function createLockTone(mixer: AudioMixer) {
   let audio: AudioContext | null = null, out: GainNode | null = null
-  let nextBeep = 0, wasLocked = false, wasLost = false
+  let nextBeep = 0, wasLocked = false, wasLost = false, wasAcquiring = false, lastStep = -Infinity
   let nextWarning = 0, warbleNote = 0, lastChirp = -Infinity
 
   function context() {
@@ -66,7 +73,7 @@ export function createLockTone(mixer: AudioMixer) {
   /** One rendered frame. `active` is false while paused, down or hidden: silent, and a lock held
    * through a pause is not confirmed again. */
   function update(marks: LockMarks | null, active: boolean) {
-    if (!marks) { wasLocked = false; wasLost = false }
+    if (!marks) { wasLocked = false; wasLost = false; wasAcquiring = false }
     if (!active || !marks) return
     const ctx = context()
     if (!ctx || !out) return
@@ -77,13 +84,20 @@ export function createLockTone(mixer: AudioMixer) {
       blip(now + 0.08, TONE.confirmHz[1], 0.12, TONE.gain * 1.2)
     }
     if (lost && !wasLost) blip(now, TONE.lostHz[0], 0.22, TONE.gain, TONE.lostHz[1])
-    wasLocked = locked; wasLost = lost
+    const acquiring = marks.phase === 'acquiring'
+    if (acquiring && !wasAcquiring && marks.tracking && now - lastStep > TONE.stepEvery) { lastStep = now; nextBeep = now }
+    wasLocked = locked; wasLost = lost; wasAcquiring = acquiring
     // Beeps only while the seeker is actually on the target and climbing.
     if (locked || !marks.tracking || marks.targetId === null) { nextBeep = now; return }
     if (now >= nextBeep) {
-      const acquiring = marks.phase === 'acquiring'
-      blip(now, (acquiring ? TONE.acquiringHz : TONE.trackingHz) * (1 + 0.12 * marks.progress), TONE.beepSeconds, TONE.gain)
-      nextBeep = now + TONE.slow + (TONE.fast - TONE.slow) * marks.progress
+      const hz = (acquiring ? TONE.acquiringHz : TONE.trackingHz) * (1 + 0.12 * marks.progress)
+      blip(now, hz, TONE.beepSeconds, TONE.gain)
+      if (acquiring) blip(now + TONE.pairGap, hz, TONE.beepSeconds, TONE.gain)
+      // Progress through this step, 0 to 1.
+      const edge = seekerRules.acquiring
+      const t = acquiring ? (marks.progress - edge) / (1 - edge) : marks.progress / edge
+      const pace = acquiring ? TONE.acquiring : TONE.tracking
+      nextBeep = now + pace.slow + (pace.fast - pace.slow) * Math.min(1, Math.max(0, t))
     }
   }
 

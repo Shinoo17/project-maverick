@@ -32,8 +32,9 @@ import { bearing, radarOf } from './radar'
 
 /** Provisional values, waiting on playtest. */
 export const seekerRules = {
-  /** Progress at which tracking becomes acquiring. */
-  acquiring: 0.6,
+  /** Progress at which tracking becomes acquiring: the lock HUD's step 2, halfway to the lock
+   * (user decision 6 Dec 2026: three evenly spaced steps). */
+  acquiring: 0.5,
   /** A held lock breaks only this much past the cone (degrees) and range (share of it). */
   keep: { coneDeg: 3, range: 0.05 },
   /** Seconds LOCK LOST is reported for. */
