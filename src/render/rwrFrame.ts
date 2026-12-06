@@ -10,6 +10,7 @@ set the level the tones sound for. A new aircraft emitter reports `newEmitter` o
 
 Timed by simulation seconds, so pause freezes the fade; a jump back in time (a reset) starts afresh.
 */
+import { Quaternion, Vector3 } from 'three'
 import { getAircraft } from '../content/aircraft'
 import { rwrPicture, threatRank, type RwrThreat, type ThreatLevel } from '../game/combat/rwr'
 import type { AircraftState, WorldState } from '../game/state/WorldState'
@@ -23,6 +24,9 @@ export interface RwrMark {
   level: ThreatLevel
   /** Degrees in the player's frame: 0 on the nose, positive right. */
   bearing: number
+  /** Unit vector toward the threat in world space, from its bearing and elevation and the
+   * player's attitude when last shown: a direction only, never a range (the HUD's missile arrows). */
+  direction: { x: number; y: number; z: number }
   /** What the scope prints: the aircraft type's number ('57'), or M for a missile. */
   label: string
   maws: boolean
@@ -40,8 +44,10 @@ export interface RwrDisplay {
 /** '57' from 'Su-57', '22' from 'F-22': what an RWR prints for a type. */
 export const emitterLabel = (designation: string) => designation.replace(/\D/g, '') || designation.slice(0, 3).toUpperCase()
 
+const attitude = new Quaternion(), toward = new Vector3()
+
 export function createRwrFrame() {
-  const held = new Map<string, { threat: RwrThreat; seen: number }>()
+  const held = new Map<string, { threat: RwrThreat; seen: number; direction: { x: number; y: number; z: number } }>()
   let last = -Infinity
 
   function update(world: WorldState | null, self: AircraftState, seconds: number): RwrDisplay {
@@ -52,15 +58,19 @@ export function createRwrFrame() {
     let newEmitter = false, top: ThreatLevel | null = null
     for (const threat of live) {
       if (threat.kind === 'aircraft' && !held.has(threat.sourceId)) newEmitter = true
-      held.set(threat.sourceId, { threat, seen: seconds })
+      // The world direction is fixed when shown, so a fading symbol does not turn with the jet.
+      const b = threat.bearing * Math.PI / 180, e = threat.elevation * Math.PI / 180
+      const { x, y, z, w } = self.orientation
+      toward.set(Math.cos(e) * Math.cos(b), Math.sin(e), Math.cos(e) * Math.sin(b)).applyQuaternion(attitude.set(x, y, z, w))
+      held.set(threat.sourceId, { threat, seen: seconds, direction: { x: toward.x, y: toward.y, z: toward.z } })
       if (top === null || threatRank(threat.level) > threatRank(top)) top = threat.level
     }
     const marks: RwrMark[] = []
-    for (const [id, { threat, seen }] of held) {
+    for (const [id, { threat, seen, direction }] of held) {
       const strength = 1 - (seconds - seen) / HOLD
       if (strength <= 0) { held.delete(id); continue }
       const aircraft = threat.kind === 'aircraft' ? world.aircraft.find(entity => entity.id === threat.sourceId) : undefined
-      marks.push({ sourceId: id, kind: threat.kind, level: threat.level, bearing: threat.bearing, maws: threat.maws, strength,
+      marks.push({ sourceId: id, kind: threat.kind, level: threat.level, bearing: threat.bearing, direction, maws: threat.maws, strength,
         label: aircraft ? emitterLabel(getAircraft(aircraft.aircraftId).designation) : 'M' })
     }
     marks.sort((a, b) => threatRank(a.level) - threatRank(b.level))

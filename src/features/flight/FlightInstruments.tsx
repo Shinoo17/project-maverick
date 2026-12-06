@@ -21,6 +21,7 @@ import type { GunneryMarks } from './gunnerySymbols'
 import type { RadarPicture } from '../../render/radarFrame'
 import type { LockMarks } from '../../render/lockFrame'
 import type { IffMark } from './iffSymbols'
+import type { MissileWarning } from './missileWarningSymbols'
 
 export interface HudFrame { camera: Camera; state: AircraftState; position: Vec3; orientation: AircraftState['orientation']; velocity: Vec3; gunnery?: GunneryMarks | null
   /** What the radar shows (radarFrame.ts); its contacts are marked on the heading tape. */
@@ -30,7 +31,9 @@ export interface HudFrame { camera: Camera; state: AircraftState; position: Vec3
   /** The missile lock (lockFrame.ts). */
   seeker?: LockMarks | null
   /** Match IFF marks over the other aircraft (iffSymbols.ts). */
-  iff?: IffMark[] }
+  iff?: IffMark[]
+  /** The warning gear's picture, for the incoming-missile arrows (missileWarningSymbols.ts). */
+  warning?: MissileWarning | null }
 export type HudDriver = (frame: HudFrame) => void
 
 // Past 2x the backing store is pixels nobody can see, repainted every frame.
@@ -39,11 +42,11 @@ const zero = { x: 0, y: 0, z: 0 }
 const standby: GlassState = {
   live: false, camera: null, position: zero, forward: { x: 1, y: 0, z: 0 }, right: { x: 0, y: 0, z: 1 }, velocity: zero, speed: 0, mach: 0, altitude: 0, heading: null, pitch: 0, bank: null,
   verticalSpeed: 0, aoa: 0, gLoad: 1, power: 0, groundClearance: 0, edge: 0, burnerReserve: 0, burnerSeconds: 0, burnerState: 'ready', airbrake: false, highG: false, psm: false,
-  regime: 'NORMAL', incidence: 0, alphaNormal: 20, alphaCritical: 30, alphaLimit: 20, alphaMax: 90, gunnery: null, seeker: null, aim: null, contacts: [], iff: [], targetId: null,
+  regime: 'NORMAL', incidence: 0, alphaNormal: 20, alphaCritical: 30, alphaLimit: 20, alphaMax: 90, gunnery: null, seeker: null, missileWarning: null, aim: null, contacts: [], iff: [], targetId: null,
 }
 
 const nose = new Vector3(), wing = new Vector3(), attitudeQuaternion = new Quaternion()
-export function glassState({ camera, state, position, orientation, velocity, gunnery, aim, radar, seeker, iff }: HudFrame): GlassState {
+export function glassState({ camera, state, position, orientation, velocity, gunnery, aim, radar, seeker, iff, warning }: HudFrame): GlassState {
   // Step values from the state, the air at the drawn (interpolated) pose.
   const flight = readFlight(state, { orientation, velocity }), label = flight.regime
   const attitude = flightAttitude(orientation)
@@ -63,7 +66,7 @@ export function glassState({ camera, state, position, orientation, velocity, gun
     burnerReserve: flight.burner.reserve, burnerSeconds: flight.burner.seconds, burnerState: flight.burner.status,
     airbrake: flight.airbrake > 0.1, highG: flight.gAllowance > 1.06, psm: label === 'HIGH_AOA' || label === 'POST_STALL' || label === 'RECOVERING',
     regime: label, incidence: flight.incidenceDeg * flight.angleConfidence, alphaNormal: flight.alphaBandDeg.normal, alphaCritical: flight.alphaBandDeg.critical,
-    alphaLimit: flight.alphaLimitDeg, alphaMax: flight.alphaBandDeg.max, gunnery: gunnery ?? null, seeker: seeker ?? null, aim: aim ?? null,
+    alphaLimit: flight.alphaLimitDeg, alphaMax: flight.alphaBandDeg.max, gunnery: gunnery ?? null, seeker: seeker ?? null, missileWarning: warning ?? null, aim: aim ?? null,
     contacts: radar?.contacts.filter(contact => !contact.friendly).map(({ bearing, painted, locked }) => ({ bearing, painted, locked })) ?? [],
     iff: iff ?? [], targetId: state.alive ? state.targeting.targetId : null,
   }

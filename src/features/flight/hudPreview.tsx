@@ -317,8 +317,9 @@ function Preview() {
       if (lock !== null) { state.targeting = { ...state.targeting, targetId: 'drone-1', seeker: previewSeeker(seconds) } }
       const seeker = lock !== null ? lockFrame.update(world, world, 1, state, camera.position, params.has('still')) : null
       radarDriver.current?.(scope?.picture ?? null, seconds)
-      rwrDriver.current?.(scope ? rwrFrame.update(world, state, seconds) : null, seconds)
-      driver.current?.({ camera, state, position: state.position, orientation: state.orientation, velocity: state.velocity, gunnery, radar: scope?.picture, seeker })
+      const warning = scope ? rwrFrame.update(world, state, seconds) : null
+      rwrDriver.current?.(warning, seconds)
+      driver.current?.({ camera, state, position: state.position, orientation: state.orientation, velocity: state.velocity, gunnery, radar: scope?.picture, seeker, warning: warning && { display: warning, seconds } })
       if (now - published > 100) { published = now; setTelemetry(structuredClone(state)) }
       request = requestAnimationFrame(tick)
     }

@@ -14,6 +14,8 @@ flight's shared context (audio/mixer.ts); the recorded sounds are audio/flightSo
 - The warning gear (rwrFrame.ts): a short rising chirp for each new radar painting us, and a fast
   two-note warble while a missile is launched at us or closing. While one only locks us, the
   recorded lock warning plays instead (flightSound.ts; user's Pixabay set, 2026-10-26).
+  The warble is panned toward the threat it sounds for (user request 6 Dec 2026): a missile on
+  the right is heard on the right. Behind and ahead sound alike; the HUD arrows tell them apart.
 
 Driven from the render loop with the frame's lock picture (lockFrame.ts). Silent while the flight
 is paused, the jet is down or the page is hidden.
@@ -42,6 +44,8 @@ const TONE = {
   /** Warnings: the new-emitter chirp, the missile warble (two notes, seconds per note). */
   chirpHz: [520, 780] as const,
   warbleHz: [950, 1350] as const, warbleNote: 0.09,
+  /** How far left or right the warble pans for a threat square off the wing (1 = one ear only). */
+  warblePan: 0.85,
   /** Refused presses: the knock (Hz falling to Hz) and the empty beeps (Hz, seconds apart). */
   knockHz: [190, 110] as const,
   emptyHz: 440, emptyEvery: 0.11,
@@ -57,7 +61,7 @@ export function createLockTone(mixer: AudioMixer) {
     return audio
   }
 
-  function blip(at: number, hz: number, seconds: number, gain: number, toHz = hz, type: OscillatorType = 'triangle') {
+  function blip(at: number, hz: number, seconds: number, gain: number, toHz = hz, type: OscillatorType = 'triangle', pan = 0) {
     if (!audio || !out) return
     const osc = audio.createOscillator(), envelope = audio.createGain()
     osc.type = type
@@ -66,7 +70,8 @@ export function createLockTone(mixer: AudioMixer) {
     envelope.gain.setValueAtTime(0, at)
     envelope.gain.linearRampToValueAtTime(gain, at + 0.006)
     envelope.gain.exponentialRampToValueAtTime(0.0001, at + seconds)
-    osc.connect(envelope).connect(out)
+    if (pan !== 0) osc.connect(envelope).connect(new StereoPannerNode(audio, { pan })).connect(out)
+    else osc.connect(envelope).connect(out)
     osc.start(at); osc.stop(at + seconds + 0.02)
   }
 
@@ -116,7 +121,11 @@ export function createLockTone(mixer: AudioMixer) {
     if (level !== 'launch' && level !== 'missile') { nextWarning = now; return }
     if (now < nextWarning) return
     warbleNote = 1 - warbleNote
-    blip(now, TONE.warbleHz[warbleNote], TONE.warbleNote, TONE.gain * 1.1, TONE.warbleHz[warbleNote], 'square')
+    // Toward the threat sounding: the last live mark at the top level (marks run lowest first).
+    let bearing = 0
+    for (const mark of display.marks) if (mark.level === level && mark.strength >= 1) bearing = mark.bearing
+    const pan = TONE.warblePan * Math.sin(bearing * Math.PI / 180)
+    blip(now, TONE.warbleHz[warbleNote], TONE.warbleNote, TONE.gain * 1.1, TONE.warbleHz[warbleNote], 'square', pan)
     nextWarning = now + TONE.warbleNote
   }
 

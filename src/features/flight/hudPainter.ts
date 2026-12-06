@@ -17,6 +17,7 @@ import type { EnvelopeLabel } from '../../game/flight/envelope'
 import { drawGunnery, type GunneryMarks, type Pen } from './gunnerySymbols'
 import { drawIff, type IffMark } from './iffSymbols'
 import { createLockPainter } from './lockSymbols'
+import { drawMissileWarning, type MissileWarning } from './missileWarningSymbols'
 import type { LockMarks } from '../../render/lockFrame'
 
 const HUD_GREEN = 'rgba(98, 255, 132, 0.98)'
@@ -132,6 +133,8 @@ export interface GlassState {
   gunnery: GunneryMarks | null
   /** The missile lock (lockSymbols.ts); null with nothing to frame or report. */
   seeker: LockMarks | null
+  /** Incoming missiles from the warning gear (missileWarningSymbols.ts); null when not flying. */
+  missileWarning: MissileWarning | null
   /** Mouse aim: where the instructor is flying the nose (a world direction), or in cursor mode
    * the held × as pixels from the middle of the frame; and its share (fades the world cursor). */
   aim: ({ direction: Vec3Like } | { /** Screen steering: the held × in pixels from the middle of the frame. */ screen: { x: number; y: number } }) & { share: number; /** The gun lock (game/combat/gunLock.ts): ring fill 0..1, and whether it holds. */ lock?: { progress: number; locked: boolean } } | null
@@ -750,6 +753,7 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
       const framed = state.seeker ? lock.draw(kit, state.seeker, state.camera, width, height) : 0
       if (!state.seeker) lock.reset()
       if (state.gunnery) drawGunnery(kit, state.gunnery, state.camera, height, state.position, framed)
+      if (state.missileWarning) drawMissileWarning(kit, state.missileWarning, state.camera, layout.cx, layout.cy, layout.half)
     }
     if (state.live) drawAoaBracket(state)
     drawTape({
