@@ -3,6 +3,8 @@
 export const pressureCloudShader = /* glsl */ `
 uniform float alpha, load, speed, slip, wingSpan, wingHeight, fogStrength;
 uniform float cloudUpperWeight;
+// Graphics › Vapor effects: march samples for the pressure cloud (CLOUD_SAMPLES in CondensationVolume.ts).
+uniform float cloudSamples;
 uniform vec3 cloudAdvection, lightDirection;
 
 float cloudFbm(vec3 p) {
@@ -72,22 +74,30 @@ float pressureDensity(vec3 p, bool detail) {
 vec4 cloudOpticalDepth(vec3 ray, float surfaceDistance, float forwardLight) {
   if (fogStrength * densityGain < .002) return vec4(0.0);
   vec3 safeRay = mix(vec3(-1.0), vec3(1.0), step(vec3(0.0), ray)) * max(abs(ray), vec3(1e-7));
-  vec3 a = (vec3(-9.5, -4.8, -8.0) - cameraLocal) / safeRay;
-  vec3 b = (vec3(5.8, 4.8, 8.0) - cameraLocal) / safeRay;
+  // Height bounds hug the side(s) drawn: the upper cloud reaches at most ~2.7 above the wing
+  // (crest + two layer heights at full incidence and load), the lower one ~3.0 below it, and
+  // neither crosses the wing by more than its .16 skin. Rays that miss them cost nothing.
+  float top = cloudUpperWeight > 0.0 ? wingHeight + 2.8 : wingHeight + .3;
+  float bottom = cloudUpperWeight < 1.0 ? wingHeight - 3.1 : wingHeight - .6;
+  vec3 a = (vec3(-9.5, max(-4.8, bottom), -8.0) - cameraLocal) / safeRay;
+  vec3 b = (vec3(5.8, min(4.8, top), 8.0) - cameraLocal) / safeRay;
   vec3 nearHit = min(a, b), farHit = max(a, b);
   float start = max(0.0, max(max(nearHit.x, nearHit.y), nearHit.z));
   float end = min(surfaceDistance, min(min(farHit.x, farHit.y), farHit.z));
   if (end <= start) return vec4(0.0);
-  float ds = (end - start) / 72.0;
+  float ds = (end - start) / cloudSamples;
   float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))));
   vec4 result = vec4(0.0);
-  for (int i = 0; i < 72; i++) {
+  for (int i = 0; i < 48; i++) {
+    if (float(i) >= cloudSamples) break;
     vec3 p = cameraLocal + ray * (start + (float(i) + .15 + jitter * .7) * ds);
     float d = pressureDensity(p, true);
     if (d > .003) {
       float shadow = pressureDensity(p + lightDirection * .8, false) * 1.25;
       vec3 lighting = vec3(.62, .72, .85) + vec3(.94, .91, .85) * exp(-shadow * .9) + forwardLight * .32;
       result += vec4(lighting, 1.0) * d * ds;
+      // Past this the cloud lets through under 1% of what is behind it: nothing further shows.
+      if (result.a > 4.6) break;
     }
   }
   return result;

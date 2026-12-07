@@ -6,7 +6,7 @@ import {
 import type { AircraftId } from '../../content/schemas'
 import { defaultVaporSettings, type VaporConditions, type VaporSettings } from './conditions'
 import { ConeTrigger, CONE_EVENT, vaporTargets } from './vaporModel'
-import { vaporFragment, vaporVertex } from './shaders'
+import { cloudFragment, vaporFragment, vaporVertex } from './shaders'
 import { vortexAirflow, vortexProfile, getVaporProfile, LEX_PATH_POINTS, type ConeShape, type LexPath } from './profile'
 import { CloudSideTransition } from './CloudSideTransition'
 import { ExhaustResponse, getExhaustProfile, nozzleShapes, type ExhaustConditions } from '../exhaust/profile'
@@ -18,6 +18,8 @@ import type { EffectQuality } from '../graphicsSettings'
 const VAPOR_SAMPLES: Record<EffectQuality, number> = { off: 0, low: 12, high: 24 }
 /** LEX vortex and vapor-cone ray samples per quality. */
 const LEX_SAMPLES: Record<EffectQuality, number> = { off: 0, low: 16, high: 28 }
+/** Pressure-cloud samples per quality: the heaviest march, so the fewest that still read as one soft cloud (was 72). */
+const CLOUD_SAMPLES: Record<EffectQuality, number> = { off: 0, low: 24, high: 40 }
 /** Vapor builds in ~0.07 s; it clears over settings.fade. */
 const ATTACK_SECONDS = .07
 /** The pressure cloud's upper/lower crossfade keeps its original pace. */
@@ -43,6 +45,10 @@ export class CondensationVolume {
   private readonly material: ShaderMaterial
   private readonly quad: Mesh<PlaneGeometry, ShaderMaterial>
   private readonly scene = new Scene()
+  // The pressure cloud's half-resolution pass (null without float targets: then the composite marches it).
+  private readonly cloudTarget: WebGLRenderTarget | null
+  private readonly cloudMaterial: ShaderMaterial
+  private readonly cloudScene = new Scene()
   private readonly camera = new Camera()
   private readonly size = new Vector2()
   private readonly flowDirection = new Vector3()
@@ -91,7 +97,7 @@ export class CondensationVolume {
         strength: { value: 0 }, trailLength: { value: 18 }, trailRadius: { value: .045 }, pixelAngle: { value: .001 },
         densityGain: { value: 1 }, noiseGain: { value: 1 }, turbulence: { value: 1 },
         cloudAdvection: { value: new Vector3() }, lightDirection: { value: new Vector3() },
-        cloudUpperWeight: { value: .5 },
+        cloudUpperWeight: { value: .5 }, cloudSamples: { value: CLOUD_SAMPLES.high }, cloudMode: { value: -1 }, cloudTex: { value: null }, cloudTexel: { value: new Vector2(1, 1) },
         alpha: { value: 0 }, load: { value: 0 }, speed: { value: 0 }, slip: { value: 0 }, fogStrength: { value: 0 },
         wingSpan: { value: 6.7 }, wingHeight: { value: -.74 },
         lexStrength: { value: 0 }, lexBurst: { value: 1.2 }, lexFlow: { value: 0 }, lexSamples: { value: LEX_SAMPLES.high },
@@ -105,6 +111,12 @@ export class CondensationVolume {
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.material)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
+    this.cloudTarget = renderer.extensions.has('EXT_color_buffer_float') ? new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }) : null
+    // Shares the composite's uniforms, so both read the same frame's state.
+    this.cloudMaterial = new ShaderMaterial({ vertexShader: vaporVertex, fragmentShader: cloudFragment, depthTest: false, depthWrite: false, blending: NoBlending, uniforms: this.material.uniforms })
+    const cloudQuad = new Mesh(this.quad.geometry, this.cloudMaterial)
+    cloudQuad.frustumCulled = false
+    this.cloudScene.add(cloudQuad)
   }
 
   /** Graphics › Anti-aliasing. The multisampled target is rebuilt on its next use. */
@@ -242,6 +254,7 @@ export class CondensationVolume {
     u.exhaustPower.value = exhaust
     u.vaporSamples.value = VAPOR_SAMPLES[this.quality.vapor]
     u.lexSamples.value = LEX_SAMPLES[this.quality.vapor]
+    u.cloudSamples.value = Math.max(1, CLOUD_SAMPLES[this.quality.vapor])
     u.exhaustSampleScale.value = EXHAUST_SAMPLE_SCALE[this.quality.exhaust]
     u.exhaustPlume.value = this.exhaustPlume ? 1 : 0
     u.exhaustCavity.value = this.exhaustCavity
@@ -258,6 +271,17 @@ export class CondensationVolume {
       // Needs the resolved opaque depth, so it runs between the scene and the composite.
       const distortion = this.haze.render(renderer, camera, this.target.depthTexture!, exhausts)
       u.heatDistort.value = distortion; u.heatOn.value = !!distortion
+      // The pressure cloud, at half resolution when it shows at all; the composite filters it up.
+      const cloud = !u.passThrough.value && u.fogStrength.value * u.densityGain.value >= .002
+      u.cloudMode.value = !cloud ? -1 : this.cloudTarget ? 1 : 0
+      if (cloud && this.cloudTarget) {
+        const width = Math.max(1, Math.ceil(this.size.x / 2)), height = Math.max(1, Math.ceil(this.size.y / 2))
+        if (this.cloudTarget.width !== width || this.cloudTarget.height !== height) this.cloudTarget.setSize(width, height)
+        renderer.setRenderTarget(this.cloudTarget)
+        renderer.render(this.cloudScene, this.camera)
+        u.cloudTex.value = this.cloudTarget.texture
+        u.cloudTexel.value.set(1 / width, 1 / height)
+      }
       renderer.setRenderTarget(previousTarget)
       renderer.render(this.scene, this.camera)
     } finally { renderer.setRenderTarget(previousTarget) }
@@ -265,5 +289,6 @@ export class CondensationVolume {
 
   dispose() {
     this.target.dispose(); this.haze.dispose(); this.noise.dispose(); this.material.dispose(); this.quad.geometry.dispose()
+    this.cloudTarget?.dispose(); this.cloudMaterial.dispose()
   }
 }

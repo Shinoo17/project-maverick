@@ -7,27 +7,74 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `
 
-export const vaporFragment = /* glsl */ `
+// What the composite and the half-resolution cloud pass share: the noise, and the view ray
+// through a pixel in aircraft units with the distance to the opaque surface along it.
+const viewShader = /* glsl */ `
 precision highp sampler3D;
-uniform sampler2D sceneColor, sceneDepth;
-// JetExhaust heat haze: signed UV offsets at half resolution (exhaust/heatHaze.ts).
-uniform sampler2D heatDistort;
-uniform bool heatOn;
+uniform sampler2D sceneDepth;
 uniform sampler3D noiseTex;
 uniform mat4 inverseProjection, cameraWorld, worldToAircraft;
-uniform vec3 cameraLocal, airflowDirection, wingtipLeft, wingtipRight;
-uniform float strength, densityGain, noiseGain, turbulence, flowPhase;
-uniform float trailLength, trailRadius, pixelAngle;
-uniform bool solidBackground, passThrough;
-// Graphics › Vapor effects: 24 samples on High, fewer on Low.
-uniform float vaporSamples;
+uniform vec3 cameraLocal;
+uniform float densityGain, noiseGain, turbulence;
 varying vec2 vUv;
 
 float noise3(vec3 p) { return texture(noiseTex, p / 32.0).r; }
 
-${exhaustShader}
+// Depth and ray integration must share aircraft units (the hangar scales its preview).
+void viewRay(vec2 uv, float depth, out vec3 worldRay, out vec3 ray, out float surfaceDistance) {
+  vec4 viewFar = inverseProjection * vec4(uv * 2.0 - 1.0, 1.0, 1.0);
+  worldRay = normalize((cameraWorld * vec4(viewFar.xyz / viewFar.w, 0.0)).xyz);
+  vec3 localRay = (worldToAircraft * vec4(worldRay, 0.0)).xyz;
+  ray = normalize(localRay);
+  vec4 viewSurface = inverseProjection * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+  surfaceDistance = length(viewSurface.xyz / viewSurface.w) * length(localRay);
+}
+
+float forwardLightOf(vec3 worldRay) { return pow(max(0.0, dot(worldRay, normalize(vec3(100.0, 600.0, 300.0)))), 6.0); }
 
 ${pressureCloudShader}
+`
+
+/**
+The pressure cloud alone, drawn at half resolution (CondensationVolume's cloud pass): it is the
+heaviest march by far, and soft enough that a quarter of the rays read the same once filtered up.
+RGB is density-weighted light, A optical depth, as cloudOpticalDepth returns them.
+*/
+export const cloudFragment = /* glsl */ `
+${viewShader}
+void main() {
+  vec3 worldRay, ray; float surfaceDistance;
+  viewRay(vUv, texture2D(sceneDepth, vUv).r, worldRay, ray, surfaceDistance);
+  gl_FragColor = cloudOpticalDepth(ray, surfaceDistance, forwardLightOf(worldRay));
+}
+`
+
+export const vaporFragment = /* glsl */ `
+${viewShader}
+uniform sampler2D sceneColor;
+// JetExhaust heat haze: signed UV offsets at half resolution (exhaust/heatHaze.ts).
+uniform sampler2D heatDistort;
+uniform bool heatOn;
+uniform vec3 airflowDirection, wingtipLeft, wingtipRight;
+uniform float strength, flowPhase;
+uniform float trailLength, trailRadius, pixelAngle;
+uniform bool solidBackground, passThrough;
+// Graphics › Vapor effects: 24 samples on High, fewer on Low.
+uniform float vaporSamples;
+// The pressure cloud: 1 = read from the half-resolution cloud pass, 0 = marched here at full
+// resolution (no float targets), -1 = none this frame.
+uniform int cloudMode;
+uniform sampler2D cloudTex;
+// One texel of cloudTex. The march jitters its start per texel, and at half resolution that
+// grain is magnified: five filtered taps a texel apart smooth it out (the cloud has no sharp edges).
+uniform vec2 cloudTexel;
+vec4 filteredCloud(vec2 uv) {
+  return texture2D(cloudTex, uv) * .2
+    + (texture2D(cloudTex, uv + vec2(cloudTexel.x, cloudTexel.y)) + texture2D(cloudTex, uv + vec2(-cloudTexel.x, cloudTexel.y))
+     + texture2D(cloudTex, uv + vec2(cloudTexel.x, -cloudTexel.y)) + texture2D(cloudTex, uv - cloudTexel)) * .2;
+}
+
+${exhaustShader}
 
 ${vortexShader}
 
@@ -100,13 +147,8 @@ void main() {
   vec3 color = base.rgb;
   float transmission = 1.0;
   if (!passThrough) {
-    vec4 viewFar = inverseProjection * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
-    vec3 worldRay = normalize((cameraWorld * vec4(viewFar.xyz / viewFar.w, 0.0)).xyz);
-    vec3 localRay = (worldToAircraft * vec4(worldRay, 0.0)).xyz;
-    vec3 ray = normalize(localRay);
-    vec4 viewSurface = inverseProjection * vec4(vUv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
-    // Depth and ray integration must share aircraft units (the hangar scales its preview).
-    float surfaceDistance = length(viewSurface.xyz / viewSurface.w) * length(localRay);
+    vec3 worldRay, ray; float surfaceDistance;
+    viewRay(vUv, depth, worldRay, ray, surfaceDistance);
     vec3 illuminatedScene = exhaustComposite(base.rgb, ray, surfaceDistance);
     float optical = opticalDepth(ray, wingtipLeft, surfaceDistance, -1.0)
                   + opticalDepth(ray, wingtipRight, surfaceDistance, 1.0)
@@ -114,9 +156,9 @@ void main() {
     float cone = coneOpticalDepth(ray, surfaceDistance);
     // Neutral white daylight scattering. Optical depth composes overlapping
     // volumes without additive glow or a flat, opaque ribbon.
-    float forwardLight = pow(max(0.0, dot(worldRay, normalize(vec3(100.0, 600.0, 300.0)))), 6.0);
+    float forwardLight = forwardLightOf(worldRay);
     vec3 vaporLight = vec3(2.35, 2.40, 2.45) + forwardLight * .35;
-    vec4 pressure = cloudOpticalDepth(ray, surfaceDistance, forwardLight);
+    vec4 pressure = cloudMode == 1 ? filteredCloud(vUv) : cloudMode == 0 ? cloudOpticalDepth(ray, surfaceDistance, forwardLight) : vec4(0.0);
     // The cone is a wide haze, lit a little dimmer and cooler than the tight vortices.
     vec3 coneLight = vec3(1.75, 1.85, 1.98) + forwardLight * .3;
     float totalOptical = optical + cone + pressure.a;
