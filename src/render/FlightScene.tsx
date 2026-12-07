@@ -4,6 +4,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
 import { buildFlightModel } from './aircraft/flightModel'
+import { mergeStaticParts } from './aircraft/mergedFlightModel'
 import { applyEnvironment, createSkyEnvironment } from './aircraft/skyEnvironment'
 import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type SlotView, type WreckModels } from './TargetDrone'
 import { createCombatEffects } from './vfx/combatEffects'
@@ -40,7 +41,7 @@ import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
-import { createBayDoors, type BayDoors } from './aircraft/bayDoors'
+import { bayDoorNodes, createBayDoors, type BayDoors } from './aircraft/bayDoors'
 import type { HudDriver } from '../features/flight/FlightInstruments'
 import type { RadarDriver } from '../features/flight/RadarScope'
 import type { RwrDriver } from '../features/flight/RwrScope'
@@ -88,13 +89,18 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
-  // Sky reflections on the airframe's own material copies; without them its metallic nacelles render black.
-  const sky = useMemo(() => createSkyEnvironment(gl), [gl])
-  const skinned = useMemo(() => applyEnvironment(model, sky, 1), [model, sky])
-  useEffect(() => () => sky.dispose(), [sky])
-  useEffect(() => () => skinned.forEach(material => material.dispose()), [skinned])
   const diagnosticBounds = useMemo(() => new Box3().setFromObject(model), [model])
   const updateRig = useMemo(() => createFlightRig(model, aircraftId), [model, aircraftId])
+  // Every part that neither the rig nor a bay door moves, merged by material (mergedFlightModel.ts):
+  // the F-22 alone was about 290 draw calls. After the rig, which re-parents the Su-57's surfaces,
+  // and before the sky materials below, which copy each mesh's material.
+  const merged = useMemo(() => mergeStaticParts(model, [...updateRig.moving, ...bayDoorNodes(model, asset.animations, aircraftId)]), [model, updateRig, asset, aircraftId])
+  useEffect(() => () => merged.forEach(geometry => geometry.dispose()), [merged])
+  // Sky reflections on the airframe's own material copies; without them its metallic nacelles render black.
+  const sky = useMemo(() => createSkyEnvironment(gl), [gl])
+  const skinned = useMemo(() => applyEnvironment(model, sky, 1), [model, sky, merged])
+  useEffect(() => () => sky.dispose(), [sky])
+  useEffect(() => () => skinned.forEach(material => material.dispose()), [skinned])
   // Built in the effect, not memoised: StrictMode's extra cleanup would leave a memoised mixer disposed.
   const bayDoors = useRef<BayDoors | null>(null)
   useEffect(() => {

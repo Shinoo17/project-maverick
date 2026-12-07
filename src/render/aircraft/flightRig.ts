@@ -19,25 +19,30 @@ const surfaces = [
   { mesh: 'Tail_VerticalFin_L', pitch: 0, roll: 0, yaw: 22, limit: 23 },
   { mesh: 'Tail_VerticalFin_R', pitch: 0, roll: 0, yaw: 22, limit: 23 },
 ] as const
-function hinge(model: Object3D, name: string, axis: Vector3, reference: Vector3) {
+function hinge(model: Object3D, name: string, axis: Vector3, reference: Vector3, moving: Object3D[]) {
   const bone = model.getObjectByName(name)?.parent
   if (!bone) return null
+  moving.push(bone)
   const body = new Quaternion()
   for (let node: Object3D | null = bone; node; node = node.parent) { body.premultiply(node.quaternion); if (node === model) break }
   if (axis.clone().applyQuaternion(body).dot(reference) < 0) axis.negate()
   const rest = bone.quaternion.clone(), rotation = new Quaternion()
   return (degrees: number) => bone.quaternion.copy(rest).multiply(rotation.setFromAxisAngle(axis, degrees * Math.PI / 180))
 }
-/** `flight` defaults to the state's own readout; previews pass a fixture instead. */
-export type FlightRig = ((state: AircraftState, dt?: number, reset?: boolean, flight?: FlightReadout) => void) & { exhaust?: ExhaustNozzles }
+/**
+`flight` defaults to the state's own readout; previews pass a fixture instead. `moving` lists the
+nodes the rig turns, so mergeStaticParts leaves them (and what hangs under them) unmerged.
+*/
+export type FlightRig = ((state: AircraftState, dt?: number, reset?: boolean, flight?: FlightReadout) => void) & { exhaust?: ExhaustNozzles; moving: Object3D[] }
 function createF22FlightRig(model: Object3D): FlightRig {
-  const controls = surfaces.map(surface => ({ ...surface, angle: 0, set: hinge(model, surface.mesh, new Vector3(0, 1, 0), surface.yaw ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1)) }))
+  const moving: Object3D[] = []
+  const controls = surfaces.map(surface => ({ ...surface, angle: 0, set: hinge(model, surface.mesh, new Vector3(0, 1, 0), surface.yaw ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1), moving) }))
   const nozzles = (['L', 'R'] as const).flatMap(side => ['Upper', 'Lower'].map((part, index) => ({
     side: side === 'L' ? 'left' as const : 'right' as const,
     direction: index === 0 ? 1 : -1,
-    set: hinge(model, `Engine_Nozzle_${side}_Flap_${part}`, new Vector3(1, 0, 0), new Vector3(0, 0, -1)),
+    set: hinge(model, `Engine_Nozzle_${side}_Flap_${part}`, new Vector3(1, 0, 0), new Vector3(0, 0, -1), moving),
   })))
-  return (state: AircraftState, dt = 1 / 60, reset = false, flight: FlightReadout = readFlight(state)) => {
+  return Object.assign((state: AircraftState, dt = 1 / 60, reset = false, flight: FlightReadout = readFlight(state)) => {
     const flightProfile = getFlightProfile(state.aircraftId).flight
     const pitch = state.rates.pitch / flightProfile.pitchRate, roll = state.rates.roll / flightProfile.rollRate, yaw = state.rates.yaw / flightProfile.yawRate
     // Smooth the presentation actuators on press, reversal and release. The
@@ -49,7 +54,7 @@ function createF22FlightRig(model: Object3D): FlightRig {
       surface.set?.(surface.angle)
     })
     nozzles.forEach(nozzle => nozzle.set?.(nozzle.direction * flight.power * 5 + (flight.nozzle?.[nozzle.side] ?? 0)))
-  }
+  }, { moving })
 }
 
 const rigFactories = { f22: createF22FlightRig, su57: createSu57FlightRig }

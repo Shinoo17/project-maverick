@@ -42,9 +42,10 @@ const surfaces = [
   { name: 'Rudder', pivot: [6.10, 6.70, -11.94], axis: [.42, 1, 0], pitch: 0, roll: 0, yaw: 24, flap: 0, limit: 24 },
 ] as const
 
-function surfaceHinge(model: Object3D, name: string, point: Vector3, axis: Vector3) {
+function surfaceHinge(model: Object3D, name: string, point: Vector3, axis: Vector3, moving: Object3D[]) {
   const part = model.getObjectByName(name)
   if (!part?.parent) return null
+  moving.push(part)
   // React StrictMode may construct the controller twice for the same clone.
   let pivot = part.parent
   if (pivot.name !== `${name}_FlightHinge`) {
@@ -85,10 +86,11 @@ function measureExit(mesh: Mesh) {
 }
 
 export function createSu57FlightRig(model: Object3D) {
+  const moving: Object3D[] = []
   const controls = surfaces.flatMap(surface => ([1, -1] as const).map(sign => {
     const [x, y, z] = surface.pivot, [ax, ay, az] = surface.axis
     const axis = surface.yaw ? new Vector3(ax * sign, ay, az) : new Vector3(ax, ay * sign, az * sign)
-    return { ...surface, sign, angle: 0, set: surfaceHinge(model, `${surface.name}_${sign === 1 ? 'l' : 'r'}`, new Vector3(x * sign, y, z), axis.normalize()) }
+    return { ...surface, sign, angle: 0, set: surfaceHinge(model, `${surface.name}_${sign === 1 ? 'l' : 'r'}`, new Vector3(x * sign, y, z), axis.normalize(), moving) }
   }))
   const sides = (['L', 'R'] as const).map(name => {
     const gimbal = model.getObjectByName(`Gimbal_${name}`)!
@@ -96,6 +98,7 @@ export function createSu57FlightRig(model: Object3D) {
     // Apply rotations in airframe axes and conjugate into each mount's actual
     // basis. The compact GLB has +Y aft, unlike the guide helper's +Z aft.
     const mount = gimbal.parent!.quaternion.clone()
+    moving.push(gimbal, mesh)
     return { gimbal, mesh, exit: measureExit(mesh), mount, inverseMount: mount.clone().invert(), rest: gimbal.quaternion.clone() }
   })
   const frame = () => ({ origin: new Vector3(), axis: new Vector3(), up: new Vector3(), radius: 0 })
@@ -140,5 +143,5 @@ export function createSu57FlightRig(model: Object3D) {
       output.radius = (side.exit.rest.radius + side.exit.open.radius * open + side.exit.close.radius * close) * vector.setFromMatrixColumn(transform, 0).length()
     })
     initialized = true
-  }, { exhaust })
+  }, { exhaust, moving })
 }

@@ -7,9 +7,9 @@ The F-22 model carries one open clip per bay: side bays (AIM-9) and main bays (A
 and right. A hardpoint left of the centreline (body −Z) opens the left bay. The Su-57 model has
 no bay clips, so its doors stay shut.
 */
-import { AnimationMixer, LoopOnce, type AnimationAction, type AnimationClip, type Object3D } from 'three'
+import { AnimationMixer, LoopOnce, PropertyBinding, type AnimationAction, type AnimationClip, type Object3D } from 'three'
 import { getAircraft } from '../../content/aircraft'
-import { prepareAnimations } from './animationStages'
+import { hasMotion, prepareAnimations } from './animationStages'
 
 /** Seconds to open, held open after the last launch, and to close. */
 const OPEN = 0.12, HOLD = 1.2, CLOSE = 0.6
@@ -18,6 +18,17 @@ const bayClips: Record<string, Record<string, [left: string, right: string]>> = 
     'side-bays': ['WeaponBay_Side_L_Open', 'WeaponBay_Side_R_Open'],
     'main-bays': ['WeaponBay_Main_L_Open', 'WeaponBay_Main_R_Open'],
   },
+}
+
+/** The nodes the bay clips of `aircraftId` move (mergeStaticParts leaves them unmerged). */
+export function bayDoorNodes(model: Object3D, clips: AnimationClip[], aircraftId: string) {
+  const names = new Set(Object.values(bayClips[getAircraft(aircraftId).presentationId] ?? {}).flat())
+  const nodes = new Set<Object3D>()
+  for (const clip of clips) if (names.has(clip.name)) for (const track of clip.tracks) {
+    const node = hasMotion(track) && model.getObjectByName(PropertyBinding.parseTrackName(track.name).nodeName)
+    if (node) nodes.add(node)
+  }
+  return [...nodes]
 }
 
 export type BayDoors = ReturnType<typeof createBayDoors>

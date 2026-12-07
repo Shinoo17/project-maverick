@@ -23,7 +23,7 @@ import { Color, Mesh, MeshStandardMaterial, type Group, type Material, type Obje
 import { getAircraft, modelUrl } from '../content/aircraft'
 import { targetDrone } from '../game/playground/practice'
 import { useAircraftAsset } from './aircraft/assetLoader'
-import { buildFlightModel } from './aircraft/flightModel'
+import { buildMergedFlightModel } from './aircraft/mergedFlightModel'
 import { HitboxWireframe } from './HitboxWireframe'
 import { WRECK_SLOTS } from './vfx/combatEffects'
 
@@ -37,8 +37,13 @@ function usePaintedModel(aircraftId: string, paint: (material: Material) => void
   const definition = getAircraft(aircraftId)
   const asset = useAircraftAsset(modelUrl(definition))
   const built = useMemo(() => {
-    const model = buildFlightModel(asset, definition), painted: Material[] = []
-    const copy = (material: Material) => { const own = material.clone(); paint(own); painted.push(own); return own }
+    // Parts merged by material (mergedFlightModel.ts): nothing here moves a part.
+    const model = buildMergedFlightModel(asset, definition), painted: Material[] = [], copies = new Map<Material, Material>()
+    const copy = (material: Material) => {
+      let own = copies.get(material)
+      if (!own) { own = material.clone(); paint(own); painted.push(own); copies.set(material, own) }
+      return own
+    }
     model.traverse(object => {
       if (object instanceof Mesh) object.material = Array.isArray(object.material) ? object.material.map(copy) : copy(object.material)
     })

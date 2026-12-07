@@ -2,7 +2,7 @@ import { AnimationClip, AnimationMixer, LoopOnce, PropertyBinding, type Keyframe
 
 export interface Stage { id: string; duration: number }
 
-function hasMotion(track: KeyframeTrack) {
+export function hasMotion(track: KeyframeTrack) {
   const size = track.getValueSize()
   for (let offset = size; offset < track.values.length; offset += size) {
     if (track.name.endsWith('.quaternion')) {
