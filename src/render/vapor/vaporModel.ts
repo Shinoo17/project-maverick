@@ -24,6 +24,8 @@ export interface VaporFlight {
   aoa: number
   /** Load factor, G. */
   g: number
+  /** Sideslip, radians, positive with the path right of the nose. Splits the two LEX vortices. */
+  sideslip?: number
   mach: number
   /** ½ρV² from HUD speed and ISA density, Pa. */
   dynamicPressure: number
@@ -35,8 +37,12 @@ export interface VaporTargets {
   fog: number
   tip: number
   cone: number
-  /** Where along the LEX vortex (0 apex, 1 trailing edge) it bursts; above 1 = no burst. */
-  burst: number
+  /** Where along each LEX vortex (0 apex, 1 trailing edge) it bursts; above 1 = no burst. */
+  burstLeft: number
+  burstRight: number
+  /** Each vortex's density against the stronger one, 0–1: the windward side is denser in sideslip. */
+  lexLeft: number
+  lexRight: number
   /** Vapor-cone aft edge, 0 forward (M 0.85) to 1 aft (M 1.05). */
   shock: number
 }
@@ -132,11 +138,40 @@ export function vortexIncidence(flight: VaporFlight, rig: VaporModelRig) {
   return Math.abs(lift) > Math.abs(flight.aoa) ? lift : flight.aoa
 }
 
-/** q·CL = n·(W/S): vortex and suction strength scale with G × wing loading. */
+/*
+Sideslip loads the windward LEX: its leading edge meets the air less swept, so its
+vortex is stronger and bursts further forward, while the leeward one weakens and
+holds together longer (F/A-18 HARV flights). Each side reads the vortex incidence
+shifted by this many degrees per degree of sideslip. The shift fades in with
+positive incidence, so a flat skid at 1 G sheds no vortex.
+*/
+export const SLIP_INCIDENCE_PER_DEG = .8
+
+/** Vortex incidence of the left and right LEX, degrees. Positive sideslip (path right of the nose) makes the right side windward. */
+export function sideIncidence(flight: VaporFlight, rig: VaporModelRig): [number, number] {
+  const incidence = vortexIncidence(flight, rig)
+  const shift = SLIP_INCIDENCE_PER_DEG * MathUtils.RAD2DEG * (flight.sideslip ?? 0) * MathUtils.smoothstep(incidence, 0, 10)
+  return [incidence - shift, incidence + shift]
+}
+
+/** Where the vortex bursts for an incidence: off the end below 20°, at the apex by 40°. */
+export const burstPoint = (incidence: number) => MathUtils.lerp(1.2, 0, MathUtils.smoothstep(incidence, 20, 40))
+
+/** How fully the LEX vortex has formed at an incidence, 0–1. */
+const lexFormed = (incidence: number, rig: VaporModelRig) => MathUtils.smoothstep(incidence, rig.alphaOnset, rig.alphaOnset + 12)
+
+/** LEX cooling of the left and right vortex, K. */
+export function lexSideCooling(flight: VaporFlight, rig: VaporModelRig): [number, number] {
+  const lift = Math.abs(flight.g) * rig.wingLoading / WING_LOADING_REF
+  const [left, right] = sideIncidence(flight, rig)
+  return [COOLING.lex * lift * lexFormed(left, rig), COOLING.lex * lift * lexFormed(right, rig)]
+}
+
+/** q·CL = n·(W/S): vortex and suction strength scale with G × wing loading. LEX reads the stronger side. */
 export function vaporCooling(flight: VaporFlight, rig: VaporModelRig, air: AirState): VaporCooling {
   const lift = Math.abs(flight.g) * rig.wingLoading / WING_LOADING_REF
   return {
-    lex: COOLING.lex * lift * MathUtils.smoothstep(vortexIncidence(flight, rig), rig.alphaOnset, rig.alphaOnset + 12),
+    lex: Math.max(...lexSideCooling(flight, rig)),
     fog: COOLING.fog * lift,
     tip: COOLING.tip * lift,
     cone: coneCooling(flight.mach, air.temperatureC, flight.g),
@@ -145,6 +180,9 @@ export function vaporCooling(flight: VaporFlight, rig: VaporModelRig, air: AirSt
 
 export function vaporTargets(flight: VaporFlight, rig: VaporModelRig, air: AirState): VaporTargets {
   const cooling = vaporCooling(flight, rig, air)
+  const [leftIncidence, rightIncidence] = sideIncidence(flight, rig)
+  const [leftCooling, rightCooling] = lexSideCooling(flight, rig)
+  const leftLex = condensation(leftCooling, air), rightLex = condensation(rightCooling, air), lexPeak = Math.max(leftLex, rightLex)
   // Lift needs moving air; near rest the angles and G mean nothing.
   const flow = MathUtils.smoothstep(flight.speed, 20, 60)
   // Reversed flow (tail slide) sheds no attached vortex or suction.
@@ -157,7 +195,10 @@ export function vaporTargets(flight: VaporFlight, rig: VaporModelRig, air: AirSt
     fog: condensation(cooling.fog, air) * flow * attached,
     tip: condensation(cooling.tip, air) * flow * attached,
     cone: condensation(cooling.cone, air) * coneWindow,
-    burst: MathUtils.lerp(1.2, 0, MathUtils.smoothstep(vortexIncidence(flight, rig), 20, 40)),
+    burstLeft: burstPoint(leftIncidence),
+    burstRight: burstPoint(rightIncidence),
+    lexLeft: lexPeak > 0 ? leftLex / lexPeak : 1,
+    lexRight: lexPeak > 0 ? rightLex / lexPeak : 1,
     shock: MathUtils.smoothstep(flight.mach, .85, 1.05),
   }
 }

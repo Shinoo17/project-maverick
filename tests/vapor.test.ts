@@ -89,16 +89,32 @@ describe('vapor model', () => {
       expect(t.lex, id).toBeGreaterThan(.3)
       expect(t.fog, id).toBeGreaterThan(.5)
       expect(t.tip, id).toBeGreaterThan(.3)
-      expect(t.burst, id).toBeGreaterThan(1)
+      expect(Math.min(t.burstLeft, t.burstRight), id).toBeGreaterThan(1)
     }
   })
   it('bursts the vortex at the apex past 40° AoA, and clears in reversed or still air', () => {
     const cobra = targets(flight(330, 62, 2.5))
-    expect(cobra.burst).toBe(0)
+    expect([cobra.burstLeft, cobra.burstRight]).toEqual([0, 0])
     expect(cobra.lex).toBeGreaterThan(.3)
-    expect(targets(flight(700, 30, 4)).burst).toBeGreaterThan(0)
-    expect(targets(flight(700, 30, 4)).burst).toBeLessThan(1)
+    const mid = targets(flight(700, 30, 4))
+    expect(mid.burstLeft).toBeGreaterThan(0)
+    expect(mid.burstLeft).toBeLessThan(1)
+    expect(mid.burstRight).toBe(mid.burstLeft)
     for (const c of [flight(0, 40, 9), flight(700, 160, 9)]) for (const effect of effects) expect(targets(c)[effect]).toBe(0)
+  })
+  it('bursts the windward LEX vortex first in sideslip, and keeps a flat skid clear', () => {
+    const slip = (c: ReturnType<typeof flight>, deg: number) => ({ ...c, sideslip: deg * Math.PI / 180 })
+    // Path right of the nose: wind from the right, so the right vortex is windward.
+    const right = targets(slip(flight(700, 28, 5), 10))
+    expect(right.burstRight).toBeLessThan(right.burstLeft - .3)
+    expect(right.lexRight).toBe(1)
+    expect(right.lexLeft).toBeLessThanOrEqual(1)
+    const left = targets(slip(flight(700, 28, 5), -10))
+    expect(left.burstLeft).toBeCloseTo(right.burstRight, 6)
+    expect(left.burstRight).toBeCloseTo(right.burstLeft, 6)
+    // No lift, no vortex: sideslip alone does not raise one.
+    const skid = targets(slip(flight(700, 0, 1), 15))
+    expect(skid.lex).toBe(0)
   })
   it('makes a vapor cone only in the transonic band, with the shock moving aft', () => {
     expect(targets(flight(1080, 2, 1)).cone).toBe(0)

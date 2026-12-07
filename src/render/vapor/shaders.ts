@@ -107,16 +107,17 @@ float opticalDepth(vec3 ray, vec3 origin, float surfaceDistance, float side) {
 
 vec4 bodyVapor(vec3 worldRay, vec3 ray, float surfaceDistance) {
   float optical = opticalDepth(ray, wingtipLeft, surfaceDistance, -1.0)
-                + opticalDepth(ray, wingtipRight, surfaceDistance, 1.0)
-                + lexOpticalDepth(ray, surfaceDistance);
+                + opticalDepth(ray, wingtipRight, surfaceDistance, 1.0);
   float cone = coneOpticalDepth(ray, surfaceDistance);
   // Neutral white daylight scattering. Optical depth composes overlapping
   // volumes without additive glow or a flat, opaque ribbon.
   float forwardLight = forwardLightOf(worldRay);
   vec3 vaporLight = vec3(2.35, 2.40, 2.45) + forwardLight * .35;
+  // The LEX vortex is thick enough to shade itself, so it carries its own light.
+  vec4 lex = lexVapor(ray, surfaceDistance, forwardLight);
   // The cone is a wide haze, lit a little dimmer and cooler than the tight vortices.
   vec3 coneLight = vec3(1.75, 1.85, 1.98) + forwardLight * .3;
-  return vec4(vaporLight * optical + coneLight * cone, optical + cone);
+  return vec4(vaporLight * optical + lex.rgb + coneLight * cone, optical + lex.a + cone);
 }
 `
 

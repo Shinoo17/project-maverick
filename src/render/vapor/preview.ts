@@ -31,9 +31,10 @@ const jet = new Group(); scene.add(jet)
 const volume = new CondensationVolume(renderer)
 // Flight plus the air it flies in. Altitude feeds temperature, humidity and Mach.
 const values = { speed: 130, aoa: 14, g: 6, sideslip: 0, temperatureC: 26, humidity: .82, altitude: 400 }
-type Slider = 'speed' | 'aoa' | 'g' | 'temperatureC' | 'humidity' | 'altitude'
-const sliders: readonly Slider[] = ['speed', 'aoa', 'g', 'temperatureC', 'humidity', 'altitude']
-const conditions = () => vaporConditions(values, values.altitude, values)
+type Slider = 'speed' | 'aoa' | 'g' | 'sideslip' | 'temperatureC' | 'humidity' | 'altitude'
+const sliders: readonly Slider[] = ['speed', 'aoa', 'g', 'sideslip', 'temperatureC', 'humidity', 'altitude']
+// The slider reads degrees; the model takes radians.
+const conditions = () => vaporConditions({ ...values, sideslip: values.sideslip * Math.PI / 180 }, values.altitude, values)
 let paused = false, modelReady = false, aircraft: AircraftId = roster[0].id, loadId = 0
 element<HTMLSelectElement>('aircraft').replaceChildren(...roster.map(entry => new Option(entry.designation, entry.id)))
 const ktx2 = new KTX2Loader().setTranscoderPath('/basis/').detectSupport(renderer)
@@ -59,7 +60,7 @@ function resetView() { camera.position.set(24, 17, 26); controls.target.set(-.5,
 function referenceView() { camera.position.set(2, 6, -52); controls.target.set(-13, 1, 0); controls.update() }
 referenceView()
 const sliderText: Record<Slider, (value: number) => string> = {
-  speed: value => `${Math.round(arcadeSpeed(value))} km/h`, aoa: value => `${value.toFixed(1)}°`, g: value => `${value.toFixed(1)} G`,
+  speed: value => `${Math.round(arcadeSpeed(value))} km/h`, aoa: value => `${value.toFixed(1)}°`, sideslip: value => `${value.toFixed(0)}°`, g: value => `${value.toFixed(1)} G`,
   temperatureC: value => `${value.toFixed(0)} °C`, humidity: value => `${Math.round(value * 100)}%`, altitude: value => `${Math.round(value)} m`,
 }
 // The physics readout: D against each effect's ΔT, then the target intensity.
@@ -71,7 +72,8 @@ function readout() {
     `vortex α ${vortexIncidence(c, rig).toFixed(1)}° (lift + AoA)`,
     `D ${c.depression.toFixed(1)} K · W ${c.water.toFixed(2)}`,
     row('LEX', 'lex'), row('Fog', 'fog'), row('Tip', 'tip'), row('Cone', 'cone'),
-    `burst ${target.burst.toFixed(2)} · shock ${target.shock.toFixed(2)}`,
+    `burst L ${target.burstLeft.toFixed(2)} R ${target.burstRight.toFixed(2)} · shock ${target.shock.toFixed(2)}`,
+    `LEX side L ${target.lexLeft.toFixed(2)} R ${target.lexRight.toFixed(2)}`,
   ].join('\n')
 }
 function refresh() {
@@ -95,7 +97,7 @@ const scenarios: Record<string, Partial<typeof values>> = {
   high: { temperatureC: 26, humidity: .82, altitude: 10000, speed: 130, aoa: 14, g: 6 },
   desert: { temperatureC: 38, humidity: .15, altitude: 400, speed: 130, aoa: 14, g: 6 },
 }
-for (const [id, preset] of Object.entries(scenarios)) element(id).onclick = () => { Object.assign(values, preset); refresh() }
+for (const [id, preset] of Object.entries(scenarios)) element(id).onclick = () => { Object.assign(values, { sideslip: 0 }, preset); refresh() }
 element('pause').onclick = () => { paused = !paused; element('pause').textContent = paused ? 'ให้เมฆไหลต่อ' : 'หยุดการไหล'; element('pause').setAttribute('aria-pressed', String(paused)) }
 element('viewReset').onclick = resetView
 element('reference').onclick = referenceView

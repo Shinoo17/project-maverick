@@ -42,7 +42,8 @@ export function createVaporUniforms() {
     cloudAdvection: { value: new Vector3() }, cloudUpperWeight: { value: .5 },
     alpha: { value: 0 }, load: { value: 0 }, speed: { value: 0 }, slip: { value: 0 },
     wingSpan: { value: 6.7 }, wingHeight: { value: -.74 },
-    lexBurst: { value: 1.2 }, lexFlow: { value: 0 },
+    // x the left (−Z) vortex, y the right (+Z) one.
+    lexBurst: { value: new Vector2(1.2, 1.2) }, lexSide: { value: new Vector2(1, 1) }, lexFlow: { value: 0 }, lexSwirl: { value: 0 },
     lexPath: { value: Array.from({ length: LEX_PATH_POINTS }, () => new Vector3()) }, lexPathS: { value: new Array<number>(LEX_PATH_POINTS).fill(0) },
     lexBoxMin: { value: new Vector3() }, lexBoxMax: { value: new Vector3() }, lexRadius: { value: new Vector2() },
     coneFront: { value: 0 }, coneBack: { value: 0 }, coneAxisY: { value: 0 },
@@ -59,7 +60,9 @@ export class VaporBody {
   private fogFlicker = 1
   private readonly cloudSide = new CloudSideTransition()
   private initialized = false
-  private burst = 1.2
+  /** Burst point and relative density of the left (x) and right (y) LEX vortex, smoothed. */
+  private readonly burst = new Vector2(1.2, 1.2)
+  private readonly lexSide = new Vector2(1, 1)
   private shock = 0
   private shotSweep = 0
   private flicker = 0
@@ -76,6 +79,7 @@ export class VaporBody {
     this.cloudSide.reset()
     this.uniforms.flowPhase.value = 0
     this.uniforms.lexFlow.value = 0
+    this.uniforms.lexSwirl.value = 0
     this.uniforms.cloudAdvection.value.set(0, 0, 0)
   }
 
@@ -94,7 +98,10 @@ export class VaporBody {
     // Shape inputs follow the air a little slower than intensity, so the geometry does not twitch.
     const shapeBlend = first ? 1 : -Math.expm1(-step / .1)
     for (const key of ['speed', 'aoa', 'g', 'sideslip', 'mach', 'dynamicPressure', 'water'] as const) this.conditions[key] += (next[key] - this.conditions[key]) * shapeBlend
-    this.burst += (targets.burst - this.burst) * shapeBlend
+    this.burst.x += (targets.burstLeft - this.burst.x) * shapeBlend
+    this.burst.y += (targets.burstRight - this.burst.y) * shapeBlend
+    this.lexSide.x += (targets.lexLeft - this.lexSide.x) * shapeBlend
+    this.lexSide.y += (targets.lexRight - this.lexSide.y) * shapeBlend
     this.shock += (targets.shock - this.shock) * shapeBlend
     // During a shot the shock runs a little aft, so the collar sweeps down the fuselage.
     this.shotSweep = Math.min(1, this.coneTrigger.age / CONE_EVENT.seconds) * .25
@@ -117,11 +124,14 @@ export class VaporBody {
     this.fogFlicker = reducedMotion ? 1 : 1 + .15 * (Math.sin(t * 9.3) * .6 + Math.sin(t * 13.1 + 1.7) * .4)
     this.placeLex(wing.lex)
     this.placeCone(wing.cone)
-    u.lexBurst.value = this.burst
+    u.lexBurst.value.copy(this.burst)
+    u.lexSide.value.copy(this.lexSide)
     if (!reducedMotion && !freezeFlow) {
       // Density travels downstream continuously; the core itself stays straight.
       u.flowPhase.value += c.speed * .35 * this.settings.airflow * step
       u.lexFlow.value += Math.min(14, 1 + c.speed * .05) * this.settings.airflow * step
+      // The cores spin far too fast to see; this slow turn (up to 1.6 rev/s) reads as rotation.
+      u.lexSwirl.value = (u.lexSwirl.value + Math.min(1.6, .5 + c.speed * .006) * Math.PI * 2 * this.settings.airflow * step) % (Math.PI * 2)
       const cloudFlow = Math.min(12, .7 + c.speed * .027) * this.settings.airflow * step
       u.cloudAdvection.value.addScaledVector(this.flowDirection, cloudFlow)
     }
@@ -167,7 +177,7 @@ export class VaporBody {
     for (let i = 0; i < arc.length; i++) arc[i] /= Math.max(.001, length)
     u.lexRadius.value.fromArray(path.radius)
     // 3.5 radii (3 plus the turbulence push), ÷ .65 for the burst cloud's sideways spread (vortexShader.ts).
-    const margin = path.radius[1] * (this.burst < 1.15 ? 2.4 / .65 : 1) * 3.5
+    const margin = path.radius[1] * (Math.min(this.burst.x, this.burst.y) < 1.15 ? 2.4 / .65 : 1) * 3.5
     min.subScalar(margin); max.addScalar(margin)
     min.z = -max.z
   }
