@@ -486,6 +486,8 @@ export const th: Translation = {
   settingsAntialiasDetail: "ทำขอบภาพให้เรียบขณะบิน (MSAA 4×) ฉากเมนูเปิดไว้เสมอ",
   settingsExhaust: "เอฟเฟกต์ไอเสีย", settingsExhaustDetail: "ไอเสียเครื่องยนต์ เปลวสันดาปท้าย และไอร้อนบิดภาพ ต่ำ = เปลวแบบเรียบและไม่มีไอร้อน ปิด = ซ่อน",
   settingsVapor: "เอฟเฟกต์ไอน้ำ", settingsVaporDetail: "กระแสวนปลายปีกและไอน้ำควบแน่นตอนรับแรง G สูง ต่ำ = วาดน้อยลง ปิด = ซ่อน",
+  settingsBotVapor: "ไอน้ำของเครื่องลำอื่น", settingsBotVaporDetail: "แสดงไอน้ำของบอทและเพื่อนร่วมทีมด้วย เฉพาะ 3 ลำที่ใกล้สุดในระยะ 1.5 กม. ที่คุณภาพต่ำ ปิดไว้ถ้าเลี้ยวแรงในแมตช์ใหญ่แล้ว FPS ตก",
+  settingsNeedsVapor: "ต้องเปิดเอฟเฟกต์ไอน้ำก่อน",
   settingsFrameRate: "จำกัดเฟรมเรต",
   settingsFrameRateDetail: "จำกัดจำนวนเฟรมต่อวินาทีขณะบิน browser วาดได้ไม่เกิน refresh rate ของจอ ค่า 120 จึงมีผลเฉพาะจอ 120 Hz ขึ้นไป",
   settingsShowFps: "แสดง FPS", settingsShowFpsDetail: "แสดงจำนวนเฟรมต่อวินาทีข้างปุ่มพักขณะบิน",

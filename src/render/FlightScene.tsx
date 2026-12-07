@@ -5,6 +5,8 @@ import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
 import { buildFlightModel } from './aircraft/flightModel'
 import { mergeStaticParts } from './aircraft/mergedFlightModel'
+import type { VaporAircraft } from './vapor/BotVaporPass'
+import { flightVaporConditions } from './vapor/conditions'
 import { applyEnvironment, createSkyEnvironment } from './aircraft/skyEnvironment'
 import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type SlotView, type WreckModels } from './TargetDrone'
 import { createCombatEffects } from './vfx/combatEffects'
@@ -117,6 +119,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // Every slot but the player's, drawn by MatchAircraft (M3); views by slot id, each with its shield.
   const others = useMemo<MatchSlotModel[]>(() => match ? match.roster.map((slot, index) => ({ id: slotId(index), aircraftId: slot.aircraftId, team: slot.team })).slice(1) : [], [match])
   const otherViews = useRef(new Map<string, SlotView>())
+  // The other aircraft as drawn this frame, for FlightEffects' vapor.
+  const vaporOthers = useRef<VaporAircraft[]>([])
   const otherShields = useMemo(() => new Map(others.map(slot => [slot.id, createSpawnShield(slot.aircraftId)])), [others])
   const wreckTypes = useMemo(() => match ? [...new Set(match.roster.map(slot => slot.aircraftId))] : undefined, [match])
   // The spawn shield on the player's jet and on the enemy's (spawnShield.ts), match only.
@@ -315,7 +319,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     if (lastTick !== endedHits.current.tick) endedHits.current = { tick: lastTick, points: new Map(hits.map(entry => [entry.projectileId, entry.hit.point])) }
     const ended = session.running && previousWorld.current ? { previous: previousWorld.current.projectiles, hits: endedHits.current.points } : undefined
     tracers.update(world.current?.projectiles ?? [], alpha, camera as PerspectiveCamera, size.height, viewport.dpr, ended)
-    placeDrone(drone.current, droneModel.current, previousWorld.current, world.current, alpha, camera.position)
+    // Other aircraft as drawn, for their vapor (FlightEffects runs after this): the drone or each match slot.
+    const vapor: VaporAircraft[] = []
+    const vaporOf = (id: string, entity: AircraftState, model: Group | null) => {
+      if (!model) return
+      model.updateWorldMatrix(true, false)
+      vapor.push({ id, aircraftId: entity.aircraftId, conditions: flightVaporConditions(entity), matrix: model.matrixWorld })
+    }
+    const placedDrone = placeDrone(drone.current, droneModel.current, previousWorld.current, world.current, alpha, camera.position)
+    if (placedDrone && !match) vaporOf(placedDrone.entity.id, placedDrone.entity, droneModel.current)
     // Spawn shields, from the live match: a fire press can end one early.
     const shown = world.current, live = shown?.match
     const shieldLeft = (id: string | undefined) => shown && live && id ? (live.pilots[id].protectedUntil - (shown.tick - 1 + alpha)) * WORLD_STEP : 0
@@ -325,6 +337,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const mine = live?.pilots[state.id]?.team
     for (const [id, view] of otherViews.current) {
       const drawn = placeSlot(view, id, previousWorld.current, world.current, alpha, camera.position)
+      if (drawn) vaporOf(id, drawn.entity, view.scaled)
       const pilot = live?.pilots[id]
       if (drawn && pilot && view.group) iff.push({ id, position: view.group.position.clone(), ally: pilot.team === mine, label: pilot.callsign, range: view.group.position.distanceTo(pose.position) })
       const shield = otherShields.get(id)
@@ -332,6 +345,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       if (view.scaled && shield.mesh.parent !== view.scaled) view.scaled.add(shield.mesh)
       shield.update(drawn ? shieldLeft(id) : 0, simClock)
     }
+    vaporOthers.current = vapor
     placeMissiles(missilePool.current, previousWorld.current, world.current, alpha, camera.position)
     // Each queue is drained once a frame and shared: a second drain would come back empty.
     // Damage is applied inside the simulation; the HUD shows the player's confirmed hits, the effects show every hit and kill.
@@ -390,7 +404,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     <primitive object={tracers.mesh} />
     <primitive object={effects.mesh} />
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
-    <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} />
+    <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} others={vaporOthers} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
     {targetDrone && !match && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}
     {match && <><MatchAircraft slots={others} views={otherViews} showHitboxes={showHitboxes} /><Suspense fallback={null}><DroneWrecks models={wreckModels} aircraftIds={wreckTypes} /></Suspense></>}</>
@@ -404,24 +418,25 @@ function zoomOn(camera: { position: Vector3; getWorldDirection(target: Vector3):
   toTarget.set(target.position.x, target.position.y, target.position.z).sub(camera.position)
   return zoomShare(camera.getWorldDirection(view).angleTo(toTarget) * 180 / Math.PI)
 }
-/** Draws one match slot between ticks, like the drone below. Returns whether it is drawn. */
+/** Draws one match slot between ticks, like the drone below. Returns what is drawn, or null. */
 function placeSlot(view: SlotView, id: string, before: WorldState | null, now: WorldState | null, alpha: number, eye: Vector3) {
-  if (!view.group) return false
+  if (!view.group) return null
   const drawn = between(before, now, entity => entity.id === id, alpha)
   view.group.visible = !!drawn
-  if (!drawn) return false
+  if (!drawn) return null
   view.group.position.copy(drawn.position); view.group.quaternion.copy(drawn.orientation)
   view.scaled?.scale.setScalar(distanceScale(eye.distanceTo(drawn.position)))
-  return true
+  return drawn
 }
 /** Draws the drone between ticks, larger with distance from the camera. Shot down it is hidden; just respawned it is drawn where it is, not swept from the wreck. */
 function placeDrone(group: Group | null, model: Group | null, before: WorldState | null, now: WorldState | null, alpha: number, eye: Vector3) {
-  if (!group) return
+  if (!group) return null
   const drone = between(before, now, entity => entity.control !== 'pilot', alpha)
   group.visible = !!drone
-  if (!drone) return
+  if (!drone) return null
   group.position.copy(drone.position); group.quaternion.copy(drone.orientation)
   model?.scale.setScalar(distanceScale(eye.distanceTo(drone.position)))
+  return drone
 }
 // Memoised: the page re-renders on every 10 Hz telemetry update, the scene never needs to.
 // With the menu open nothing moves, so the loop stops and frames are drawn only on demand.

@@ -178,6 +178,8 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             value: g.exhaust, modified: g.exhaust !== dg.exhaust, set: exhaust => selectGraphics({ exhaust: exhaust as typeof g.exhaust }), reset: () => selectGraphics({ exhaust: dg.exhaust }) }),
           choice({ id: 'vapor', label: t('settingsVapor'), detail: t('settingsVaporDetail'), disabled: noReason, options: effectOptions,
             value: g.vapor, modified: g.vapor !== dg.vapor, set: vapor => selectGraphics({ vapor: vapor as typeof g.vapor }), reset: () => selectGraphics({ vapor: dg.vapor }) }),
+          choice({ id: 'botVapor', label: t('settingsBotVapor'), detail: t('settingsBotVaporDetail'), disabled: g.vapor === 'off' ? t('settingsNeedsVapor') : noReason, options: onOff(t),
+            value: g.botVapor, modified: g.botVapor !== dg.botVapor, set: on => selectGraphics({ botVapor: on as boolean }), reset: () => selectGraphics({ botVapor: dg.botVapor }) }),
         ] },
         { title: t('settingsSectionPerformance'), rows: [
           choice({ id: 'frameRate', label: t('settingsFrameRate'), detail: t('settingsFrameRateDetail'), disabled: noReason,

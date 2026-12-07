@@ -5,12 +5,14 @@ import type { FlightSession } from '../features/flight/session'
 import type { AircraftId } from '../content/schemas'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { CondensationVolume } from './vapor/CondensationVolume'
+import type { VaporAircraft } from './vapor/BotVaporPass'
 import { flightVaporConditions } from './vapor/conditions'
 import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle } from './exhaust/style'
 
-export function FlightEffects({ session, aircraft, aircraftId, nozzles }: { session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles }) {
+/** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
+export function FlightEffects({ session, aircraft, aircraftId, nozzles, others }: { session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
   const gl = useThree(state => state.gl)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
@@ -44,6 +46,8 @@ export function FlightEffects({ session, aircraft, aircraftId, nozzles }: { sess
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
     const conditions = { ...flightExhaustConditions(state), nozzles }
     volume.current.update(flightVaporConditions(state), dt, session.reducedMotion, state.aircraftId)
+    // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
+    volume.current.updateOthers(graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
     volume.current.updateExhaust(conditions, dt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)

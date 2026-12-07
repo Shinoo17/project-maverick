@@ -17,6 +17,8 @@ export interface GraphicsSettings {
   antialias: boolean
   exhaust: EffectQuality
   vapor: EffectQuality
+  /** Other aircraft's vapor (bots, allies), drawn for the few nearest at Low; needs Vapor on. */
+  botVapor: boolean
   frameRate: FrameRateLimit
   showFps: boolean
 }
@@ -28,9 +30,9 @@ export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high'
 
 /** Values each preset writes. Show FPS is a readout, not a cost, so no preset touches it. */
 export const presetValues: Record<QualityPreset, Omit<GraphicsSettings, 'showFps'>> = {
-  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', frameRate: 60 },
-  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', frameRate: 60 },
-  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', frameRate: 'unlimited' },
+  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, frameRate: 60 },
+  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, frameRate: 60 },
+  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, frameRate: 'unlimited' },
 }
 
 export const defaultGraphicsSettings: Readonly<GraphicsSettings> = { ...presetValues.high, showFps: false }
@@ -52,12 +54,21 @@ const pick = <T>(list: readonly T[], value: unknown, fallback: T): T => list.inc
 export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   const d = defaultGraphicsSettings
-  return {
+  const parsed: GraphicsSettings = {
     renderScale: pick(renderScales, data.renderScale, d.renderScale),
     antialias: typeof data.antialias === 'boolean' ? data.antialias : d.antialias,
     exhaust: pick(effectQualities, data.exhaust, d.exhaust),
     vapor: pick(effectQualities, data.vapor, d.vapor),
+    botVapor: d.botVapor,
     frameRate: pick(frameRateLimits, data.frameRate, d.frameRate),
     showFps: data.showFps === true,
   }
+  // Saves from before Bot vapor existed take the value of the preset they match, so they keep showing that preset.
+  if (typeof data.botVapor === 'boolean') parsed.botVapor = data.botVapor
+  else {
+    const matched = qualityPresets.find(preset => (Object.keys(presetValues[preset]) as (keyof typeof presetValues.high)[])
+      .every(key => key === 'botVapor' || presetValues[preset][key] === parsed[key]))
+    if (matched) parsed.botVapor = presetValues[matched].botVapor
+  }
+  return parsed
 }

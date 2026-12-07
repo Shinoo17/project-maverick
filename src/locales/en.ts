@@ -485,6 +485,8 @@ export const en = {
   settingsAntialiasDetail: "Smooths jagged edges in flight (4× MSAA). The menu scene always keeps it on.",
   settingsExhaust: "Exhaust effects", settingsExhaustDetail: "Engine plume, afterburner flame and heat haze. Low uses simpler flames without heat haze; Off hides them.",
   settingsVapor: "Vapor effects", settingsVaporDetail: "Wingtip vortices and condensation under high load. Low draws fewer samples; Off hides them.",
+  settingsBotVapor: "Vapor on other aircraft", settingsBotVaporDetail: "Vapor on bots and wingmen too: the 3 nearest within 1.5 km, at Low quality. Turn off if hard turns in big matches drop the frame rate.",
+  settingsNeedsVapor: "Needs Vapor effects on",
   settingsFrameRate: "Frame rate limit",
   settingsFrameRateDetail: "Caps frames per second in flight. The browser never draws faster than your display, so 120 only matters on a 120 Hz screen or faster.",
   settingsShowFps: "Show FPS", settingsShowFpsDetail: "Shows frames per second next to the Pause button while flying.",

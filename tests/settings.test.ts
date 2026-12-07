@@ -59,6 +59,15 @@ describe('graphics presets', () => {
     expect(graphicsPreset({ ...presetValues.medium, vapor: 'high', showFps: false })).toBe('custom')
   })
 
+  it('gives saves from before Bot vapor the value of the preset they match', () => {
+    const { botVapor: _high, ...oldHigh } = presetValues.high
+    const { botVapor: _medium, ...oldMedium } = presetValues.medium
+    expect(parseGraphicsSettings(oldHigh).botVapor).toBe(true)
+    expect(graphicsPreset(parseGraphicsSettings(oldMedium))).toBe('medium')
+    expect(parseGraphicsSettings({ ...oldMedium, botVapor: true }).botVapor).toBe(true)
+    expect(graphicsPreset({ ...presetValues.high, botVapor: false, showFps: false })).toBe('custom')
+  })
+
   it('drops unknown values field by field', () => {
     expect(parseGraphicsSettings({ renderScale: 3, frameRate: 120, exhaust: 'ultra', antialias: false }))
       .toEqual({ ...defaultGraphicsSettings, frameRate: 120, antialias: false })
