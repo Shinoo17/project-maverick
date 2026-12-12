@@ -12,7 +12,7 @@ import {
   selectAudio, selectCallsign, selectCamera, selectCameraFov, selectControls, selectDisplay, selectGraphics, selectKeyboard, selectLocale,
 } from '../../app/sessionStore'
 import { defaultAudioSettings, volumeRange, type VolumeChannel } from '../../render/audio/audioSettings'
-import { cameraFovRange, cameraModeOption, cameraModeOptions, defaultCameraSettings } from '../../game/camera/cameraSettings'
+import { cameraFovRange, cameraModeOption, cameraModeOptions, defaultCameraSettings, defaultLookBack, lookBackOption, lookBackOptions } from '../../game/camera/cameraSettings'
 import { defaultKeyboardSettings, sameBindings, type KeyboardSettings } from '../../game/input/keyBindings'
 import { aimLimits, aimModes, assistModels, defaultMouseSettings, type AimLimit, type AimMode, type AssistModel } from '../../game/control/mouseSettings'
 import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssist'
@@ -154,6 +154,10 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             options: cameraModeOptions.map(option => ({ value: option.id, label: t(option.labelKey) })),
             value: s.camera.mode, modified: s.camera.mode !== defaultCameraSettings.mode,
             set: mode => selectCamera({ mode: mode as typeof s.camera.mode }), reset: () => selectCamera({ mode: defaultCameraSettings.mode }) }),
+          choice({ id: 'lookBack', label: t('lookBackStyle'), detail: t(lookBackOption(s.camera.lookBack).detailKey), disabled: noReason,
+            options: lookBackOptions.map(option => ({ value: option.id, label: t(option.labelKey) })),
+            value: s.camera.lookBack ?? defaultLookBack, modified: (s.camera.lookBack ?? defaultLookBack) !== defaultLookBack,
+            set: style => selectCamera({ lookBack: style as typeof s.camera.lookBack }), reset: () => selectCamera({ lookBack: defaultLookBack }) }),
           { kind: 'slider', id: 'fov', label: t('settingsFov'), detail: t('settingsFovDetail'), disabled: noReason,
             value: s.cameraFov, min: cameraFovRange.min, max: cameraFovRange.max, step: cameraFovRange.step, format: value => `${value}°`,
             modified: s.cameraFov !== cameraFovRange.default, set: selectCameraFov, reset: () => selectCameraFov(cameraFovRange.default) },

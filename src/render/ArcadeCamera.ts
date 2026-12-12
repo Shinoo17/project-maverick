@@ -69,6 +69,7 @@ export class ArcadeCamera implements CameraRig {
     const rig = this.rig
     rig.mode = view.mode
     rig.reducedMotion = reducedMotion
+    rig.lookBackCut = view.lookBack === 'cut'
     // The flat range: ground at sea level everywhere.
     rig.ground ??= () => 0
     if (bounds && !bounds.isEmpty()) rig.sizeScale = MathUtils.clamp(bounds.getSize(this.size).x / CHASE_JET_LENGTH, 0.5, 2)

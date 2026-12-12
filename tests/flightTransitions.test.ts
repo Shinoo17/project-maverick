@@ -5,6 +5,7 @@ import { FlightInput } from '../src/game/input/FlightInput'
 import { defaultCameraSettings } from '../src/game/camera/cameraSettings'
 import { ArcadeCamera } from '../src/render/ArcadeCamera'
 import { CameraMotionMeter } from '../src/render/arcade/cameraMotion'
+import { CAMERA } from '../src/game/control/config'
 
 const dt = 1 / 60
 function flight(id: 'f22' | 'su57' = 'f22', cobra = false) {
@@ -104,14 +105,32 @@ describe('chase view', () => {
       for (let i = 0; i < fps * 2; i++) {
         update()
         meter.sample(camera.quaternion, camera.fov, 1 / fps)
-        expect(last.angleTo(camera.quaternion) * fps * 180 / Math.PI).toBeLessThan(350)
+        // A quintic ease peaks at 1.875× the mean speed: 180° in 0.2 s is ~1690°/s.
+        expect(last.angleTo(camera.quaternion) * fps * 180 / Math.PI).toBeLessThan(1.875 * 180 / CAMERA.orbit.flipHomeS + 20)
+        // Out in 0.3 s, home in 0.2 s (the frame that reaches it).
+        const flipS = yaw ? CAMERA.orbit.flipOutS : CAMERA.orbit.flipHomeS
+        if (i === Math.ceil(fps * flipS)) expect(Math.abs(start.angleTo(camera.quaternion) - yaw) * 180 / Math.PI).toBeLessThan(0.5)
+        if (i === Math.floor(fps * flipS * 0.5)) expect(Math.abs(start.angleTo(camera.quaternion) - yaw) * 180 / Math.PI).toBeGreaterThan(30)
         expect(Math.abs(jet.clone().project(camera).x)).toBeLessThan(0.01)
         last.copy(camera.quaternion)
       }
       expect(start.angleTo(camera.quaternion)).toBeCloseTo(yaw, 3)
     }
     expect(rig.lookingAway).toBe(false)
-    expect(meter.peak.lookAccelDeg).toBeLessThan(1850)
+  })
+
+  it('cuts straight to look back and home with the Cut setting', () => {
+    const camera = new PerspectiveCamera(56, 16 / 9, 0.5, 14000), rig = new ArcadeCamera()
+    const view = { ...defaultCameraSettings, lookBack: 'cut' as const }
+    const update = () => { rig.update(camera, state, view, 1 / 60); camera.updateMatrixWorld() }
+    update()
+    const start = camera.quaternion.clone()
+    for (const yaw of [Math.PI, 0]) {
+      rig.lookTurn = { yaw, pitch: 0 }
+      update()
+      expect(start.angleTo(camera.quaternion)).toBeCloseTo(yaw, 3)
+    }
+    expect(rig.lookingAway).toBe(false)
   })
 
   it('keeps a steady lens and horizon with reduced motion', () => {

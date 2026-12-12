@@ -537,7 +537,8 @@ export const CAMERA = {
   /** Free look and screen edge pan share a damped orbit on entry and release. */
   freeLookDegPerPx: 0.15,
   freeLookMaxPitchDeg: 75,
-  orbit: { omega: 17, maxRateDeg: 300, maxAccelDeg: 1800, screenTravel: 1.35 },
+  /** A turn of more than 90° (look back, and its return) is a timed ease instead: `flipOutS` out, `flipHomeS` home (s). */
+  orbit: { omega: 17, maxRateDeg: 300, maxAccelDeg: 1800, flipOutS: 0.45, flipHomeS: 0.25, screenTravel: 1.35 },
   /** Position spring (1/s). The lag makes accelerations readable. */
   positionRate: 24,
   /** How fast the chase distance settles when it changes (1/s). */

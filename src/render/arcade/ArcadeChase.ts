@@ -128,6 +128,8 @@ export class ArcadeChase {
   /** While true, `look()` deltas hold; when false the look offset eases back to 0. */
   freeLookActive = false;
   reducedMotion = false;
+  /** Look back as a cut: a turn of more than 90° jumps at once instead of swinging round. */
+  lookBackCut = false;
   private readonly rig = new THREE.Quaternion();
   private readonly offset = new THREE.Vector3();
   private distance = CAMERA.distance;
@@ -150,8 +152,8 @@ export class ArcadeChase {
   private needsSnap = true;
   private lookYaw = 0;
   private lookPitch = 0;
-  private readonly orbitYaw = { x: 0, v: 0 };
-  private readonly orbitPitch = { x: 0, v: 0 };
+  private readonly orbitYaw = newOrbit();
+  private readonly orbitPitch = newOrbit();
   private readonly view = new THREE.Quaternion();
   /** Where the camera sits round the jet (`CAMERA.motion.boomRate`); the rig is where it looks. */
   private readonly boom = new THREE.Quaternion();
@@ -286,7 +288,7 @@ export class ArcadeChase {
     this.aimShown = 1;
     this.lookYaw = 0;
     this.lookPitch = 0;
-    for (const axis of [this.orbitYaw, this.orbitPitch]) axis.x = axis.v = 0;
+    for (const axis of [this.orbitYaw, this.orbitPitch]) { axis.x = axis.v = 0; axis.flipping = false; }
   }
 
   /** Next mode in `CAMERA_MODES`. */
@@ -413,8 +415,8 @@ export class ArcadeChase {
 
     // Spring both ways, including a look-back key press. Keep yaw continuous across ±π.
     if (!this.freeLookActive || t.crashed) this.lookYaw = this.lookPitch = 0;
-    orbitStep(this.orbitYaw, this.lookYaw, dt);
-    orbitStep(this.orbitPitch, this.lookPitch, dt);
+    orbitStep(this.orbitYaw, this.lookYaw, dt, this.lookBackCut);
+    orbitStep(this.orbitPitch, this.lookPitch, dt, this.lookBackCut);
     const view = this.view.copy(this.rig);
     const place = this.place.copy(this.boom);
     if (this.lookingAway) {
@@ -1272,10 +1274,48 @@ function springStep(s: { x: number; v: number; to: number }, target: number, ome
   s.v = (s.v - omega * c) * e;
 }
 
-/** Critically damped orbit with bounded acceleration even on a sudden 180° command. */
-function orbitStep(s: { x: number; v: number }, angle: number, dt: number): void {
-  if (dt <= 0 || (s.x === angle && !s.v)) return;
-  const { omega, maxRateDeg, maxAccelDeg } = CAMERA.orbit;
+interface OrbitAxis {
+  x: number;
+  v: number;
+  /** A flip (a command more than 90° away) runs as a timed ease from `from` by `turn` (rad), starting at speed `v0`. */
+  flipping: boolean;
+  from: number;
+  turn: number;
+  v0: number;
+  t: number;
+  dur: number;
+}
+function newOrbit(): OrbitAxis {
+  return { x: 0, v: 0, flipping: false, from: 0, turn: 0, v0: 0, t: 0, dur: 0 };
+}
+
+/**
+ * Critically damped orbit with bounded acceleration. A command more than 90° away (look back, and
+ * its return) is a flip instead: a quintic ease that keeps the speed it starts at and ends at rest,
+ * in `CAMERA.orbit.flipOutS` going out and `flipHomeS` coming home, or at once with `cut`.
+ */
+function orbitStep(s: OrbitAxis, angle: number, dt: number, cut: boolean): void {
+  if (dt <= 0 || (s.x === angle && !s.v && !s.flipping)) return;
+  const { omega, maxRateDeg, maxAccelDeg, flipOutS, flipHomeS } = CAMERA.orbit;
+  const error = wrapPi(angle - s.x);
+  if (Math.abs(error) > Math.PI / 2 && !(s.flipping && Math.abs(wrapPi(angle - s.from - s.turn)) <= Math.PI / 2)) {
+    if (cut) {
+      s.x = angle; s.v = 0; s.flipping = false;
+      return;
+    }
+    Object.assign(s, { flipping: true, from: s.x, turn: error, v0: s.v, t: 0, dur: angle === 0 ? flipHomeS : flipOutS });
+  }
+  if (s.flipping) {
+    // A small change of the command on the way (free look) moves the end with it, never across ±π.
+    s.turn += wrapPi(angle - s.from - s.turn);
+    s.t += dt;
+    const u = Math.min(1, s.t / s.dur), d = s.turn, V = s.v0 * s.dur;
+    const c3 = 10 * d - 6 * V, c4 = -15 * d + 8 * V, c5 = 6 * d - 3 * V;
+    s.x = s.from + u * (V + u * u * (c3 + u * (c4 + u * c5)));
+    s.v = (V + u * u * (3 * c3 + u * (4 * c4 + u * 5 * c5))) / s.dur;
+    if (u >= 1) { s.x = angle; s.v = 0; s.flipping = false; }
+    return;
+  }
   const rate = THREE.MathUtils.degToRad(maxRateDeg), accel = THREE.MathUtils.degToRad(maxAccelDeg);
   const steps = Math.ceil(dt / CAMERA.motion.substep), h = dt / steps;
   for (let i = 0; i < steps; i++) {

@@ -23,6 +23,8 @@ export type HorizonStyle = 'balanced' | 'dynamic'
  * - `aim` (Aim lock): like Horizon lock, looking along the mouse aim blended with the flight path.
  */
 export type CameraMode = 'aircraft' | 'horizon' | 'aim'
+/** Look back (R, hold): `swing` turns the view round fast (`CAMERA.orbit.flipOutS` out, `flipHomeS` home), `cut` jumps at once. */
+export type LookBackStyle = 'swing' | 'cut'
 
 export interface CameraSettings {
   mode: CameraMode
@@ -30,13 +32,17 @@ export interface CameraSettings {
    * (Aircraft lock → aircraft, else horizon); horizonStyle keeps its saved value. */
   roll: CameraRollMode
   horizonStyle: HorizonStyle
+  /** Optional so older literals (tests, the Flight Lab) read as `swing`; `parseCameraSettings` always fills it. */
+  lookBack?: LookBackStyle
 }
 
 export const cameraModes: readonly CameraMode[] = ['aircraft', 'horizon', 'aim']
 export const cameraRollModes: readonly CameraRollMode[] = ['horizon', 'aircraft']
 export const horizonStyles: readonly HorizonStyle[] = ['balanced', 'dynamic']
+export const lookBackStyles: readonly LookBackStyle[] = ['swing', 'cut']
+export const defaultLookBack: LookBackStyle = 'swing'
 
-export const defaultCameraSettings: Readonly<CameraSettings> = { mode: 'aim', roll: 'horizon', horizonStyle: 'balanced' }
+export const defaultCameraSettings: Readonly<CameraSettings> = { mode: 'aim', roll: 'horizon', horizonStyle: 'balanced', lookBack: defaultLookBack }
 
 export function isCameraMode(value: unknown): value is CameraMode {
   return typeof value === 'string' && (cameraModes as readonly string[]).includes(value)
@@ -47,6 +53,9 @@ export function isCameraRollMode(value: unknown): value is CameraRollMode {
 export function isHorizonStyle(value: unknown): value is HorizonStyle {
   return typeof value === 'string' && (horizonStyles as readonly string[]).includes(value)
 }
+export function isLookBackStyle(value: unknown): value is LookBackStyle {
+  return typeof value === 'string' && (lookBackStyles as readonly string[]).includes(value)
+}
 
 const rollOf = (mode: CameraMode): CameraRollMode => mode === 'aircraft' ? 'aircraft' : 'horizon'
 
@@ -55,7 +64,10 @@ const rollOf = (mode: CameraMode): CameraRollMode => mode === 'aircraft' ? 'airc
 export function parseCameraSettings(value: unknown): CameraSettings {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   const mode = isCameraMode(data.mode) ? data.mode : defaultCameraSettings.mode
-  return { mode, roll: rollOf(mode), horizonStyle: isHorizonStyle(data.horizonStyle) ? data.horizonStyle : defaultCameraSettings.horizonStyle }
+  return {
+    mode, roll: rollOf(mode), horizonStyle: isHorizonStyle(data.horizonStyle) ? data.horizonStyle : defaultCameraSettings.horizonStyle,
+    lookBack: isLookBackStyle(data.lookBack) ? data.lookBack : defaultLookBack,
+  }
 }
 
 /** The next camera in the order Aircraft lock → Horizon lock → Aim lock (the V key). */
@@ -70,6 +82,14 @@ export const cameraModeOptions = [
   { id: 'horizon', labelKey: 'cameraModeHorizon', detailKey: 'cameraModeHorizonDetail' },
   { id: 'aim', labelKey: 'cameraModeAim', detailKey: 'cameraModeAimDetail' },
 ] as const satisfies readonly { id: CameraMode; labelKey: string; detailKey: string }[]
+/** Label and description keys for each look back style, in display order. */
+export const lookBackOptions = [
+  { id: 'swing', labelKey: 'lookBackSwing', detailKey: 'lookBackSwingDetail' },
+  { id: 'cut', labelKey: 'lookBackCut', detailKey: 'lookBackCutDetail' },
+] as const satisfies readonly { id: LookBackStyle; labelKey: string; detailKey: string }[]
+export function lookBackOption(style: LookBackStyle = defaultLookBack) {
+  return lookBackOptions.find(option => option.id === style) ?? lookBackOptions[0]
+}
 export function cameraModeOption(mode: CameraMode) {
   return cameraModeOptions.find(option => option.id === mode) ?? cameraModeOptions[0]
 }
