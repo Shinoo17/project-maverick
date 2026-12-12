@@ -2,6 +2,7 @@
 Content checks for an operation. Throws on the first problem so a broken
 campaign fails at start-up instead of showing a map that can never be finished.
 */
+import { WeatherSystem } from '../../game/weather/WeatherSystem'
 import { findMap } from '../maps'
 import { getAircraft } from '../aircraft'
 import type { OperationDefinition } from './types'
@@ -20,6 +21,7 @@ export function validateOperation(operation: OperationDefinition) {
       if (!ids.has(required)) throw new Error(`${at}.requires: unknown mission "${required}"`)
     }
     if (!findMap(mission.mapId)) throw new Error(`${at}.mapId: unknown map "${mission.mapId}"`)
+    if (mission.weather) new WeatherSystem(mission.weather)
     if (mission.aircraft.kind === 'assigned') getAircraft(mission.aircraft.aircraftId)
     const [x, y] = mission.mapPosition
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw new Error(`${at}.mapPosition: expected values from 0 to 1`)

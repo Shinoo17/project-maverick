@@ -1,3 +1,4 @@
+import type { FlightWeather } from '../weather/FlightWeather'
 /*
 A dev-grid placeholder map: the shared sky over a flat plane painted as a coloured survey
 grid from the map's palette (content/maps). It marks where a real map will go; there is no
@@ -10,7 +11,7 @@ import { trainingMap, type DevGridPalette } from '../../content/maps'
 import { RangeAtmosphere } from '../range/TrainingRange'
 import { devGridFragmentPars, devGridVertex, devGridVertexPars } from './devGridShader'
 
-export function DevGridMap({ palette }: { palette: DevGridPalette }) {
+export function DevGridMap({ palette, weather }: { palette: DevGridPalette; weather: FlightWeather }) {
   const mesh = useRef<Mesh>(null)
   // One program for every dev-grid map: the palette goes in through uniforms.
   const uniforms = useMemo(() => ({
@@ -37,7 +38,7 @@ export function DevGridMap({ palette }: { palette: DevGridPalette }) {
   // The plane rides under the camera; the pattern is keyed to world position, so it never slides.
   useFrame(({ camera }) => { mesh.current?.position.set(camera.position.x, 0, camera.position.z) })
   return <>
-    <RangeAtmosphere />
+    <RangeAtmosphere weather={weather} />
     <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} frustumCulled={false} material={material}><planeGeometry args={[30000, 30000]} /></mesh>
   </>
 }

@@ -19,6 +19,9 @@ export interface GraphicsSettings {
   vapor: EffectQuality
   /** Other aircraft's vapor (bots, allies), drawn for the few nearest at Low; needs Vapor on. */
   botVapor: boolean
+  rain: EffectQuality
+  screenDrops: boolean
+  lensFlare: EffectQuality
   frameRate: FrameRateLimit
   showFps: boolean
 }
@@ -30,9 +33,9 @@ export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high'
 
 /** Values each preset writes. Show FPS is a readout, not a cost, so no preset touches it. */
 export const presetValues: Record<QualityPreset, Omit<GraphicsSettings, 'showFps'>> = {
-  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, frameRate: 60 },
-  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, frameRate: 60 },
-  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, frameRate: 'unlimited' },
+  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
+  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
+  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
 }
 
 export const defaultGraphicsSettings: Readonly<GraphicsSettings> = { ...presetValues.high, showFps: false }
@@ -54,21 +57,26 @@ const pick = <T>(list: readonly T[], value: unknown, fallback: T): T => list.inc
 export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   const d = defaultGraphicsSettings
-  const parsed: GraphicsSettings = {
+  const base = {
     renderScale: pick(renderScales, data.renderScale, d.renderScale),
     antialias: typeof data.antialias === 'boolean' ? data.antialias : d.antialias,
     exhaust: pick(effectQualities, data.exhaust, d.exhaust),
     vapor: pick(effectQualities, data.vapor, d.vapor),
-    botVapor: d.botVapor,
     frameRate: pick(frameRateLimits, data.frameRate, d.frameRate),
     showFps: data.showFps === true,
   }
-  // Saves from before Bot vapor existed take the value of the preset they match, so they keep showing that preset.
-  if (typeof data.botVapor === 'boolean') parsed.botVapor = data.botVapor
-  else {
-    const matched = qualityPresets.find(preset => (Object.keys(presetValues[preset]) as (keyof typeof presetValues.high)[])
-      .every(key => key === 'botVapor' || presetValues[preset][key] === parsed[key]))
-    if (matched) parsed.botVapor = presetValues[matched].botVapor
+  // Recover the preset from the original fields before filling newer, missing options.
+  const matched = qualityPresets.find(name => {
+    const preset = presetValues[name]
+    return (['renderScale', 'antialias', 'exhaust', 'vapor', 'frameRate'] as const)
+      .every(key => preset[key] === base[key])
+  })
+  const fallback = matched ? presetValues[matched] : d
+  return {
+    ...base,
+    botVapor: typeof data.botVapor === 'boolean' ? data.botVapor : fallback.botVapor,
+    rain: pick(effectQualities, data.rain, fallback.rain),
+    screenDrops: typeof data.screenDrops === 'boolean' ? data.screenDrops : fallback.screenDrops,
+    lensFlare: pick(effectQualities, data.lensFlare, fallback.lensFlare),
   }
-  return parsed
 }

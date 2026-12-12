@@ -1,0 +1,186 @@
+import { describe, expect, it } from 'vitest'
+import { PerspectiveCamera, Vector3 } from 'three'
+import { weatherForFlight } from '../src/content/maps'
+import { firstOperation } from '../src/content/campaign/firstOperation'
+import { WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
+import { FlightWeather, SUN_POSITION } from '../src/render/weather/FlightWeather'
+import { glassSize, KT_TO_MS, rainParameters } from '../src/render/weather/rainConfig'
+import { RaindropSim } from '../src/render/weather/rainny/RaindropSim.js'
+import { defaultGraphicsSettings, graphicsPreset, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
+import { flatRangeAtmosphere } from '../src/render/vapor/atmosphere'
+
+const clearing = { initial: 'rain', changes: [{ at: 20, to: 'sunny', duration: 10 }] } as const
+describe('WeatherSystem', () => {
+  it('lets a mission supply a forecast or use the map default', () => {
+    const mission = firstOperation.missions[0]
+    expect(weatherForFlight(mission)).toBe('sunny')
+    expect(weatherForFlight({ ...mission, weather: clearing })).toBe(clearing)
+  })
+
+  it('holds a constant preset indefinitely and defaults to sunshine', () => {
+    expect(new WeatherSystem().sample(0)).toEqual({ cover: 0, rain: 0, storm: 0 })
+    const wet = new WeatherSystem('rain')
+    expect(wet.sample(3600)).toEqual(wet.sample(0))
+    expect(wet.sample(0).rain).toBeGreaterThan(0)
+  })
+
+  it('samples ramps and cuts at absolute simulation times, including after a rewind', () => {
+    const weather = new WeatherSystem({ ...clearing, changes: [...clearing.changes, { at: 40, to: 'storm' }] })
+    const rain = weather.sample(0)
+    expect(weather.sample(20)).toEqual(rain)
+    expect(weather.sample(25).rain).toBeCloseTo(rain.rain / 2)
+    expect(weather.sample(30)).toEqual(new WeatherSystem('sunny').sample(0))
+    expect(weather.sample(39.99).cover).toBe(0)
+    expect(weather.sample(40).storm).toBe(1)
+    expect(weather.sample(1)).toEqual(rain)
+  })
+
+  it('rejects overlapping changes, negative durations and non-finite times', () => {
+    for (const step of [{ at: 29 }, { at: 32, duration: -1 }, { at: NaN }, { at: Infinity }]) {
+      expect(() => new WeatherSystem({ ...clearing, changes: [...clearing.changes, { ...step, to: 'storm' }] })).toThrow(RangeError)
+    }
+  })
+})
+
+describe('flight weather', () => {
+  function setup() {
+    const camera = new PerspectiveCamera(56, 16 / 9, .5, 14000)
+    camera.lookAt(new Vector3(...SUN_POSITION))
+    const view = new FlightWeather()
+    const graphics = { ...defaultGraphicsSettings }
+    function draw(config: WeatherConfig, time = 0, reset = false, reducedMotion = false) {
+      camera.updateMatrixWorld()
+      view.update(config, time, reset, camera, new Vector3(160, 0, 0), graphics, reducedMotion)
+    }
+    return { draw, camera, view, graphics }
+  }
+
+  it('starts a new forecast on selection, freezes while paused and restarts with the flight', () => {
+    const { draw, view } = setup()
+    draw('sunny', 0, true)
+    expect(view.air).toEqual(flatRangeAtmosphere)
+    draw(clearing, 100)
+    const u = view.rain.material.uniforms
+    expect(view.rain.geometry.instanceCount).toBe(2268)
+    expect(view.air.humidity).toBeGreaterThan(flatRangeAtmosphere.humidity)
+    draw(clearing, 125)
+    const distance = u.uTravel.value
+    const wetness = view.glass.wetness
+    expect(wetness).toBeGreaterThan(0)
+    draw(clearing, 125)
+    expect(view.glass.wetness).toBe(wetness)
+    expect(u.uTravel.value).toBe(distance)
+    expect(view.rain.geometry.instanceCount).toBe(rainParameters(.5, 0, 160).streaks)
+    draw(clearing, 130)
+    expect(view.rain.visible).toBe(false)
+    expect(view.glass.wetness).toBeLessThan(wetness)
+    draw(clearing, 0, true)
+    expect(view.rain.geometry.instanceCount).toBe(2268)
+    expect(view.glass.wetness).toBe(0)
+    expect(u.uTravel.value).toBe(0)
+    view.dispose()
+  })
+
+  it('keeps weather independent of streak detail, glass and reduced motion', () => {
+    const { draw, view, graphics } = setup()
+    draw('cloudy')
+    const dry = view.fog.density
+    expect(view.rain.visible).toBe(false)
+    draw('rain')
+    const count = view.rain.geometry.instanceCount
+    expect(count).toBeGreaterThan(0)
+    draw('storm', 2.5)
+    expect(view.rain.geometry.instanceCount).toBe(count)
+    expect(view.glass.wetness).toBeGreaterThan(0)
+    expect(view.uniforms.uFlash.value).toBeGreaterThan(0)
+    graphics.rain = 'low'
+    graphics.screenDrops = false
+    draw('storm', 2.5, false, true)
+    expect(view.uniforms.uFlash.value).toBe(0)
+    expect(view.rain.geometry.instanceCount).toBeLessThan(count)
+    expect(view.rain.visible).toBe(true)
+    expect(view.glass.wetness).toBe(0)
+    graphics.rain = 'off'
+    graphics.screenDrops = true
+    draw('storm', 3)
+    expect(view.rain.visible).toBe(false)
+    expect(view.fog.density).toBeGreaterThan(dry)
+    expect(view.glass.wetness).toBeGreaterThan(0)
+    view.dispose()
+  })
+
+  it('projects the sun and fades reflections outside a narrow cone', () => {
+    const { draw, view, camera, graphics } = setup()
+    const sun = view.lens.sunUV.value
+    draw('sunny')
+    expect(sun.x).toBeCloseTo(.5)
+    expect(sun.y).toBeCloseTo(.5)
+    expect(sun.z).toBeCloseTo(1)
+    expect(view.lens.lensGhosts.value).toBe(true)
+    draw('rain')
+    expect(sun.z).toBe(0)
+    graphics.lensFlare = 'off'
+    draw('sunny')
+    expect(sun.z).toBe(0)
+    graphics.lensFlare = 'low'
+    camera.rotateY(.12)
+    draw('sunny')
+    expect(view.lens.lensGhosts.value).toBe(false)
+    expect(sun.z).toBeGreaterThan(0)
+    expect(sun.z).toBeLessThan(1)
+    camera.rotateY(.1)
+    draw('sunny')
+    expect(sun.z).toBe(0)
+    camera.rotateY(Math.PI)
+    draw('sunny')
+    expect(sun.z).toBe(0)
+    view.dispose()
+  })
+
+  it('migrates older presets and preserves independent saved overrides', () => {
+    for (const [name, preset] of Object.entries(presetValues)) {
+      const { rain, lensFlare, screenDrops, ...old } = preset
+      expect(graphicsPreset(parseGraphicsSettings(old))).toBe(name)
+      expect(parseGraphicsSettings({ ...old, rain: 'off', screenDrops: !screenDrops, lensFlare: 'invalid' }))
+        .toMatchObject({ rain: 'off', screenDrops: !screenDrops, lensFlare })
+    }
+  })
+})
+
+describe('rainny reference', () => {
+  it('keeps the demo intensity, rain and storm presets, and dries when the rain stops', () => {
+    const rain = rainParameters(1, 0, 300 * KT_TO_MS)
+    const storm = rainParameters(1, 1, 300 * KT_TO_MS)
+    expect(rain.streaks).toBe(2268)
+    expect(storm.streaks).toBe(rain.streaks)
+    expect(rain.options).toMatchObject({ flowCenter: [.5, .5], flowSpread: .55, rainIntensity: .6,
+      minR: 20, maxR: 51, rainChance: .42, rainLimit: 7, dropletsRate: 60, trailScaleRange: [.25, .35] })
+    expect(storm.options).toMatchObject({ maxR: 56, rainChance: .48, rainLimit: 7, dropletsRate: 96, trailScaleRange: [.25, .4] })
+    expect(rain.wetTarget).toBeCloseTo(.7 * .84 / 1.5)
+    expect(storm.wetTarget).toBeCloseTo(.84 / 1.5)
+    expect(rainParameters(0, 0, 300 * KT_TO_MS)).toMatchObject({
+      options: { raining: false, rainChance: 0, dropletsRate: 0, evaporation: .12 }, streaks: 0, wetTarget: 0,
+    })
+  })
+
+  it('keeps the reference spawn density on large and high-DPI screens', () => {
+    expect(glassSize(1280, 800, 1)).toEqual({ width: 1280, height: 800, scale: 1 })
+    for (const [w, h, pixelRatio] of [[1280, 800, 2], [1920, 1080, 1], [3840, 2160, 1.5], [3840, 2160, .6]]) {
+      const { width, height, scale } = glassSize(w, h, pixelRatio)
+      expect(width * height / scale).toBeLessThanOrEqual(1280 * 800)
+      expect(width / height).toBeCloseTo(w / h, 2)
+    }
+  })
+
+  it('fans out from the middle of the glass in all four quadrants', () => {
+    // Exercise the real field without the canvas and sprite initialisation.
+    class FieldOnly extends RaindropSim { init() {} }
+    const sprite = {} as HTMLImageElement
+    const sim = new FieldOnly(1280, 720, 1, sprite, sprite, rainParameters(1, 0, 300 * KT_TO_MS).options)
+    for (const dx of [-320, 320]) for (const dy of [-180, 180]) {
+      const [fx, fy] = sim.field(640 + dx, 360 + dy, 1)
+      expect(fx * dx).toBeGreaterThan(0)
+      expect((fy + sim.options.gravity) * dy).toBeGreaterThan(0)
+    }
+  })
+})

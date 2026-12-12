@@ -38,6 +38,8 @@ import { ChaseCamera } from './ChaseCamera'
 import type { CameraRig } from './cameraRig'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { ArcadeCamera } from './ArcadeCamera'
+import type { WeatherConfig } from '../game/weather/WeatherSystem'
+import { FlightWeather } from './weather/FlightWeather'
 import { MapEnvironment } from './maps/MapEnvironment'
 import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
@@ -55,10 +57,10 @@ import { matchSessionConfig } from '../features/flight/matchSession'
 import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
-interface Props { indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null) => void; onDown: () => void }
+interface Props { weather: WeatherConfig; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null) => void; onDown: () => void }
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
-function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators }: Props) {
+function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, atmosphere }: Props & { atmosphere: FlightWeather }) {
   const saltwind = findMap(mapId)?.world?.canyon
   const definition = getAircraft(aircraftId)
   const asset = useAircraftAsset(modelUrl(definition))
@@ -91,6 +93,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const downAt = useRef<number | null>(null), downed = useRef(false)
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
+  useEffect(() => { invalidate() }, [weather, invalidate])
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
   const diagnosticBounds = useMemo(() => new Box3().setFromObject(model), [model])
   const updateRig = useMemo(() => createFlightRig(model, aircraftId), [model, aircraftId])
@@ -287,6 +290,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // A tumbling wreck would spin an aircraft-locked camera with it, so the fall is watched horizon-locked.
     rig.update(camera as PerspectiveCamera, pose, wreck ? FALL_VIEW : session.camera, Math.min(dt, 0.1), session.reducedMotion, diagnosticBounds)
     camera.updateMatrixWorld()
+    atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion)
     session.input.viewAway = rig.lookingAway
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.
     // The chase shot's view, so neither shake nor a view easing back from a free look can skew it.
@@ -325,7 +329,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const vaporOf = (id: string, entity: AircraftState, model: Group | null) => {
       if (!model) return
       model.updateWorldMatrix(true, false)
-      vapor.push({ id, aircraftId: entity.aircraftId, conditions: flightVaporConditions(entity), matrix: model.matrixWorld })
+      vapor.push({ id, aircraftId: entity.aircraftId, conditions: flightVaporConditions(entity, atmosphere.air), matrix: model.matrixWorld })
     }
     const placedDrone = placeDrone(drone.current, droneModel.current, previousWorld.current, world.current, alpha, camera.position)
     if (placedDrone && !match) vaporOf(placedDrone.entity.id, placedDrone.entity, droneModel.current)
@@ -405,7 +409,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     <primitive object={tracers.mesh} />
     <primitive object={effects.mesh} />
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
-    <FlightEffects session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} others={vaporOthers} />
+    <FlightEffects atmosphere={atmosphere} session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} others={vaporOthers} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>
     {targetDrone && !match && <Suspense fallback={null}><TargetDrone group={drone} scaled={droneModel} showHitboxes={showHitboxes} /><DroneWrecks models={wreckModels} /></Suspense>}
     {match && <><MatchAircraft slots={others} views={otherViews} showHitboxes={showHitboxes} /><Suspense fallback={null}><DroneWrecks models={wreckModels} aircraftIds={wreckTypes} /></Suspense></>}</>
@@ -444,9 +448,11 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 // Antialiasing comes from CondensationVolume's multisampled target, so the canvas carries none.
 // A frame-rate limit (Graphics settings) switches the running loop to on-demand frames paced by FrameLimiter.
 export default memo(function FlightScene(props: Props) {
+  const atmosphere = useMemo(() => new FlightWeather(), [])
+  useEffect(() => () => atmosphere.dispose(), [atmosphere])
   const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
   return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false }} camera={{ fov: 69, near: 0.5, far: 14000 }}>
-    <MapEnvironment mapId={props.mapId} /><AssetLoaderProvider><Suspense fallback={null}><FlightWorld {...props} /></Suspense></AssetLoaderProvider>
+    <MapEnvironment mapId={props.mapId} weather={atmosphere} /><AssetLoaderProvider><Suspense fallback={null}><FlightWorld {...props} atmosphere={atmosphere} /></Suspense></AssetLoaderProvider>
     {props.running && limit !== null && <FrameLimiter fps={limit} />}
   </Canvas>
 })

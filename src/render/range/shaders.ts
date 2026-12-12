@@ -7,14 +7,15 @@ writes is identical whether it lands on screen directly or passes through the va
 export const skyVertex = /* glsl */ `
 varying vec3 vWorld;
 void main() {
-  vec4 world = modelMatrix * vec4(position, 1.);
-  vWorld = world.xyz;
-  gl_Position = (projectionMatrix * viewMatrix * world).xyww;
+  vWorld = position;
+  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww;
 }
 `
 
 export const skyFragment = /* glsl */ `
-uniform vec3 zenith, horizon, sunColor, sunDirection;
+uniform bool uLinearSky;
+uniform vec3 zenith, uHaze, sunColor, sunDirection;
+uniform float uCover, uSeconds, uSunlight, uFlash, uLight;
 varying vec3 vWorld;
 uniform sampler2D uSurface;
 vec3 rangeAces(vec3 color) {
@@ -27,27 +28,35 @@ vec3 rangeAces(vec3 color) {
 // Two projected cloud layers, with windward highlights and a cooler base.
 // Fade near the sheet and horizon, where the planar approximation breaks down.
 vec4 clouds(vec3 dir) {
-  float h = 3200. - cameraPosition.y;
+  float h = mix(3200. - cameraPosition.y, max(1200., 2600. - cameraPosition.y), uCover);
   if (dir.y < .025 || h < 1.) return vec4(0.);
   vec2 p = (cameraPosition.xz + h * dir.xz / dir.y) / 16500.;
+  p += vec2(.00023,.0001) * uSeconds;
   vec4 billow = texture2D(uSurface,p);
   float wisps = texture2D(uSurface,p.yx*3.31).b;
   float density = billow.b + .26*(wisps-.5);
   float light = smoothstep(-.22,.23,density-texture2D(uSurface,p+vec2(.003,.012)).b);
-  float alpha = smoothstep(.505,.67,density)*smoothstep(.025,.34,dir.y)*smoothstep(0.,750.,h);
+  float alpha = smoothstep(.505-.41*uCover,.67-.34*uCover,density);
+  alpha = mix(alpha, 1., .78*uCover*uCover) * smoothstep(.025,mix(.34,.12,uCover),dir.y)*smoothstep(0.,750.,h);
   vec3 color = mix(vec3(.39,.49,.61),vec3(1.9,1.93,1.98),light);
+  float billows = texture2D(uSurface,p*.39+vec2(.17,.2)).b;
+  vec3 deck = mix(vec3(.09,.12,.17), vec3(.71,.8,.89), .21*light+.22*density+.57*billows);
+  color = mix(color,deck,uCover) * uLight + vec3(.29,.34,.45)*uFlash;
   return vec4(color,alpha);
 }
 void main() {
-  vec3 dir = normalize(vWorld - cameraPosition);
+  vec3 dir = normalize(vWorld);
   float e = max(dir.y,0.);
   float mu = max(dot(dir, sunDirection), 0.);
-  vec3 sky = mix(horizon, zenith, 1.-exp(-e*4.6));
-  sky = mix(sky,horizon,pow(mu,4.)*.23);
+  vec3 sky = mix(uHaze, zenith, 1.-exp(-e*4.6));
+  sky = mix(sky,uHaze,pow(mu,4.)*.23*uSunlight);
   vec4 cumulus = clouds(dir);
   sky = mix(sky, cumulus.rgb, cumulus.a);
-  sky += sunColor * (pow(mu, 700.) * 1.4 + pow(mu, 60.) * .16 + smoothstep(.99985, .99993, mu) * 12.) * (1. - cumulus.a * .9);
-  gl_FragColor = vec4(rangeAces(sky), 1.);
+  sky += sunColor * uSunlight * (pow(mu, 700.) * 1.4 + pow(mu, 60.) * .16 + smoothstep(.99985, .99993, mu) * 12.) * (1. - cumulus.a * .9);
+  // In a downpour, fade the base of the cloud sheet into the same fog as distant ridges.
+  float veil = uCover * uCover * (1. - smoothstep(.09,.41,e));
+  sky = mix(sky,uHaze,veil);
+  gl_FragColor = vec4(uLinearSky ? sky : rangeAces(sky), 1.);
   #include <colorspace_fragment>
 }
 `
@@ -78,7 +87,7 @@ varying vec4 vZone;
 varying vec2 vSlope;
 varying float vDepth;
 uniform sampler2D uSurface;
-uniform float uSeconds, uDensity;
+uniform float uSeconds, uDensity, uLight, uSunlight;
 uniform vec3 uHaze, uSun;
 uniform vec4 uSolar, uPortals;
 uniform vec4 uBridges[BRIDGES], uStacks[STACKS];
@@ -141,7 +150,7 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
   body *= (.83+.3*grain+tilt.x*.84) * cloud;
   float glint = max(0.,dot(R,uSun));
-  vec3 spec = vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
+  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
   float pulse = sin(depth*.61+grain*6.-uSeconds*1.7);
   float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
   return mix(mix(body,sky,fresnel)+spec*cloud,vec3(.84,.94,.92),lace);
@@ -234,13 +243,13 @@ void main() {
     float tunnel = min(max(uPortals.x-p.x,p.x-uPortals.y),max(uPortals.z-p.x,p.x-uPortals.w));
     shade = max(shade,1.-smoothstep(-40.,120.,tunnel));
   }
-  float cloud = 1.-.37*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.).b);
+  float cloud = 1.-.37*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+vec2(.00023,.0001)*uSeconds).b);
   vec3 color = vec3(0.);
   if(shore > -fw) color = ground(p,fw,shore,large,mid,fine,cloud);
   if(shore < fw) color = mix(color,water(p,fw,-shore,mid.b,cloud),rangeFill(shore,fw));
   float wallShade = smoothstep(54.,280.,p.y-vZone.z+large.b*58.);
   color *= 1.-inGorge*max(.65*shade,.45*wallShade)*(1.-smoothstep(260.,480.,channel));
-  gl_FragColor = vec4(color,1.);
+  gl_FragColor = vec4(color*uLight,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   float haze = uDensity * max(0.,vDepth);

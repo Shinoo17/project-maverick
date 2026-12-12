@@ -14,7 +14,7 @@ import { SettingsPanel } from '../settings/SettingsPanel'
 import { bindingNames } from '../settings/KeyPrompt'
 import { flightReturnRoute, routes } from '../../app/routes'
 import { aircraft as roster, getAircraft, modelUrl, playgroundAircraft } from '../../content/aircraft'
-import { defaultFlightMapId, getMap } from '../../content/maps'
+import { defaultFlightMapId, getMap, weatherForFlight } from '../../content/maps'
 import { defaultBotSetup, type BotLoadout } from '../../game/bot/botSetup'
 import { FlightInput } from '../../game/input/FlightInput'
 import { MOUSE } from '../../game/control/config'
@@ -27,7 +27,7 @@ import type { CameraRigId, FlightSession } from './session'
 import { PlaygroundHud } from './PlaygroundHud'
 import { CourseHud } from './CourseHud'
 import type { CourseLevel } from '../../game/playground/course'
-import { PauseMenu, type BotChoice, type DroneChoice } from './PauseMenu'
+import { PauseMenu, type BotChoice, type DroneChoice, type WeatherChoice } from './PauseMenu'
 import { RadarScope, type RadarDriver } from './RadarScope'
 import { RwrScope, type RwrDriver } from './RwrScope'
 import { WeaponPanel, type SlotRefusal } from './WeaponPanel'
@@ -71,6 +71,8 @@ const teamLine = (match: MatchConfig) => `${match.roster.filter(slot => slot.tea
 const FlightScene = lazy(() => import('../../render/FlightScene'))
 // Menu title for each way a flight can stop.
 const stopTitle = { weapon: 'shotDown', terrain: 'crashed', boundary: 'boundaryReached' } as const
+const clearing = { initial: 'rain', changes: [{ at: 20, to: 'sunny', duration: 10 }] } as const
+
 /** `match`: a PVE match built from the saved PVE Setup (#/match), not free flight. Its setup is
  * fixed for the session: the pause menu offers no sortie choices, and a death never opens it. */
 export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
@@ -88,6 +90,9 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const [lab, setLab] = useState(false), [cameraChanged, setCameraChanged] = useState(false)
   const [timeScale, setTimeScale] = useState(1)
   const [mapId, setMapId] = useState(() => match ? settings.pveSetup.mapId : defaultFlightMapId)
+  const [weather, setWeather] = useState<WeatherChoice>('map')
+  const mapWeather = weatherForFlight({ mapId })
+  const forecast = weather === 'map' ? mapWeather : weather === 'clearing' ? clearing : weather
   const [course, setCourse] = useState<CourseLevel | null>(null)
   // The opponent slot: a target drone or the combat bot, never both (one drone entity in the runtime).
   const [drone, setDrone] = useState<DroneChoice>('off'), [bot, setBot] = useState<BotChoice>('off'), [loadout, setLoadout] = useState<BotLoadout>(defaultBotSetup.loadout)
@@ -259,7 +264,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
     if (id === mapId) return
     // A course belongs to its map: another map without courses drops it.
     if (!getMap(id).world?.courses) { session.course = null; setCourse(null) }
-    rebuild(); setMapId(id)
+    rebuild(); setWeather('map'); setMapId(id)
   }
   /** Sets the ring course and restarts the flight. */
   function chooseCourse(level: CourseLevel | null) {
@@ -293,7 +298,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   return <main className="flight-root" data-settings={inSettings || undefined} style={{ '--ui-scale': uiScale } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t('flightTitle')}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
-        <FlightScene indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
+        <FlightScene weather={forecast} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
       </Suspense></SceneBoundary>}
     </div>
     <div className="flight-hud">
@@ -333,6 +338,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={match ? routes.pve : routes[flightReturnRoute()]} onLeave={pause}
         match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${[...new Set(enemyIds)].map(id => getAircraft(id).designation).join(' + ')} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
+        weather={weather === 'map' && typeof mapWeather === 'string' ? mapWeather : weather} onWeather={setWeather}
         course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}

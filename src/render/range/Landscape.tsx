@@ -1,7 +1,8 @@
+import type { FlightWeather } from '../weather/FlightWeather'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
-  BufferAttribute, BufferGeometry, Color, DataTexture, LinearFilter, LinearMipmapLinearFilter,
+  BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
   Mesh, RepeatWrapping, ShaderMaterial, Vector3, Vector4,
 } from 'three'
 import { bridgeSolids, CANYON, spireSolids } from '../../content/maps/canyon'
@@ -92,7 +93,7 @@ function seaSkirt() {
   return g
 }
 
-export function Landscape({ low, texture, haze, density, sun }: { low: boolean; texture: DataTexture; haze: string; density: number; sun: readonly [number, number, number] }) {
+export function Landscape({ low, texture, weather, sun }: { low: boolean; texture: DataTexture; weather: FlightWeather; sun: readonly [number, number, number] }) {
   const group = useRef<Mesh[]>([])
   const tiles = useMemo(() => {
     const result: BufferGeometry[] = []
@@ -106,8 +107,7 @@ export function Landscape({ low, texture, haze, density, sun }: { low: boolean; 
     defines: { ...(low ? { LOW_DETAIL: 1 } : {}), BRIDGES: bridgeSolids.length, STACKS: spireSolids.length },
     vertexShader: groundVertex, fragmentShader: groundFragment,
     uniforms: {
-      uSurface: { value: texture }, uSeconds: { value: 0 }, uSun: { value: new Vector3(...sun).normalize() },
-      uHaze: { value: new Color(haze) }, uDensity: { value: density },
+      ...weather.uniforms, uSurface: { value: texture }, uSun: { value: new Vector3(...sun).normalize() },
       // Project the footprints once, along the same sun vector as the model lighting.
       uBridges: { value: bridgeSolids.map(({ deck: d }) => new Vector4(
         d.x - sun[0] / sun[1] * d.y, d.z - sun[2] / sun[1] * d.y, d.dx, d.dz)) },
@@ -115,9 +115,8 @@ export function Landscape({ low, texture, haze, density, sun }: { low: boolean; 
       uPortals: { value: new Vector4(...CANYON.tunnels.flat()) },
       uSolar: { value: new Vector4(solar.x, solar.z, 350, 420) },
     },
-  }), [low, texture, sun, haze, density])
-  useFrame(({ camera }, dt) => {
-    material.uniforms.uSeconds.value += Math.min(.1, dt)
+  }), [low, texture, sun, weather])
+  useFrame(({ camera }) => {
     for (const mesh of group.current) {
       const sphere = mesh.geometry.boundingSphere!
       mesh.visible = camera.position.distanceToSquared(sphere.center) < (14000 + sphere.radius) ** 2

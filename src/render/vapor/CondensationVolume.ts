@@ -1,3 +1,4 @@
+import { lensUniforms } from '../weather/lens'
 import {
   Camera, Color, Data3DTexture, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh,
   NoBlending, PlaneGeometry, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
@@ -46,7 +47,7 @@ export class CondensationVolume {
   /** Smoothed intensity of each effect, 0–1 (vaporModel.ts). */
   readonly levels = this.body.levels
 
-  constructor(renderer: WebGLRenderer) {
+  constructor(renderer: WebGLRenderer, lens = lensUniforms()) {
     const data = new Uint8Array(32 ** 3)
     let seed = 271828
     for (let i = 0; i < data.length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; data[i] = seed >>> 24 }
@@ -76,7 +77,7 @@ export class CondensationVolume {
         cloudMode: { value: -1 }, cloudTex: { value: null }, cloudTexel: { value: new Vector2(1, 1) },
         othersOn: { value: false }, othersTex: { value: null }, othersTexel: { value: new Vector2(1, 1) },
         // The same { value } objects the body writes: one update reaches both passes.
-        ...this.body.uniforms,
+        ...this.body.uniforms, ...lens,
       },
     })
     this.haze = new HeatHazePass(renderer)

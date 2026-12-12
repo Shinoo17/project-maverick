@@ -181,6 +181,14 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
           choice({ id: 'botVapor', label: t('settingsBotVapor'), detail: t('settingsBotVaporDetail'), disabled: g.vapor === 'off' ? t('settingsNeedsVapor') : noReason, options: onOff(t),
             value: g.botVapor, modified: g.botVapor !== dg.botVapor, set: on => selectGraphics({ botVapor: on as boolean }), reset: () => selectGraphics({ botVapor: dg.botVapor }) }),
         ] },
+        { title: t('weather'), rows: [
+          choice({ id: 'rain', label: t('settingsRain'), detail: t('settingsRainDetail'), disabled: noReason, options: effectOptions,
+            value: g.rain, modified: g.rain !== dg.rain, set: rain => selectGraphics({ rain: rain as typeof g.rain }), reset: () => selectGraphics({ rain: dg.rain }) }),
+          choice({ id: 'screenDrops', label: t('settingsScreenDrops'), detail: t('settingsScreenDropsDetail'), disabled: noReason, options: onOff(t),
+            value: g.screenDrops, modified: g.screenDrops !== dg.screenDrops, set: on => selectGraphics({ screenDrops: on as boolean }), reset: () => selectGraphics({ screenDrops: dg.screenDrops }) }),
+          choice({ id: 'lensFlare', label: t('settingsLensFlare'), detail: t('settingsLensFlareDetail'), disabled: noReason, options: effectOptions,
+            value: g.lensFlare, modified: g.lensFlare !== dg.lensFlare, set: lensFlare => selectGraphics({ lensFlare: lensFlare as typeof g.lensFlare }), reset: () => selectGraphics({ lensFlare: dg.lensFlare }) }),
+        ] },
         { title: t('settingsSectionPerformance'), rows: [
           choice({ id: 'frameRate', label: t('settingsFrameRate'), detail: t('settingsFrameRateDetail'), disabled: noReason,
             options: frameRateLimits.map(value => ({ value, label: value === 'unlimited' ? t('settingsUnlimited') : `${value} FPS` })),

@@ -1,3 +1,4 @@
+import { lensShader } from '../weather/lens'
 import { pressureCloudShader } from './cloudShader'
 import { exhaustShader } from '../exhaust/shaders'
 import { vortexShader } from './vortexShader'
@@ -173,6 +174,7 @@ vec4 filtered(sampler2D tex, vec2 uv, vec2 texel) {
 }
 
 ${exhaustShader}
+${lensShader}
 
 void main() {
   vec4 base = texture2D(sceneColor, vUv);
@@ -206,6 +208,7 @@ void main() {
       gl_FragColor.rgb += (base.rgb - toneMapping(base.rgb)) * transmission;
     }
   #endif
+  gl_FragColor.rgb = throughLens(gl_FragColor.rgb);
   #include <colorspace_fragment>
 }
 `

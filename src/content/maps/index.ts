@@ -1,3 +1,4 @@
+import type { WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { PveModeId } from '../pve/modes'
 import { flatRange } from './flatRange'
 import { islands } from './islands'
@@ -41,6 +42,11 @@ export function getMap(id: string): MapDefinition {
   const map = findMap(id)
   if (!map) throw new Error(`mapId: unknown id "${id}"`)
   return map
+}
+
+/** Accepts a mission definition or a training setup. An explicit forecast wins over the map. */
+export function weatherForFlight({ mapId, weather }: { mapId: string; weather?: WeatherConfig }): WeatherConfig {
+  return weather ?? getMap(mapId).weather ?? 'sunny'
 }
 
 /** A PVE match can start only on a ready map that declares the chosen mode. */

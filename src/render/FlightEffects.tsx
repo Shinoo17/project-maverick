@@ -1,3 +1,4 @@
+import type { FlightWeather } from './weather/FlightWeather'
 import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Group } from 'three'
@@ -12,16 +13,16 @@ import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle } from './exhaust/style'
 
 /** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
-export function FlightEffects({ session, aircraft, aircraftId, nozzles, others }: { session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
+export function FlightEffects({ atmosphere, session, aircraft, aircraftId, nozzles, others }: { atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
   const gl = useThree(state => state.gl)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
   const reset = useRef(-1), tick = useRef(-1)
   useEffect(() => {
-    const effect = new CondensationVolume(gl)
+    const effect = new CondensationVolume(gl, atmosphere.lens)
     volume.current = effect
     return () => { volume.current = null; effect.dispose() }
-  }, [gl])
+  }, [gl, atmosphere])
   useEffect(() => {
     const flame = new JetExhaust(resolveExhaustStyle(aircraftId))
     exhaust.current = flame
@@ -45,13 +46,14 @@ export function FlightEffects({ session, aircraft, aircraftId, nozzles, others }
     volume.current.exhaustPlume = flame.activeStyle.volumePlume
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
     const conditions = { ...flightExhaustConditions(state), nozzles }
-    volume.current.update(flightVaporConditions(state), dt, session.reducedMotion, state.aircraftId)
+    volume.current.update(flightVaporConditions(state, atmosphere.air), dt, session.reducedMotion, state.aircraftId)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
     volume.current.updateExhaust(conditions, dt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)
-    volume.current.render(gl, scene, camera, aircraft.current.matrixWorld, [flame])
+    const compositor = volume.current, matrix = aircraft.current.matrixWorld
+    atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame]))
   }, 1)
   return null
 }

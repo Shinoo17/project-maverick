@@ -255,6 +255,11 @@ html[lang='th'] .pause h1 { line-height: 1.2; }
   .pause-cell strong { font-size: 20px; }
   .briefing-option { min-height: 48px; }
 }
+@media (min-width: 901px) and (max-width: 1320px) {
+  .pause-cell { padding-inline: 10px; column-gap: 4px; }
+  .pause-cell strong { font-size: 18px; }
+  .pause-cell > svg { width: 14px; }
+}
 /* Narrow windows: one column, the whole dialog scrolls; the strip stacks two by two. */
 @media (max-width: 900px) {
   .flight-menu { overflow-y: auto; }

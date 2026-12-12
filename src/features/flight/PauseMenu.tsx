@@ -6,14 +6,14 @@ blurred, paused flight. Little on screen at rest; detail only when asked for.
             the amber launch button (start / resume / respawn / retry), Restart,
             Settings, Exit
   bottom    the sortie strip: one cell per subject showing what is set now
-            (AIRCRAFT · MAP · COURSE · OPPONENT · SPAWN, and LAB for developer tools;
+            (AIRCRAFT · MAP · WEATHER · COURSE · OPPONENT · SPAWN, and LAB for developer tools;
             COURSE only on a map with ring courses)
   right     the drawer, only while a cell is open: that subject's choices
 
 Aircraft and Map open a grid of cards that wraps and scrolls, with a search field once
 the list is long, so the roster and the map list can grow without a new layout. Picking
 a card applies it and closes the drawer. Opponent and Spawn keep the drawer open.
-Esc closes the drawer. Every setup choice restarts the flight; the drawer says so.
+Esc closes the drawer. Weather changes in place. Other setup choices restart the flight.
 In a match (`match`) the setup is fixed: no strip, no drawers, no LAB; a line names the match
 under the title, and Restart restarts the whole match.
 The drone and the bot share one opponent slot: FlightPage turns one off when the other
@@ -28,13 +28,15 @@ import { flightMaps, type MapDefinition } from '../../content/maps'
 import { difficulties } from '../../content/pve/modes'
 import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } from '../../game/bot/botSetup'
 import { dronePaths } from '../../game/playground/dronePath'
+import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem'
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { MenuTile } from '../menu/parts'
 import { BriefingChoice, type ChoiceOption } from './BriefingControls'
 
 export type DroneChoice = 'off' | 'circle' | 'flares'
 export type BotChoice = 'off' | BotDifficulty
-type PanelId = 'aircraft' | 'map' | 'course' | 'opponent' | 'spawn' | 'lab'
+export type WeatherChoice = WeatherKind | 'clearing' | 'map'
+type PanelId = 'weather' | 'aircraft' | 'map' | 'course' | 'opponent' | 'spawn' | 'lab'
 /** The search field appears once a list is longer than this. */
 const SEARCH_FROM = 9
 
@@ -56,6 +58,8 @@ interface Props {
   onAircraft: (id: string) => void
   mapId: string
   onMap: (id: string) => void
+  weather: WeatherChoice
+  onWeather: (value: WeatherChoice) => void
   /** The ring course (null for none); offered only where the map has courses. */
   course: CourseLevel | null
   onCourse: (value: CourseLevel | null) => void
@@ -97,7 +101,7 @@ export function PauseMenu(props: Props) {
     return () => removeEventListener('keydown', onKeyDown, true)
   }, [panel])
 
-  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), course: t('courseTitle'), opponent: t('pauseOpponent'), spawn: t('pauseSpawn'), lab: t('flightLab') }
+  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), weather: t('weather'), course: t('courseTitle'), opponent: t('pauseOpponent'), spawn: t('pauseSpawn'), lab: t('flightLab') }
   return <div className="settings-scope pause" data-state={state} data-panel={panel ?? undefined}>
     <div className="pause-side">
       <p className="pause-eyebrow"><span aria-hidden="true" />{flown ? `${flown.designation} ${flown.name}` : props.aircraftId}<i aria-hidden="true">/</i>{map.name[locale]}</p>
@@ -121,7 +125,7 @@ export function PauseMenu(props: Props) {
     {panel && !props.match && <section className="pause-drawer mv-panel" aria-label={titles[panel]} key={panel}>
       <header className="pause-drawer-top">
         <h2>{titles[panel]}</h2>
-        {panel !== 'lab' && <small>{t('pauseRestarts')}</small>}
+        {panel !== 'lab' && <small>{t(panel === 'weather' ? 'weatherLive' : 'pauseRestarts')}</small>}
         <button type="button" className="pause-close" aria-label={t('pauseClose')} onClick={() => setPanel(null)}><kbd className="mv-key" aria-hidden="true">ESC</kbd><X size={18} aria-hidden="true" /></button>
       </header>
       <div className="pause-drawer-body">
@@ -129,6 +133,12 @@ export function PauseMenu(props: Props) {
           options={roster.map(entry => ({ value: entry.id, title: entry.designation, subtitle: entry.name, tag: entry.hangar.playStyle[locale], search: `${entry.designation} ${entry.name} ${entry.hangar.playStyle.en} ${entry.hangar.gameRole.en}` }))} />}
         {panel === 'map' && <CardGrid label={titles.map} value={props.mapId} onChange={id => { props.onMap(id); setPanel(null) }}
           options={flightMaps.map(entry => ({ value: entry.id, title: entry.name[locale], subtitle: entry.info[locale], swatch: mapSwatch(entry), tag: entry.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined, search: `${entry.name.en} ${entry.name.th} ${entry.id}` }))} />}
+        {panel === 'weather' && <BriefingChoice<WeatherChoice> label={titles.weather} hideLabel stacked value={props.weather} onChange={props.onWeather}
+          options={[
+            ...(typeof map.weather === 'object' ? [{ value: 'map' as const, name: t('weather_map') }] : []),
+            ...weatherKinds.map(value => ({ value, name: t(`weather_${value}`) })),
+            { value: 'clearing', name: t('weather_clearing'), detail: t('weatherClearingDetail') },
+          ]} />}
         {panel === 'course' && <BriefingChoice label={t('courseTitle')} hideLabel stacked value={props.course ?? 'off'} onChange={value => props.onCourse(value === 'off' ? null : value as CourseLevel)}
           hint={props.course ? t(`courseHint_${props.course}`) : t('courseHint')}
           options={[{ value: 'off', name: t('drone_off'), detail: t('courseOffDetail') },
@@ -152,9 +162,10 @@ export function PauseMenu(props: Props) {
       </div>
     </section>}
 
-    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 5 : 4 } as CSSProperties}>
+    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 6 : 5 } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
+      <StripCell label={titles.weather} value={t(`weather_${props.weather}`)} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />
       {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
       <StripCell label={t('pauseSpawn')} value={spawn?.name ?? props.spawn} sub={spawn?.detail} open={panel === 'spawn'} disabled={!ready} onClick={() => toggle('spawn')} />

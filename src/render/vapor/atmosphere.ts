@@ -2,8 +2,8 @@ import { MathUtils } from 'three'
 
 /*
 Air around the aircraft, for vapor only (docs/vapor-overhaul-plan.md §3.1). Plain
-numbers, no flight effect. Doc 22's Environment will supply these per map and
-weather; until then every flight uses the flat-range values below.
+numbers, no flight effect. FlightWeather adjusts humidity with cloud cover
+and precipitation. Clear skies use the flat-range values below.
 
 Humidity is relative humidity on a 0–1 scale, the unit Environment.humidity uses.
 */

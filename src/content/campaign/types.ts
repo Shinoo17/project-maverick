@@ -3,6 +3,7 @@ Campaign data shapes (docs/game-design/21-campaign.md).
 An operation is a set of missions. A mission unlocks when every mission in its
 `requires` list is complete. Weapons are left out on purpose for now.
 */
+import type { WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { AircraftId, LocalizedText } from '../schemas'
 
 export type MissionObjective =
@@ -22,6 +23,7 @@ export interface MissionDefinition {
   /** Mission ids that must all be COMPLETE first. */
   requires: string[]
   mapId: string
+  weather?: WeatherConfig
   aircraft: { kind: 'assigned'; aircraftId: AircraftId } | { kind: 'pilot-choice' }
   threats: LocalizedText
   objectives: MissionObjective[]

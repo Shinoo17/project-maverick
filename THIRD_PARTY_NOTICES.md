@@ -24,6 +24,10 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+# Rain on glass
+
+The simulator, helpers and drop sprites in `src/render/weather/rainny/` come from the supplied `example/rainny` demo. The rain and glass shaders and their rendering passes are adapted from the same demo. As credited in its README, the drop sprites, micro-droplet layer and refraction originate in RainEffect by Lucas Bebber (Codrops).
+
 # Menu fonts
 
 Barlow, Barlow Condensed (Copyright 2017 The Barlow Project Authors), IBM Plex Mono and IBM Plex Sans Thai (Copyright © 2017 IBM Corp.) are bundled through the `@fontsource/*` packages. All four are licensed under the SIL Open Font License, Version 1.1 (https://openfontlicense.org). The full license text ships with each package in `node_modules/@fontsource/*/LICENSE`.

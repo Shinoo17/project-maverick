@@ -1,3 +1,4 @@
+import type { WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { LocalizedText } from '../schemas'
 import type { PveModeId } from '../pve/modes'
 import type { Team } from '../../game/match/config'
@@ -36,6 +37,7 @@ export interface MapDefinition {
   pveModes: PveModeId[]
   /** Present when the flight page can fly this map. */
   flight?: FlightSceneSpec
+  weather?: WeatherConfig
   /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
    * ceiling stays). `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
    * courses (src/game/playground/course.ts) can be flown here. */
