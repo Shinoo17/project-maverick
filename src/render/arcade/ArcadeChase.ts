@@ -14,6 +14,8 @@ export const CAMERA_MODE_LABEL: Record<CameraMode, string> = {
 
 /** How fast Aim lock settles onto a gun lock and back off it (1/s): most of the way in a second. At 8 the view snapped level. */
 const GUN_LOCK_VIEW_RATE = 3;
+/** How fast Aim lock takes the aim back once it stops riding on the nose (1/s): most of the way in 0.75 s. */
+const AIM_RETURN_RATE = 2;
 
 export interface ChaseTarget {
   position: THREE.Vector3;
@@ -37,6 +39,14 @@ export interface ChaseTarget {
    * holds still and upright on screen whatever the jet's roll.
    */
   gunLock?: boolean;
+  /**
+   * This project's (not in the example): `aim` only rides on the nose, it is not where the player
+   * points (the PSM virtual stick, RECOVERY before the hand moves). Aim lock then looks as with no
+   * aim and keeps no reticle on screen, and takes the aim back slowly once it is the player's
+   * again (`AIM_RETURN_RATE`). Kept, the screen edge held the nose in the picture through a PSM
+   * pull, dragging the view up after it, and swung it back down on release (owner 2026-12-10).
+   */
+  aimRides?: boolean;
 }
 
 /**
@@ -117,6 +127,7 @@ export class ArcadeChase {
   mode: CameraMode = 'aircraft';
   /** While true, `look()` deltas hold; when false the look offset eases back to 0. */
   freeLookActive = false;
+  reducedMotion = false;
   private readonly rig = new THREE.Quaternion();
   private readonly offset = new THREE.Vector3();
   private distance = CAMERA.distance;
@@ -139,6 +150,8 @@ export class ArcadeChase {
   private needsSnap = true;
   private lookYaw = 0;
   private lookPitch = 0;
+  private readonly orbitYaw = { x: 0, v: 0 };
+  private readonly orbitPitch = { x: 0, v: 0 };
   private readonly view = new THREE.Quaternion();
   /** Where the camera sits round the jet (`CAMERA.motion.boomRate`); the rig is where it looks. */
   private readonly boom = new THREE.Quaternion();
@@ -170,6 +183,8 @@ export class ArcadeChase {
   private shown = 0;
   /** Gun lock eased in and out, 0..1 (`ChaseTarget.gunLock`). */
   private lockShare = 0;
+  /** 0..1, how much Aim lock and the reticle box follow the aim: eased to 0 while it rides on the nose (`ChaseTarget.aimRides`). */
+  private aimShown = 1;
   /** Speed (1/s) `shown` is changing at: it is eased, so the view is not jerked off the nose or back onto it. */
   private shownRate = 0;
   /** The blend `shown` was last heading for. */
@@ -221,6 +236,12 @@ export class ArcadeChase {
   private readonly lastLook = new THREE.Vector3(0, 0, 1);
   /** The rig's angular velocity (rad/s, world) and its target's, smoothed (`CAMERA.motion`). */
   private readonly spin = new THREE.Vector3();
+  /** The reticle edge's own turn (rad/s, rig axes: yaw, pitch), carried so it fades out instead of stopping (`composer.reticleEdge`). */
+  private readonly edgeSpin = { yaw: 0, pitch: 0 };
+  /** The leash's own turn (rad/s), carried so it fades out instead of stopping (`CAMERA.motion.leashFadeRate`). */
+  private leashSpin = 0;
+  /** Cap on the rig's look turn rate (rad/s): the edge's higher cap while the screen boxes push, stepping down after at the edge's acceleration. */
+  private turnCap = 0;
   private readonly targetSpin = new THREE.Vector3();
   /** The follow target of the last update, for its turn rate. */
   private readonly lastTarget = new THREE.Quaternion();
@@ -236,6 +257,9 @@ export class ArcadeChase {
   private readonly _kb = new THREE.Quaternion();
   private readonly _kv = new THREE.Vector3();
   private readonly _kd = new THREE.Vector3();
+  private readonly _ag = new THREE.Vector3();
+  private readonly _rr = new THREE.Vector3();
+  private readonly _rq = new THREE.Quaternion();
   private readonly _l = new THREE.Vector3();
   private readonly _c = new THREE.Vector3();
 
@@ -259,8 +283,10 @@ export class ArcadeChase {
   snap() {
     this.needsSnap = true;
     this.lockShare = 0;
+    this.aimShown = 1;
     this.lookYaw = 0;
     this.lookPitch = 0;
+    for (const axis of [this.orbitYaw, this.orbitPitch]) axis.x = axis.v = 0;
   }
 
   /** Next mode in `CAMERA_MODES`. */
@@ -289,7 +315,7 @@ export class ArcadeChase {
 
   /** True while the view is turned off the chase shot, including while it eases back. */
   get lookingAway(): boolean {
-    return this.lookYaw !== 0 || this.lookPitch !== 0;
+    return this.orbitYaw.x !== 0 || this.orbitPitch.x !== 0;
   }
 
   /** Free look: orbit by a mouse delta in pixels. */
@@ -304,6 +330,10 @@ export class ArcadeChase {
   update(t: ChaseTarget, dt: number) {
     this.time += dt;
     this.lockShare += ((t.gunLock ? 1 : 0) - this.lockShare) * (1 - Math.exp(-GUN_LOCK_VIEW_RATE * dt));
+    // Let go at once (the aim is the nose from that frame), taken back eased.
+    if (t.aimRides) this.aimShown = 0;
+    else this.aimShown += (1 - this.aimShown) * (1 - Math.exp(-AIM_RETURN_RATE * dt));
+    if (this.aimShown > 0.999) this.aimShown = 1;
     this.trackPath(t, dt);
     this.feel(t, dt);
     let target: THREE.Quaternion;
@@ -348,6 +378,9 @@ export class ArcadeChase {
       this.offset.set(0, CAMERA.height * this.sizeScale, -wantDist).applyQuaternion(this.rig);
       this.needsSnap = false;
       this.spin.set(0, 0, 0);
+      this.edgeSpin.yaw = this.edgeSpin.pitch = 0;
+      this.leashSpin = 0;
+      this.turnCap = 0;
       this.targetSpin.set(0, 0, 0);
       this.lastTarget.copy(target);
     } else if (CAMERA.motion.enabled && !t.crashed) {
@@ -355,7 +388,7 @@ export class ArcadeChase {
       // the jet off the centre of the picture, and the place only ever moves, never turns the view.
       if (CAMERA.motion.boomRate > 0) this.boom.slerp(target, 1 - Math.exp(-CAMERA.motion.boomRate * dt));
       this.follow(target, CAMERA.motion[this.mode], dt, t);
-      if (CAMERA.motion.composer.enabled) this.screenBoxes(t, this._fe, true);
+      if (CAMERA.motion.composer.enabled) this.screenBoxes(t, this._fe, true, dt);
       if (!(CAMERA.motion.boomRate > 0)) this.boom.copy(this.rig);
       this.distance += (wantDist - this.distance) * (1 - Math.exp(-CAMERA.distanceRate * dt));
     } else {
@@ -378,19 +411,17 @@ export class ArcadeChase {
     // the rig, so switching to horizon / aim lock starts from what is shown.
     if (this.mode === 'aircraft' || t.crashed) this.adoptRigUp();
 
-    // Free look orbits on top of the rig; released, it eases home.
-    if (!this.freeLookActive || t.crashed) {
-      const back = Math.exp(-CAMERA.freeLookReturnRate * dt);
-      this.lookYaw = Math.abs(this.lookYaw) < 1e-4 ? 0 : this.lookYaw * back;
-      this.lookPitch = Math.abs(this.lookPitch) < 1e-4 ? 0 : this.lookPitch * back;
-    }
+    // Spring both ways, including a look-back key press. Keep yaw continuous across ±π.
+    if (!this.freeLookActive || t.crashed) this.lookYaw = this.lookPitch = 0;
+    orbitStep(this.orbitYaw, this.lookYaw, dt);
+    orbitStep(this.orbitPitch, this.lookPitch, dt);
     const view = this.view.copy(this.rig);
     const place = this.place.copy(this.boom);
-    if (this.lookYaw !== 0 || this.lookPitch !== 0) {
-      view.multiply(this._lq.setFromAxisAngle(BODY_UP, this.lookYaw));
-      view.multiply(this._lq.setFromAxisAngle(BODY_LEFT, this.lookPitch));
-      place.multiply(this._lq.setFromAxisAngle(BODY_UP, this.lookYaw));
-      place.multiply(this._lq.setFromAxisAngle(BODY_LEFT, this.lookPitch));
+    if (this.lookingAway) {
+      view.multiply(this._lq.setFromAxisAngle(BODY_UP, this.orbitYaw.x));
+      place.multiply(this._lq);
+      view.multiply(this._lq.setFromAxisAngle(BODY_LEFT, this.orbitPitch.x));
+      place.multiply(this._lq);
     }
 
     // The spring offsets are along the camera place's axes (the view's, but for the lag of
@@ -410,12 +441,15 @@ export class ArcadeChase {
         (CAMERA.height + (stand - CAMERA.height) * w + this.heave.x + this.dip.x) * this.sizeScale,
         -this.distance - (this.surge.x + F.back * w) * this.sizeScale,
       )
-      .applyQuaternion(place);
+      .applyQuaternion(this.boom);
     this.offset.lerp(desired, 1 - Math.exp(-CAMERA.positionRate * dt));
 
     const cam = this.camera;
     const steady = this.steady;
-    cam.position.copy(t.position).add(this.offset);
+    // Orbit the already smoothed offset so a rapid look never drags the jet across the frame.
+    cam.position.copy(this.offset);
+    if (this.lookingAway) cam.position.applyQuaternion(this._lq.copy(this.boom).invert()).applyQuaternion(place);
+    cam.position.add(t.position);
     cam.quaternion.copy(view).multiply(FLIP);
     steady.quaternion.copy(cam.quaternion);
 
@@ -444,13 +478,9 @@ export class ArcadeChase {
       if (h < G.soft) cam.position.y += softFloor(h, G.min, G.soft) - h;
     }
     steady.position.copy(cam.position);
-    // The look-free pose: the offset turned back off the look, with the same lift off the ground.
+    // The look-free pose, with the same lift off the ground.
     this.chaseQuaternion.copy(this.rig).multiply(FLIP);
-    this.chasePosition
-      .copy(this.offset)
-      .applyQuaternion(this._lq.copy(place).invert())
-      .applyQuaternion(this.boom)
-      .add(t.position);
+    this.chasePosition.copy(this.offset).add(t.position);
     if (this.ground) {
       const G = CAMERA.groundClearance;
       const h = this.chasePosition.y - this.ground(this.chasePosition.x, this.chasePosition.z);
@@ -460,9 +490,9 @@ export class ArcadeChase {
     // Dynamic FOV: wider with speed, plus a kick while the speed is changing.
     const K = CAMERA.fovKick;
     const kf = 1 - Math.exp(-CAMERA.fovRate * dt);
-    const wantSpeedFov = tableValue(CAMERA.fovSpeed, t.speed) + CAMERA.fovAfterburnerGain * t.afterburner;
+    const wantSpeedFov = this.reducedMotion ? CAMERA.fovBase : tableValue(CAMERA.fovSpeed, t.speed) + CAMERA.fovAfterburnerGain * t.afterburner;
     this.speedFov += (wantSpeedFov - this.speedFov) * kf;
-    this.fovKick += (softLimit(K.gain * this.along, K.narrow, K.widen) - this.fovKick) * kf;
+    this.fovKick += ((this.reducedMotion ? 0 : softLimit(K.gain * this.along, K.narrow, K.widen)) - this.fovKick) * kf;
     const fov = this.speedFov + this.fovKick;
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
@@ -536,7 +566,7 @@ export class ArcadeChase {
     else if (sigma < D.homeDeg) this.deep = approach(this.deep, 0, D.fadeRate * dt);
     // Coming up from below: α under 0 and rising, the jet flying fast enough for its path to mean something.
     const rising = sm(this.alphaRate, D.rateDeg[0], D.rateDeg[1]) * sm(t.speed, CAMERA.psmPath.trackSpeed[0], CAMERA.psmPath.trackSpeed[1]);
-    const closing = D.enabled && flying && alpha < 0 ? this.deep * rising * sm(alpha, rad(D.alphaDeg[0]), rad(D.alphaDeg[1])) : 0;
+    const closing = D.enabled && !this.reducedMotion && flying && alpha < 0 ? this.deep * rising * sm(alpha, rad(D.alphaDeg[0]), rad(D.alphaDeg[1])) : 0;
     // Down the picture as fast as the jet swings, back up slower: that is the lag.
     const low = closing * D.height * sm(-alpha, 0, rad(D.easeDeg));
     const down = low > this.dip.x;
@@ -556,13 +586,13 @@ export class ArcadeChase {
     dampedStep(this.frame, frame, out ? F.omega : F.returnOmega, out ? F.damping : F.returnDamping, dt);
     settle(this.frame);
 
-    const on = S.enabled && flying;
+    const on = S.enabled && flying && !this.reducedMotion;
     springStep(this.surge, on ? softLimit(S.surgeGain * this.along, S.surgeIn, S.surgeBack) : 0, S.omega, dt);
     // There the load is not the wing's any more: the place in the frame is the framing's, not the pull's.
     springStep(this.heave, on ? softLimit(S.heaveGain * (this.gLoad - 1), S.heaveDown, S.heaveUp) * (1 - this.frame.to) : 0, S.omega, dt);
 
     let shake = 0;
-    if (flying && K.amount > 0) {
+    if (flying && !this.reducedMotion && K.amount > 0) {
       const q = Math.min(1, t.speed / CRUISE_SPEED);
       shake =
         K.afterburner * t.afterburner +
@@ -623,27 +653,38 @@ export class ArcadeChase {
       const accel = ff.sub(spin).multiplyScalar(c).addScaledVector(err, w2);
       const look = this._fl.copy(BODY_FWD).applyQuaternion(this.rig);
       splitClamp(accel, look, maxAccel, maxRollAccel, this._fr);
-      let pushed = false;
+      let pushed = false, brake = 0;
       if (C.enabled) {
         const edge = this.screenBoxes(t, this._fg, false);
         if (edge.lengthSq() > 0) {
           pushed = true;
+          // The speed the edge may add is what it can still shed before the reticle is back in
+          // its box (v² = 2·a·d), so the push brakes into the box instead of overshooting it.
+          brake = Math.sqrt(2 * edgeAccel * edge.length());
           accel.add(clampLength(edge.applyQuaternion(this.rig).multiplyScalar(e2), edgeAccel));
         }
       }
       spin.addScaledVector(accel, h);
-      splitClamp(spin, look, pushed ? edgeRate : maxRate, maxRoll, this._fr);
+      // Once the boxes stop pushing the cap steps back down to the spring's at the edge's
+      // acceleration: dropped at once, a turn the edge had sped up to 240°/s lost half of it in
+      // a frame (a jerk at the end of a flick, and after a PSM hand-back; owner 2026-12-10).
+      this.turnCap = pushed ? Math.max(maxRate, Math.min(edgeRate, brake)) : Math.max(maxRate, Math.min(this.turnCap, edgeRate) - edgeAccel * h);
+      splitClamp(spin, look, this.turnCap, maxRoll, this._fr);
       const turn = spin.length() * h;
       if (turn > 1e-12) this.rig.premultiply(this._fa.setFromAxisAngle(this._fv.copy(spin).normalize(), turn)).normalize();
     }
-    // The leash holds the look direction only: the roll stays under its caps.
+    // The leash holds the look direction only: the roll stays under its caps. Its turn does not
+    // stop the frame the target slows: it fades (`leashFadeRate`) toward the target, never past it.
     const from = this._fl.copy(BODY_FWD).applyQuaternion(this.rig);
     const to = this._fv.copy(BODY_FWD).applyQuaternion(target);
     const off = from.angleTo(to), leash = rad(M.leashDeg);
-    if (off > leash) {
-      const axis = this._fe.crossVectors(from, to);
-      if (axis.lengthSq() > 1e-12) this.rig.premultiply(this._fa.setFromAxisAngle(axis.normalize(), off - leash)).normalize();
-    }
+    const coast = Math.min(this.leashSpin * Math.exp(-CAMERA.motion.leashFadeRate * dt) * dt, off);
+    const turn = Math.max(off - leash, coast);
+    const axis = this._fe.crossVectors(from, to);
+    if (turn > 1e-6 && axis.lengthSq() > 1e-12) {
+      this.rig.premultiply(this._fa.setFromAxisAngle(axis.normalize(), turn)).normalize();
+      this.leashSpin = turn / dt;
+    } else this.leashSpin = 0;
   }
 
   /** tan of half the picture's FOV across (`x`) or up and down (`y`), as it was last drawn. */
@@ -655,20 +696,35 @@ export class ArcadeChase {
   /**
    * Camera plan C2 (`CAMERA.motion.composer`): the screen boxes. Adds to `out` (rig axes, rad)
    * the turn that would bring the reticle (the aim) and then the jet back inside their boxes;
-   * with `hard`, instead turns the rig at once by whatever lies past `composer.screenEdge`, so
-   * neither ever leaves the picture. Returns `out`.
+   * with `hard`, instead turns the rig by whatever lies past `composer.screenEdge`, so neither
+   * leaves the picture: at once for the jet, eased over `dt` for the reticle
+   * (`composer.reticleEdge`). Returns `out`.
    */
-  private screenBoxes(t: ChaseTarget, out: THREE.Vector3, hard: boolean): THREE.Vector3 {
+  private screenBoxes(t: ChaseTarget, out: THREE.Vector3, hard: boolean, dt = 0): THREE.Vector3 {
     const C = CAMERA.motion.composer;
     out.set(0, 0, 0);
-    if (t.aim) this.keepOnScreen(this._kd.copy(t.aim), C.reticleBox, out, hard);
+    // The reticle box only holds an aim that is the player's; one being taken back pulls softly, by its share.
+    if (t.aim && this.aimShown >= 1) this.keepOnScreen(this._kd.copy(t.aim), C.reticleBox, out, hard, dt);
+    else {
+      if (hard) this.edgeSpin.yaw = this.edgeSpin.pitch = 0;
+      else if (t.aim && this.aimShown > 0) {
+        this.keepOnScreen(this._kd.copy(t.aim), C.reticleBox, out, false);
+        // The camera still follows the path during recovery. Follow the returning point
+        // with the same weight as aimTarget, or the edge pulls against the 40° leash.
+        out.multiplyScalar(this.aimShown * (1 - this.shown));
+      }
+    }
     // Camera to jet: the boom offset reversed, at its place without the springs.
     this.keepOnScreen(this._kd.set(0, -CAMERA.height * this.sizeScale, this.distance).applyQuaternion(this.boom), C.jetBox, out, hard);
     return out;
   }
 
-  /** One subject of `screenBoxes`: the world direction `dir` against `box` (fractions of the half-screen). */
-  private keepOnScreen(dir: THREE.Vector3, box: { x: number; up: number; down: number }, out: THREE.Vector3, hard: boolean): void {
+  /**
+   * One subject of `screenBoxes`: the world direction `dir` against `box` (fractions of the
+   * half-screen). With `hard` and a `dt` (the reticle), the turn past the edge is eased
+   * (`composer.reticleEdge`); without (the jet), it is made at once.
+   */
+  private keepOnScreen(dir: THREE.Vector3, box: { x: number; up: number; down: number }, out: THREE.Vector3, hard: boolean, dt = 0): void {
     const edge = CAMERA.motion.composer.screenEdge;
     const tx = this.tanHalf('x'), ty = this.tanHalf('y');
     const past = (a: number, limit: number) => (Math.abs(a) > limit ? a - Math.sign(a) * limit : 0);
@@ -678,9 +734,38 @@ export class ArcadeChase {
     if (local.z <= 1e-3) return;
     const right = Math.atan(-local.x / local.z);
     const up = Math.atan(local.y / Math.hypot(local.x, local.z));
-    const yaw = past(right, Math.atan((hard ? Math.max(edge, box.x) : box.x) * tx));
+    let yaw = past(right, Math.atan((hard ? Math.max(edge, box.x) : box.x) * tx));
     const v = up > 0 ? (hard ? Math.max(edge, box.up) : box.up) : (hard ? Math.max(edge, box.down) : box.down);
-    const pitch = past(up, Math.atan(v * ty));
+    let pitch = past(up, Math.atan(v * ty));
+    if (hard && dt > 0) {
+      // The reticle: the hand can fling it past the edge faster than the springs turn. Turned
+      // there at once, the view took the hand's speed in a frame and every uneven mouse event
+      // with it, and dropped it in a frame when the hand stopped (a lurch each way on a quick
+      // drag). Eased, the turn picks the speed up over a few frames; carried, it fades out.
+      const E = CAMERA.motion.composer.reticleEdge;
+      const fade = Math.exp(-E.fadeRate * dt), step = THREE.MathUtils.degToRad(E.accelDeg) * dt;
+      const yawStop = past(right, Math.atan(E.stop * tx)), pitchStop = past(up, Math.atan(E.stop * ty));
+      // need: all that lies past the edge; stopped: what lies past `stop`, turned this frame whatever the speed.
+      const carry = (need: number, stopped: number, was: number) => {
+        const want = need / dt;
+        let rate: number;
+        if (want !== 0 && (Math.sign(want) !== Math.sign(was) || Math.abs(want) > Math.abs(was))) {
+          // Speed up toward what the edge needs, no faster than `accelDeg` (from rest on a new side).
+          const from = Math.sign(want) === Math.sign(was) ? was : 0;
+          rate = from + THREE.MathUtils.clamp(want - from, -step, step);
+        } else {
+          // The edge needs no more: the last turn fades, never under what the edge still needs.
+          rate = want !== 0 ? Math.sign(was) * Math.max(Math.abs(was) * fade, Math.abs(want)) : was * fade;
+        }
+        if (Math.abs(rate) < 1e-4) rate = 0;
+        // Past `stop` the reticle is turned back at once, and the turn keeps that speed.
+        return stopped !== 0 && Math.abs(rate * dt) < Math.abs(stopped) ? stopped / dt : rate;
+      };
+      this.edgeSpin.yaw = carry(yaw, yawStop, this.edgeSpin.yaw);
+      this.edgeSpin.pitch = carry(pitch, pitchStop, this.edgeSpin.pitch);
+      yaw = this.edgeSpin.yaw * dt;
+      pitch = this.edgeSpin.pitch * dt;
+    }
     // A turn about the rig's up by +a turns the view left (right is -a); about its left by +a tilts it down (up is -a).
     if (hard) {
       if (yaw !== 0) this.rig.multiply(this._ka.setFromAxisAngle(BODY_UP, -yaw)).normalize();
@@ -816,7 +901,7 @@ export class ArcadeChase {
     const B = E.bump;
     const ahead = sigma + this.reach * E.leadTime * Math.max(0, this.sigmaRate);
     const snapping = this.reach * sm(this.sigmaRate, B.rateDeg[0], B.rateDeg[1]) * sm(ahead, E.blendDeg[0], E.blendDeg[1]);
-    dampedStep(this.kick, E.enabled ? B.deg * snapping * (1 - sm(sigma, B.fadeDeg[0], B.fadeDeg[1])) : 0, B.omega, B.damping, dt);
+    dampedStep(this.kick, E.enabled && !this.reducedMotion ? B.deg * snapping * (1 - sm(sigma, B.fadeDeg[0], B.fadeDeg[1])) : 0, B.omega, B.damping, dt);
     settle(this.kick);
     const leading = t.recoveryDir !== undefined;
     this.lead = approach(this.lead, leading ? 1 : 0, (leading ? P.leadIn : P.leadOut) * dt);
@@ -859,11 +944,20 @@ export class ArcadeChase {
     const q = t.quaternion;
     const f = this._f.copy(BODY_FWD).applyQuaternion(q);
     const share = this.shown;
-    if (t.aim && t.pathDir) {
+    if (t.aim && t.pathDir && this.aimShown > 0) {
       // Slerp, not a vector sum: with aim and path far apart a sum shrinks and flips.
-      f.copy(t.aim);
+      const g = this._ag.copy(t.aim);
       // Gun lock: the view goes all the way to the aim (the lead).
-      f.applyQuaternion(this.towardPath(f, t, (1 - this.aimWeight(t.aim, t.pathDir)) * (1 - this.lockShare), t.pathDir));
+      // Never so little of the way that the aim would sit outside the reticle box (composer):
+      // the box then pushed the view past this target, the leash caught it and the spring pulled
+      // it back, a swing out and back on any aim more than ~65° off the path (owner 2026-12-10).
+      const theta = t.aim.angleTo(t.pathDir);
+      let w = this.aimWeight(t.aim, t.pathDir);
+      if (CAMERA.motion.composer.enabled && theta > 1e-6) w = Math.max(w, 1 - this.reticleRoom(t.aim) / theta);
+      g.applyQuaternion(this.towardPath(g, t, (1 - w) * (1 - this.lockShare), t.pathDir));
+      // An aim being taken back (aimShown < 1): that share of the way from the nose, as with no aim.
+      if (this.aimShown < 1) f.applyQuaternion(this.towardPath(f, t, this.aimShown, g));
+      else f.copy(g);
     }
     f.applyQuaternion(this.towardPath(f, t, share));
     if (this.kick.x > 0) f.applyQuaternion(this.towardNose(f, t));
@@ -899,22 +993,47 @@ export class ArcadeChase {
     return axis.applyAxisAngle(turn.normalize(), Math.min(axis.angleTo(aim), max));
   }
 
+  /**
+   * Angle (rad) the view may look away from `aim` with the reticle still inside its box
+   * (`composer.reticleBox`, less `composer.targetRoom`), in the direction the aim lies on screen.
+   */
+  private reticleRoom(aim: THREE.Vector3): number {
+    const C = CAMERA.motion.composer;
+    const local = this._rr.copy(aim).applyQuaternion(this._rq.copy(this.rig).invert());
+    // Rig axes: forward +Z, left +X, up +Y. Screen right is -X.
+    const x = -local.x, y = local.y, across = Math.hypot(x, y);
+    const bx = C.reticleBox.x * this.tanHalf('x'), by = (y > 0 ? C.reticleBox.up : C.reticleBox.down) * this.tanHalf('y');
+    // Behind the view or dead ahead: the smaller room, whichever way it goes.
+    const room = across < 1e-9 || local.z <= 0 ? Math.min(bx, by) : Math.min(Math.abs(x) > 1e-12 ? bx * across / Math.abs(x) : Infinity, Math.abs(y) > 1e-12 ? by * across / Math.abs(y) : Infinity);
+    return Math.atan(room) * C.targetRoom;
+  }
+
   /** Aim lock: share of the way from the flight path to the aim that the view looks (`CAMERA.aimWeightMode`). */
   private aimWeight(aim: THREE.Vector3, path: THREE.Vector3): number {
+    const theta = aim.angleTo(path);
+    let w: number;
     switch (CAMERA.aimWeightMode) {
       case 'fixed':
-        return CAMERA.aimLookWeight;
+        w = CAMERA.aimLookWeight;
+        break;
       case 'softZone': {
         const Z = CAMERA.aimSoftZone;
         // θ / R. The share is 1 − (1 − e^−x) / x: x / 2 near the centre, toward 1 far out.
-        const x = aim.angleTo(path) / THREE.MathUtils.degToRad(Z.deg);
-        return x > 1e-6 ? Math.min(1 + Math.expm1(-x) / x, Z.maxWeight) : 0;
+        const x = theta / THREE.MathUtils.degToRad(Z.deg);
+        w = x > 1e-6 ? Math.min(1 + Math.expm1(-x) / x, Z.maxWeight) : 0;
+        break;
       }
       default: {
         const never: never = CAMERA.aimWeightMode;
         throw new Error(`unknown CAMERA.aimWeightMode ${never as string}`);
       }
     }
+    // An aim round behind the jet: the view's angle off the path goes on in a straight line from
+    // its value at `from` to all of the way at 180°, so the view never flips sides there.
+    const from = THREE.MathUtils.degToRad(CAMERA.aimBehind.fromDeg);
+    if (theta <= from) return w;
+    const at = w * from;
+    return (at + (theta - from) * (Math.PI - at) / (Math.PI - from)) / theta;
   }
 
   /**
@@ -943,6 +1062,7 @@ export class ArcadeChase {
    * tilt rolls the view about this axis instead of its own.
    */
   private levelBasis(q: THREE.Quaternion, bankFollowDeg: number, dt: number, eased = false, about?: THREE.Vector3): THREE.Quaternion {
+    if (this.reducedMotion) bankFollowDeg = 0;
     const U = CAMERA.horizonUp;
     const f = this._f.normalize();
     const au = this._u.copy(BODY_UP).applyQuaternion(q);
@@ -1150,6 +1270,22 @@ function springStep(s: { x: number; v: number; to: number }, target: number, ome
   const e = Math.exp(-omega * dt);
   s.x = mid + (d + c) * e;
   s.v = (s.v - omega * c) * e;
+}
+
+/** Critically damped orbit with bounded acceleration even on a sudden 180° command. */
+function orbitStep(s: { x: number; v: number }, angle: number, dt: number): void {
+  if (dt <= 0 || (s.x === angle && !s.v)) return;
+  const { omega, maxRateDeg, maxAccelDeg } = CAMERA.orbit;
+  const rate = THREE.MathUtils.degToRad(maxRateDeg), accel = THREE.MathUtils.degToRad(maxAccelDeg);
+  const steps = Math.ceil(dt / CAMERA.motion.substep), h = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    const error = wrapPi(angle - s.x);
+    const a = THREE.MathUtils.clamp(omega * omega * error - 2 * omega * s.v, -accel, accel);
+    const v = THREE.MathUtils.clamp(s.v + a * h, -rate, rate);
+    s.x += (s.v + v) * 0.5 * h;
+    s.v = v;
+  }
+  if (angle === 0 && Math.abs(wrapPi(s.x)) < 1e-4 && Math.abs(s.v) < 0.002) s.x = s.v = 0;
 }
 
 /**

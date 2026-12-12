@@ -41,6 +41,8 @@ export class ArcadeCamera implements CameraRig {
   trace: CameraTrace | null = null
   /** The gun lock holds (game/combat/gunLock.ts): Aim lock looks at the lead with a level horizon. */
   gunLock = false
+  /** The aim only rides on the nose (PSM virtual stick, RECOVERY): Aim lock looks as with no aim (ChaseTarget.aimRides). */
+  aimRides = false
   /** The PSM key is held. Stands in for the FCS mode on cores without the example's FCS. */
   psm = false
   readonly chase = new Quaternion()
@@ -63,9 +65,10 @@ export class ArcadeCamera implements CameraRig {
 
   reset() { this.rig.snap(); this.burner = 0; this.zoom = 0; this.meter.reset() }
 
-  update(camera: PerspectiveCamera, state: AircraftState, view: CameraSettings, dt: number, _reducedMotion = false, bounds?: Box3) {
+  update(camera: PerspectiveCamera, state: AircraftState, view: CameraSettings, dt: number, reducedMotion = false, bounds?: Box3) {
     const rig = this.rig
     rig.mode = view.mode
+    rig.reducedMotion = reducedMotion
     // The flat range: ground at sea level everywhere.
     rig.ground ??= () => 0
     if (bounds && !bounds.isEmpty()) rig.sizeScale = MathUtils.clamp(bounds.getSize(this.size).x / CHASE_JET_LENGTH, 0.5, 2)
@@ -100,6 +103,7 @@ export class ArcadeCamera implements CameraRig {
       recoveryDir: fcsMode === 'RECOVERY' && arcade ? this.recovery.fromArray(arcade.fcs.recoveryDir) : undefined,
       crashed: !state.alive,
       gunLock: this.gunLock && state.alive,
+      aimRides: this.aimRides,
     }, dt)
 
     camera.position.copy(rig.camera.position)

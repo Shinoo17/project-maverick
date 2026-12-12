@@ -12,7 +12,7 @@ export type AimLimit = typeof MOUSE.aimLimit;
  * The `ControlState` the aircraft actually flies: keyboard axes and the aim
  * controller arbitrated per axis.
  *
- *   - An axis with keyboard input (held, or still decaying) is 100 % manual.
+ *   - Held keys always win. During decay a fresh mouse move can take over.
  *   - Once it is released the aim controller takes it back over
  *     `MOUSE.handbackTime`, so nothing snaps.
  *   - Roll input keeps the aim where it is (a barrel roll ends on the same
@@ -69,6 +69,10 @@ export class ControlMixer implements ControlState {
    * synced the aim to the nose all through RECOVERY and threw the hand's motion away.
    */
   private handInRecovery = false;
+  /**
+   * The aim rides on the nose during a manual PSM pull or recovery before the hand moves.
+   */
+  aimRides = false;
 
   pitch = 0;
   roll = 0;
@@ -78,6 +82,7 @@ export class ControlMixer implements ControlState {
   private readonly manualShare = { pitch: 1, roll: 1, yaw: 1 };
   private pitchSync = false;
   private yawSync = false;
+  private takingAim = false;
   /** `autoRoll`: body roll (rad) the controller has made since the last manual roll. */
   private readonly rollOut = { weight: 0, autoRoll: 0 };
   /** Roll-out was paused by PSM / RECOVERY; reset it on the way back to NORMAL. */
@@ -101,6 +106,21 @@ export class ControlMixer implements ControlState {
   }
   get psm() {
     return this.manual.psm;
+  }
+
+  /** Pointer events can arrive between key-up and the next simulation step. */
+  setStickMode(active: boolean): void {
+    this.stickMode = active;
+    if (!active) this.resetStick();
+  }
+
+  /** Keep the new point immediately, but fade the remaining manual command. */
+  takeAim(): void {
+    if (this.pitchSync || this.yawSync) this.takingAim = true;
+  }
+
+  get keysSteering(): boolean {
+    return !this.takingAim && (this.manual.pitchAxis.active || this.manual.yawAxis.active);
   }
 
   /**
@@ -150,11 +170,12 @@ export class ControlMixer implements ControlState {
     this.psmWeight = approach(this.psmWeight, psmTarget, dt / PSM_BLEND_TIME);
     this.aimShare = recovering ? 0 : approach(this.aimShare, 1, dt / RECOVERY_HANDBACK_TIME);
     // Only motion made in this RECOVERY counts: a move before it (or in the stick) is not a new aim.
-    if (!recovering) this.handInRecovery = false;
-    this.stickMode = this.mode === 'mouse' && m.psm;
-    if (!this.stickMode) this.resetStick();
+    // The FCS still reports PSM on the release tick, before it enters recovery.
+    if (!recovering && (m.psm || fcs.mode === 'NORMAL')) this.handInRecovery = false;
+    this.setStickMode(this.mode === 'mouse' && m.psm);
 
     if (this.mode === 'keyboard') {
+      this.aimRides = false;
       this.aim.syncTo(nose);
       this.autopilot.reset();
       this.manualShare.pitch = this.manualShare.roll = this.manualShare.yaw = 1;
@@ -165,13 +186,14 @@ export class ControlMixer implements ControlState {
     }
 
     const settle = MOUSE.syncRateDeg * DEG2RAD;
-    this.pitchSync = m.pitchAxis.active || (this.pitchSync && Math.abs(fm.rates.x) > settle);
-    this.yawSync = m.yawAxis.active || (this.yawSync && Math.abs(fm.rates.y) > settle);
+    this.pitchSync = !this.takingAim && (m.pitchAxis.active || (this.pitchSync && Math.abs(fm.rates.x) > settle));
+    this.yawSync = !this.takingAim && (m.yawAxis.active || (this.yawSync && Math.abs(fm.rates.y) > settle));
     this.aim.idle += dt;
     // RECOVERY and the virtual stick: the aim rides on the nose, so it does
     // not fight the FCS and is where the nose is when the mouse aims again.
     // In RECOVERY only until the hand moves it (this project's): from then on it is the player's.
     const riding = recovering && !this.handInRecovery;
+    this.aimRides = riding || this.stick.active || ((this.pitchSync || this.yawSync) && fcs.mode !== 'NORMAL');
     if (this.pitchSync || this.yawSync || riding || this.stick.active) this.aim.syncTo(nose);
     if (this.aimLimit === 'limited') this.aim.clampToCone(nose);
 
@@ -212,14 +234,19 @@ export class ControlMixer implements ControlState {
     }
 
     const fade = dt / MOUSE.handbackTime;
+    const noseFade = this.takingAim ? dt / MOUSE.mouseTakeoverTime : fade;
     const s = this.manualShare;
-    s.pitch = m.pitchAxis.active ? 1 : Math.max(0, s.pitch - fade);
+    s.pitch = this.pitchSync && m.pitchAxis.active ? 1 : Math.max(0, s.pitch - noseFade);
     s.roll = m.rollAxis.active ? 1 : Math.max(0, s.roll - fade);
-    s.yaw = m.yawAxis.active ? 1 : Math.max(0, s.yaw - fade);
+    s.yaw = this.yawSync && m.yawAxis.active ? 1 : Math.max(0, s.yaw - noseFade);
     const a = this.aimShare;
     this.pitch = s.pitch * m.pitch + (1 - s.pitch) * a * apPitch;
     this.roll = s.roll * m.roll + (1 - s.roll) * a * apRoll;
     this.yaw = s.yaw * m.yaw + (1 - s.yaw) * a * apYaw;
+  }
+
+  takeKeys(): void {
+    this.takingAim = false;
   }
 
   private resetStick(): void {
@@ -233,6 +260,7 @@ export class ControlMixer implements ControlState {
     this.autopilot.reset();
     this.manualShare.pitch = this.manualShare.roll = this.manualShare.yaw = this.mode === 'keyboard' ? 1 : 0;
     this.pitchSync = this.yawSync = false;
+    this.takingAim = false;
     this.rollOut.weight = 0;
     this.rollOut.autoRoll = 0;
     this.rollOutHeld = false;
@@ -240,6 +268,7 @@ export class ControlMixer implements ControlState {
     this.aimShare = 1;
     this.stickMode = false;
     this.handInRecovery = false;
+    this.aimRides = false;
     this.resetStick();
     this.pitch = this.roll = this.yaw = 0;
   }

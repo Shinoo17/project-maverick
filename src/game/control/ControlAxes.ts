@@ -15,7 +15,7 @@ export class ProgressiveAxis {
   private holdTime = 0;
   private readonly curve: number;
 
-  constructor(curve: number) {
+  constructor(curve: number, private readonly fallRate = INPUT.fallRate) {
     this.curve = curve;
   }
 
@@ -36,7 +36,7 @@ export class ProgressiveAxis {
     } else {
       this.holdTime = 0;
       // Decay eases out: faster when far from centre, gentle at the end.
-      const rate = INPUT.fallRate * (0.4 + 0.6 * Math.abs(v));
+      const rate = this.fallRate * (0.4 + 0.6 * Math.abs(v));
       this.raw = approach(v, 0, Math.max(rate, 0.6) * dt);
     }
   }
@@ -96,7 +96,7 @@ export interface ControlState {
 
 export class FlightControls implements ControlState {
   readonly pitchAxis = new ProgressiveAxis(INPUT.curve.pitch);
-  readonly rollAxis = new ProgressiveAxis(INPUT.curve.roll);
+  readonly rollAxis = new ProgressiveAxis(INPUT.curve.roll, INPUT.rollFallRate);
   readonly yawAxis = new ProgressiveAxis(INPUT.curve.yaw);
   thrust = 0;
   afterburner = 0;

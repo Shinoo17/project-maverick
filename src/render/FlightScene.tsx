@@ -284,6 +284,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const steered = session.preset === 'mouse' && session.input.screenAim
     rig.aim = aiming && !steered ? session.input.aim.direction : null
     arcadeRig.psm = session.input.lastCommand?.psm ?? false
+    arcadeRig.aimRides = session.input.aim.rides
     arcadeRig.gunLock = session.preset === 'mouse' && gunLock.locked && !steered
     rig.lookTurn = session.input.lookTarget()
     rig.trace = session.cameraTrace
@@ -392,8 +393,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // The HUD glass (ladder, nose pipper, tapes) is redrawn from the
     // rendered, interpolated pose through the same camera every frame; React only
     // receives the 10 Hz telemetry below for text status.
+    const cursor = steered && !session.input.lookingAway ? session.input.drawnCursor(steerView, lens) : null
     indicators.hud.current?.({ saltwind, camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker, iff, warning: state.alive ? { display: warning, seconds: simClock } : null,
-      aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
+      aim: !aiming || steered && !cursor ? null : { ...(cursor ? { screen: { x: cursor.px, y: cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
     if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick, world.current?.match ?? null) }
     // Counted over wall time while flying only; the window restarts on resume.

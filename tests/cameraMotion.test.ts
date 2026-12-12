@@ -176,12 +176,34 @@ describe('camera composer (plan C2)', () => {
     for (const mode of modes) expect(measure(mode, swing, 3).turnedDeg).toBeGreaterThan(14)
   })
 
+  it('turns smoothly after an aim swept all the way round, behind the jet included (free aim)', () => {
+    // The aim goes round the jet at 150°/s, through straight behind it, with the jet flying on
+    // straight. The view's share of the way to the aim reaches all of it at 180° (CAMERA.aimBehind),
+    // so it never flips round to the other side of the jet (was 2,267°/s in a frame).
+    const round: Script = t => ({ heading: 0, pitch: 0, bank: 0, aim: Z.clone().applyAxisAngle(Y, -150 * DEG * Math.max(0, t - 0.2)) })
+    const p = measure('aim', round, 2.6)
+    if (process.env.CAMERA_MOTION_REPORT) console.log('round', p.lookRateDeg, p.lookAccelDeg)
+    expect(p.lookRateDeg).toBeLessThan(400)
+  })
+
+  it('picks up the speed of an aim dragged fast past the edge over a few frames, and sheds it the same way', () => {
+    // 90° right at 300°/s, then held. The edge turned the view at the hand's speed in one frame
+    // (and dropped it in one), ~13 000°/s².
+    const drag: Script = t => ({ heading: 0, pitch: 0, bank: 0, aim: Z.clone().applyAxisAngle(Y, -300 * DEG * Math.min(0.3, Math.max(0, t - 0.2))) })
+    const p = measure('aim', drag, 2)
+    if (process.env.CAMERA_MOTION_REPORT) console.log('drag', p.lookRateDeg, p.lookAccelDeg, p.reticleX)
+    expect(p.lookAccelDeg).toBeLessThan(8000)
+    expect(p.reticleX).toBeLessThan(1.001)
+  })
+
   it('keeps a reticle flicked far out near its box and always on screen', () => {
     // The aim is thrown 60° right at once and held; the jet flies on straight.
     const throw60: Script = t => ({ heading: 0, pitch: 0, bank: 0, aim: Z.clone().applyAxisAngle(Y, t < 0.3 ? 0 : -60 * DEG) })
     for (const mode of modes) {
       const p = measure(mode, throw60, 2)
-      expect(p.reticleX).toBeLessThan(0.93)
+      // On screen: the turn past the composer's edge (0.92) builds over a few frames
+      // (composer.reticleEdge), and only the window's edge holds it at once.
+      expect(p.reticleX).toBeLessThan(1.001)
       // The jet is kept too: it wins over the reticle.
       expect(Math.max(-p.jetMinX, p.jetMaxX)).toBeLessThan(0.75)
     }

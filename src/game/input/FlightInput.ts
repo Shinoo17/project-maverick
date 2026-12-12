@@ -194,14 +194,21 @@ export class FlightInput {
     if (this.lookWasHeld && !held) this.lookReleased = true
     this.lookWasHeld = held
     if (!this.holds('freeLook')) this.look = { yaw: 0, pitch: 0 }
+    if (!held && this.freeScreen && !this.lookReleased && !this.resync && !this.mixer.stickMode) {
+      // Pan only by the angle beyond the window. Steering still reads the unturned view.
+      const focal = this.height / (2 * Math.tan(MathUtils.degToRad(this.lensFov || CAMERA.fovBase) / 2))
+      const pan = (p: number, edge: number) => Math.atan(MathUtils.clamp(p, -edge, edge) / focal) - Math.atan(p / focal)
+      return { yaw: pan(this.cursor.px, this.width / 2), pitch: pan(this.cursor.py, this.height / 2) }
+    }
     return { yaw: wrapPi(this.look.yaw + (this.holds('lookBack') ? Math.PI : 0)), pitch: this.look.pitch }
   }
 
   /** The mouse aim as the HUD, the camera and the aim assist read it. `direction` is the mixer's own
-   * vector: the aim assist turns it in place. */
+   * vector: the aim assist turns it in place. `rides`: it only rides on the nose this step (PSM
+   * virtual stick, RECOVERY before the hand moves), so the camera does not look after it. */
   get aim() {
     const synced = !this.resync && !!this.pose?.alive
-    return { direction: this.mixer.aim.dir, share: this.mixer.aimShare, synced }
+    return { direction: this.mixer.aim.dir, share: this.mixer.aimShare, synced, rides: this.mixer.aimRides }
   }
   /** The PSM virtual stick (screen −1..1 per axis, y up), while the mouse is flying it. */
   get virtualStick() { return this.mixer.stickMode && this.mixer.stick.active ? this.mixer.stick : null }
@@ -238,7 +245,11 @@ export class FlightInput {
       this.look.pitch = MathUtils.clamp(this.look.pitch - (this.mouse.invertPitch ? -y : y) * k, -most, most)
       return
     }
-    if (this.resync || !this.view || !this.pose?.alive) return
+    if (this.resync || !this.view || !this.pose?.alive || (!x && !y)) return
+    this.mixer.setStickMode(this.switched('psm'))
+    if (!this.mixer.stickMode && !this.holds('pitchUp') && !this.holds('pitchDown') && !this.holds('yawLeft') && !this.holds('yawRight')) {
+      this.mixer.takeAim()
+    }
     this.mixer.aim.level = this.cursorAim.level = this.levelView
     // Prototype assist: the hand's motion is measured, and scaled down near the lead (friction).
     if (this.protoAssist && !this.mixer.stickMode) {
@@ -277,10 +288,22 @@ export class FlightInput {
 
   /** Screen steering is chosen (Settings › Controls › Mouse steering). */
   get screenAim() { return this.mouse.aimMode === 'screen' }
-  // The × stays on the window.
+  private get freeScreen() { return this.screenAim && this.mouse.aimLimit === 'free' && this.mixer.mode === 'mouse' }
+  // A small amount of extra travel in free range keeps an edge turn easy to unwind.
   private holdCursor() {
-    this.cursor.px = MathUtils.clamp(this.cursor.px, -this.width / 2, this.width / 2)
-    this.cursor.py = MathUtils.clamp(this.cursor.py, -this.height / 2, this.height / 2)
+    const reach = this.freeScreen ? CAMERA.orbit.screenTravel : 1
+    this.cursor.px = MathUtils.clamp(this.cursor.px, -reach * this.width / 2, reach * this.width / 2)
+    this.cursor.py = MathUtils.clamp(this.cursor.py, -reach * this.height / 2, reach * this.height / 2)
+  }
+  /** Project the steering direction through the actual lens while the orbit catches up. */
+  drawnCursor(steer: Camera, lens: Camera) {
+    const w = this.width / 2, h = this.height / 2
+    const { px, py } = this.cursor
+    if (steer === lens && Math.abs(px) <= w && Math.abs(py) <= h) return this.cursor
+    const at = this.scratch.set(px / w, -py / h, 0.5).unproject(steer).sub(steer.position)
+      .normalize().multiplyScalar(1000).add(lens.position).project(lens)
+    if (at.z > 1 || !Number.isFinite(at.x + at.y)) return { px: MathUtils.clamp(px, -w, w), py: MathUtils.clamp(py, -h, h) }
+    return { px: MathUtils.clamp(at.x, -1, 1) * w, py: -MathUtils.clamp(at.y, -1, 1) * h }
   }
   /*
   Screen steering, once per rendered frame. The × is a direction through the lens, so when the
@@ -452,7 +475,8 @@ export class FlightInput {
     // The arcade core runs the example's FCS: the mixer reads its mode and w as the example's did
     // (the last step's). The other cores have none, so the PSM key stands in, at full weight.
     const fcs = pose.arcadeFlight?.fcs
-    const aim = mixer.aim.dir, axes = this.controls
+    const aim = mixer.aim.dir
+    if (keys.pitchUp || keys.pitchDown || keys.yawLeft || keys.yawRight) mixer.takeKeys()
     const flying = preset === 'mouse', steered = flying && this.screenAim
     const target = flying && this.target?.alive && !this.lookingAway ? this.target : null
     const mount = this.gunOf(pose.aircraftId)
@@ -481,7 +505,7 @@ export class FlightInput {
     }
     if (!proto || mixer.stickMode) this.carryNow.set(0, 0, 0)
     else if (steered) this.carryNow.copy(this.cursorCarry)
-    measureAim(this.instructor, aim, dt, steered && !this.aimHeld || axes.pitchAxis.active || axes.yawAxis.active)
+    measureAim(this.instructor, aim, dt, steered && !this.aimHeld || mixer.keysSteering)
     if (proto) {
       // No lead tracking, no close-in follow, no gain boost and no banking for it: the instructor flies
       // the aim in its direct range. Under screen steering the × the assist carries is fed forward at

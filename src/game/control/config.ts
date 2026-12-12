@@ -25,6 +25,8 @@ export const INPUT = {
   riseAccel: 3.0,
   /** Units/s an axis falls back to 0 once released. */
   fallRate: 3.2,
+  /** Let a roll stop on the chosen bank without speeding up short pitch/yaw taps. */
+  rollFallRate: 8,
   /** Units/s when the player reverses direction (opposite key pressed). */
   reverseRate: 6.0,
   /**
@@ -113,6 +115,8 @@ export const MOUSE = {
 
   /** Seconds for the aim controller to take an axis back after manual input ends. */
   handbackTime: 0.25,
+  /** Seconds to fade a released key when the pilot is already moving the mouse. */
+  mouseTakeoverTime: 0.14,
   /** Aim keeps following the nose after pitch / yaw input until that body rate drops below this (deg/s). */
   syncRateDeg: 4,
   /** Aim error (deg) above which a saturated controller is reported to the HUD. */
@@ -229,9 +233,15 @@ export const CAMERA = {
      * and 0.16 at 0 (tests/cameraLoop.test.ts).
      */
     boomRate: 0,
+    /**
+     * The leash's turn (1/s): once the target slows, the turn the leash was making fades at this
+     * rate toward it instead of dropping to the spring's speed in a frame (382 → 117°/s after a
+     * quick 180° drag of the free aim; owner 2026-12-10: the camera "warps").
+     */
+    leashFadeRate: 25,
     aircraft: { omega: 9, damping: 1, lagShare: 0.25, maxRateDeg: 220, maxAccelDeg: 1400, maxRollRateDeg: 320, maxRollAccelDeg: 2000, deadZone: { x: 0.03, y: 0.03 }, leashDeg: 40 },
     horizon: { omega: 5, damping: 1, lagShare: 0.55, maxRateDeg: 120, maxAccelDeg: 420, maxRollRateDeg: 45, maxRollAccelDeg: 180, deadZone: { x: 0.07, y: 0.06 }, leashDeg: 40 },
-    aim: { omega: 4.5, damping: 1, lagShare: 0.55, maxRateDeg: 110, maxAccelDeg: 360, maxRollRateDeg: 40, maxRollAccelDeg: 160, deadZone: { x: 0.1, y: 0.08 }, leashDeg: 40 },
+    aim: { omega: 4.5, damping: 1, lagShare: 0.55, maxRateDeg: 110, maxAccelDeg: 360, maxRollRateDeg: 32, maxRollAccelDeg: 130, deadZone: { x: 0.1, y: 0.08 }, leashDeg: 40 },
     composer: {
       enabled: true,
       edgeOmega: 9,
@@ -242,6 +252,16 @@ export const CAMERA = {
       reticleBox: { x: 0.8, up: 0.8, down: 0.8 },
       /** The jet rests about 0.41 below the centre: more room down than up. */
       jetBox: { x: 0.7, up: 0.3, down: 0.85 },
+      /** Aim lock never looks further from the aim than this share of the reticle box's angle, so its target and the box agree. */
+      targetRoom: 0.9,
+      /**
+       * The reticle past `screenEdge` turns the view after it with a speed that builds at up to
+       * `accelDeg` (deg/s²) instead of at once, and at once only past `stop` (fraction of the
+       * window, 1 = its edge); when the hand stops, that turn fades at `fadeRate` (1/s).
+       * At once, a quick drag took the view from 20 to 280°/s in one frame and back to 110 in one
+       * more (owner 2026-12-10: the camera "warps" on a drag).
+       */
+      reticleEdge: { accelDeg: 6000, stop: 1, fadeRate: 25 },
     },
   },
   /**
@@ -317,6 +337,16 @@ export const CAMERA = {
    * only a free aim more than ~65° out reaches (1 = no such limit).
    */
   aimSoftZone: { deg: 24, maxWeight: 0.65 },
+  /**
+   * Aim lock with the free aim range: past θ = `fromDeg` the view's angle off the flight path
+   * grows in a straight line from what the weight above gives there to 180° at θ = 180°, so an
+   * aim dragged round opposite the flight path is looked along. Any share under 1 there has no
+   * one way to turn from path to aim: as the aim crossed the far side, the view jumped round to
+   * the other side of the jet in a frame (2,267°/s on a fast 180° drag; owner 2026-12-10: the
+   * camera "warps"). From 90° the line turns the view 1.35° per degree of aim; a smoothstep from
+   * 120° peaked over 2 and let the view outrun its leash.
+   */
+  aimBehind: { fromDeg: 90 },
   /**
    * Past the normal α range (σ over `psmBlendDeg`, deg) every mode turns its
    * look direction from the nose toward the flight path by up to
@@ -495,19 +525,19 @@ export const CAMERA = {
    * Either way "mouse up" is the tilt off the level up.
    */
   aimBankTilt: {
-    mode: 'fixed' as 'fixed' | 'adaptive',
-    minDeg: 10,
-    maxDeg: 35,
+    mode: 'adaptive' as 'fixed' | 'adaptive',
+    minDeg: 11.5,
+    maxDeg: 19,
     gRange: [1.5, 6] as [number, number],
-    followRate: 20,
-    maxRateDeg: 60,
+    followRate: 10,
+    maxRateDeg: 42,
     axis: 'view' as 'view' | 'aim',
     axisMaxDeg: 25,
   },
-  /** Free look: rotation per pixel (deg), pitch clamp (deg), return rate after release (1/s). */
+  /** Free look and screen edge pan share a damped orbit on entry and release. */
   freeLookDegPerPx: 0.15,
   freeLookMaxPitchDeg: 75,
-  freeLookReturnRate: 6,
+  orbit: { omega: 17, maxRateDeg: 300, maxAccelDeg: 1800, screenTravel: 1.35 },
   /** Position spring (1/s). The lag makes accelerations readable. */
   positionRate: 24,
   /** How fast the chase distance settles when it changes (1/s). */
