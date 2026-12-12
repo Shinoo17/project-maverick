@@ -33,7 +33,7 @@ import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
-import { hitsRock } from '../../content/maps/canyon'
+import { hitsRange } from '../../content/maps/saltwind'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
 import { slotId, type MatchSlot } from '../match/config'
@@ -280,8 +280,8 @@ export class GameRuntime {
           const previous = { ...entity.position }
           if (!entity.alive) break
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
-          // The map's own solid ground (the canyon's mesa and tunnel roofs), for every core alike.
-          if (entity.alive && this.mapWorld.canyon && hitsRock(entity.position.x, entity.position.y, entity.position.z)) {
+          // The map's own solid ground (Saltwind terrain, tunnels and landmarks), for every core alike.
+          if (entity.alive && this.mapWorld.canyon && hitsRange(entity.position.x, entity.position.y, entity.position.z)) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
           if (entity.id !== 'aircraft-1' || match) continue

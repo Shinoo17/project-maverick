@@ -209,7 +209,7 @@ function CardGrid<T extends string>({ label, options, value, onChange }: { label
 const gridLines = 'linear-gradient(90deg, rgba(0, 0, 0, 0.32) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(rgba(0, 0, 0, 0.32) 1px, transparent 1px) 0 0 / 14px 14px'
 /** A map's swatch: its ground colours under a survey grid. */
 function mapSwatch(map: MapDefinition) {
-  if (map.flight?.scene !== 'dev-grid') return `${gridLines}, linear-gradient(120deg, #b9a37c, #8d7a5c 60%, #a39074)`
+  if (map.flight?.scene !== 'dev-grid') return `linear-gradient(128deg, #24647b, #52aba6 32%, #e4d8b2 35%, #78895b 43%, #a99a72 66%, #984e37 76%, #d28958)`
   const [low, mid, high, peak] = map.flight.palette.bands
   return `${gridLines}, linear-gradient(120deg, ${low} 0 46%, ${mid} 46% 60%, ${high} 60% 84%, ${peak} 84%)`
 }

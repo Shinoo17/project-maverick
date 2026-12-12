@@ -11,7 +11,13 @@ npm install
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Flat training range below the inspection panel and press Play, or open `#/flight` directly.
+Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
+
+### Saltwind Range
+
+The original `flat-range` map ID now opens Saltwind. Turn left from the runway for the solar island and salt lake, right for the wind farm and fields, or follow the canyon river through the mesa to the delta. Follow the western inlet away from the lake to reach higher country. The terrain spans 57.3 × 41.0 km including shoreline and offshore islands. Open water continues beyond it.
+
+Easy and Normal retain their original routes. Hard follows the river through 55 gates with a 44 m radius. Descend towards the first red arch and hold close to 100 m above the water in the canyon. The return bend into the salt lake is open for free flight. The new course tracks its best time separately from the old Hard layout. GND follows the terrain, including the tunnel floor when inside. Trees are scenery. Tower and turbine collisions use simplified volumes. Water uses a flat collision surface and animated shading. Rendering below 100% scale reduces distant tree and canyon detail and removes the finest water ripples.
 
 `npm install` copies the two source aircraft from `model/` into the generated public asset directory and installs the matching Three.js Basis texture decoders locally. After replacing a source GLB, run `npm run assets:prepare`. Generated copies and decoder binaries are ignored by Git; keep the source GLBs with the project.
 

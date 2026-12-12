@@ -6,7 +6,7 @@ import type { Team } from '../../game/match/config'
 One map = one file in this folder, listed in index.ts.
 
 A map the flight page can fly declares `flight`:
-- 'range'     the hand-made desert range (src/render/range/TrainingRange.tsx)
+- 'range'     the Saltwind range (src/render/range/TrainingRange.tsx)
 - 'dev-grid'  a flat placeholder: a coloured survey grid drawn from `palette`
               (src/render/maps/DevGridMap.tsx). No terrain height and no collision
               beyond the flat ground, until the real map is built.
@@ -37,7 +37,7 @@ export interface MapDefinition {
   /** Present when the flight page can fly this map. */
   flight?: FlightSceneSpec
   /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
-   * ceiling stays). `canyon`: the canyon and tunnels (canyon.ts) are solid. `courses`: the ring
+   * ceiling stays). `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
    * courses (src/game/playground/course.ts) can be flown here. */
   world?: { boundless?: boolean; canyon?: boolean; courses?: boolean }
   /** Where match aircraft spawn (src/game/match/spawns.ts): each team's points, every one

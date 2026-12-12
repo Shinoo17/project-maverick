@@ -9,15 +9,14 @@ its rings are points on it, so the turns between rings stay inside what the jet 
   easy    a wide left-hand sweep from the spawn, 400 m up, gentle waves; big rings
   normal  a full left-hand circle that weaves in and out and climbs and dives; smaller rings
   hard    straight ahead into the canyon (src/content/maps/canyon.ts) and its whole length:
-          under five bridges through the gaps between their piers, round the rock spires, and
-          through both tunnels; small rings
+          follow the river under five bridges, past the rock stacks and through both tunnels
 
 Each ring is a circle: a centre, the way it faces (from the ring before toward the ring after,
 so it is square to the line through it), and a radius. A ring counts when the aircraft's path
 crosses its plane front to back inside the radius, and only the next ring counts: a missed ring
 must be turned back for.
 */
-import { gorgePoint } from '../../content/maps/canyon'
+import { bridges, CANYON, centreZ, spires } from '../../content/maps/canyon'
 import type { Vec3 } from '../state/WorldState'
 
 export const courseLevels = ['easy', 'normal', 'hard'] as const
@@ -48,45 +47,31 @@ function normalPoints(): Vec3[] {
   })
 }
 
-/*
-Hard: knots along the gorge (the centreline's x, the offset u to its left, height above the
-floor), eased between knot and knot. Bridge knots sit in a gap between piers, under the deck;
-spire knots pass beside a spire, 75 m off it. Rings fall on every knot and, between knots
-further apart than MAX_SPACING, evenly between.
-*/
-const hardKnots: [x: number, u: number, y: number][] = [
-  [900, 0, 380], [3500, 0, 100],
-  [4100, -40, 115], [4600, -50, 118], [5100, -30, 90], [5600, 0, 50], [6000, 0, 40], [6400, 0, 50],
-  [7000, 0, 70], [7400, 0, 70], [7900, 0, 70], [8400, 0, 70], [8900, 30, 75],
-  [9400, 75, 80], [10400, -75, 80], [11400, 75, 80], [12400, -75, 80],
-  [13000, -30, 85], [13600, 0, 85], [14200, 0, 75],
-  [14800, 0, 70], [15350, 0, 70], [15900, 0, 70],
-  [16500, -60, 55], [17000, -105, 45], [17500, -60, 70], [18000, -30, 110], [18500, 0, 140],
-  [19000, -35, 110], [19600, -75, 90], [20200, -20, 110], [20800, 0, 180], [21600, 0, 300],
-]
-const MAX_SPACING = 450
+// The fast line holds close to the river centre. Place a gate at each
+// landmark, with even spacing between them and a gentle approach and exit.
 function hardPoints(): Vec3[] {
-  // Off the mesa (the first and last knots) the centreline is straight on z = 0 or plain ground.
-  const at = (x: number, u: number, y: number): Vec3 => { const p = gorgePoint(x, u); return { x: p.x, y, z: p.z } }
+  const anchors = [
+    900, ...bridges.map(b => b.x), ...CANYON.tunnels.flat(), ...spires.map(s => s.x), 22100,
+  ].sort((a, b) => a - b)
   const points: Vec3[] = []
-  hardKnots.forEach((knot, i) => {
-    const before = hardKnots[i - 1]
-    if (before) {
-      const parts = Math.ceil((knot[0] - before[0]) / MAX_SPACING)
-      for (let k = 1; k < parts; k++) {
-        const t = k / parts, e = (1 - Math.cos(Math.PI * t)) / 2
-        points.push(at(before[0] + (knot[0] - before[0]) * t, before[1] + (knot[1] - before[1]) * e, before[2] + (knot[2] - before[2]) * e))
-      }
+  for (let i = 0; i < anchors.length; i++) {
+    const x0 = anchors[i - 1] ?? anchors[0], span = anchors[i] - x0
+    const count = Math.max(1, Math.ceil(span / 450))
+    for (let j = 1; j <= count; j++) {
+      const x = x0 + span * j / count
+      const descent = Math.min(1, x / 4060)
+      const climb = Math.max(0, (x - 19700) / 2400)
+      const y = 99 + 301 * (.5 + .5 * Math.cos(Math.PI * descent)) + 8 * Math.sin(x / 1100) + 68 * climb * climb
+      points.push({ x, y, z: centreZ(x) })
     }
-    points.push(at(...knot))
-  })
+  }
   return points
 }
 
 const layouts: Record<CourseLevel, { radius: number; points: () => Vec3[] }> = {
   easy: { radius: 55, points: easyPoints },
   normal: { radius: 40, points: normalPoints },
-  hard: { radius: 28, points: hardPoints },
+  hard: { radius: 44, points: hardPoints },
 }
 
 function unit(v: Vec3): Vec3 { const l = Math.hypot(v.x, v.y, v.z) || 1; return { x: v.x / l, y: v.y / l, z: v.z / l } }

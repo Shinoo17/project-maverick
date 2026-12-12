@@ -59,6 +59,7 @@ interface Props { indicators: FlightIndicators; aircraftId: AircraftId; mapId: s
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators }: Props) {
+  const saltwind = findMap(mapId)?.world?.canyon
   const definition = getAircraft(aircraftId)
   const asset = useAircraftAsset(modelUrl(definition))
   // The chase camera ported from example/flight-control (ArcadeCamera) flies every core. Flight Lab
@@ -387,7 +388,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // The HUD glass (ladder, nose pipper, tapes) is redrawn from the
     // rendered, interpolated pose through the same camera every frame; React only
     // receives the 10 Hz telemetry below for text status.
-    indicators.hud.current?.({ camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker, iff, warning: state.alive ? { display: warning, seconds: simClock } : null,
+    indicators.hud.current?.({ saltwind, camera, state, position: pose.position, orientation: pose.orientation, velocity: pose.velocity, gunnery: marks, radar, seeker, iff, warning: state.alive ? { display: warning, seconds: simClock } : null,
       aim: !aiming || steered && session.input.lookingAway ? null : { ...(steered ? { screen: { x: session.input.cursor.px, y: session.input.cursor.py } } : { direction: session.input.aim.direction }), share: session.input.aim.share, lock: { progress: gunLock.progress, locked: gunLock.locked } } })
     elapsed.current += dt
     if (elapsed.current >= 0.1) { elapsed.current = 0; onTelemetry(state, tick, world.current?.match ?? null) }

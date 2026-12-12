@@ -1,12 +1,12 @@
 import type { MapDefinition } from './types'
 
-/** The desert training range: the one hand-made map. No edge; a 17.5 km canyon opens 3.5 km
+/** The Saltwind training range: the one hand-made map. No edge; a 17.5 km canyon opens 3.5 km
  * straight ahead of the spawn, with two tunnels, five bridges and rock spires; three ring
  * courses (pause menu › COURSE). */
 export const flatRange: MapDefinition = {
   id: 'flat-range', status: 'ready', pveModes: ['tdm'],
-  name: { en: 'Flat Training Range', th: 'สนามฝึกพื้นราบ' },
-  info: { en: 'No edge · canyon, tunnels & bridges · ring courses', th: 'ไม่มีขอบเขต · หุบเขา อุโมงค์ สะพาน · สนามวงแหวน' },
+  name: { en: 'Saltwind Range', th: 'สนามฝึก Saltwind' },
+  info: { en: 'Salt lake · alpine coast · canyon courses', th: 'ทะเลสาบเกลือ · เทือกเขาริมฝั่ง · คอร์สหุบเขา' },
   flight: { scene: 'range' },
   world: { boundless: true, canyon: true, courses: true },
   // Five a side for 5v5: a line of three 6 km apart across the range's west half, facing each

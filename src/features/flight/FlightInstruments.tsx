@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { Quaternion, Vector3, type Camera } from 'three'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import { readFlight } from '../../game/flight/readout'
+import { rangeElevation } from '../../content/maps/saltwind'
 import { trainingMap } from '../../content/maps'
 import { machNumber } from '../../render/vapor/atmosphere'
 import { burnerStatus, flightAttitude } from './telemetry'
@@ -23,7 +24,7 @@ import type { LockMarks } from '../../render/lockFrame'
 import type { IffMark } from './iffSymbols'
 import type { MissileWarning } from './missileWarningSymbols'
 
-export interface HudFrame { camera: Camera; state: AircraftState; position: Vec3; orientation: AircraftState['orientation']; velocity: Vec3; gunnery?: GunneryMarks | null
+export interface HudFrame { saltwind?: boolean; camera: Camera; state: AircraftState; position: Vec3; orientation: AircraftState['orientation']; velocity: Vec3; gunnery?: GunneryMarks | null
   /** What the radar shows (radarFrame.ts); its contacts are marked on the heading tape. */
   radar?: RadarPicture | null
   /** Mouse aim's direction and the instructor's share (game/input/mouseAim.ts); null in the stick modes. */
@@ -46,7 +47,7 @@ const standby: GlassState = {
 }
 
 const nose = new Vector3(), wing = new Vector3(), attitudeQuaternion = new Quaternion()
-export function glassState({ camera, state, position, orientation, velocity, gunnery, aim, radar, seeker, iff, warning }: HudFrame): GlassState {
+export function glassState({ saltwind, camera, state, position, orientation, velocity, gunnery, aim, radar, seeker, iff, warning }: HudFrame): GlassState {
   // Step values from the state, the air at the drawn (interpolated) pose.
   const flight = readFlight(state, { orientation, velocity }), label = flight.regime
   const attitude = flightAttitude(orientation)
@@ -60,7 +61,7 @@ export function glassState({ camera, state, position, orientation, velocity, gun
     speed, mach: machNumber(speed / 3.6, altitude),
     altitude, heading: attitude.heading, pitch: attitude.pitch, bank: attitude.bank,
     verticalSpeed: velocity.y, aoa: flight.noseVelocityDeg, gLoad: flight.g, power: flight.power,
-    groundClearance: altitude,
+    groundClearance: saltwind ? Math.max(0, altitude - rangeElevation(position.x, altitude, position.z)) : altitude,
     // On a map without an edge only the altitude ceiling is left.
     edge: Math.max(0, Math.min(state.boundless ? Infinity : trainingMap.radius - Math.hypot(position.x, position.z), trainingMap.radius - altitude)),
     burnerReserve: flight.burner.reserve, burnerSeconds: flight.burner.seconds, burnerState: flight.burner.status,

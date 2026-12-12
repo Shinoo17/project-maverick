@@ -9,10 +9,16 @@ import { useTranslation } from 'react-i18next'
 import { courses, type CourseLevel, type CourseProgress } from '../../game/playground/course'
 import type { Vec3 } from '../../game/state/WorldState'
 
-const BEST_KEY = 'maverick.courseBest.v1'
+// Keep old times in place. Only the canyon route has changed.
+const BEST_KEY = 'maverick.courseBest.v2'
 type Bests = Partial<Record<CourseLevel, number>>
 function readBests(): Bests {
-  try { const value = JSON.parse(localStorage.getItem(BEST_KEY) ?? '{}'); return value && typeof value === 'object' ? value : {} } catch { return {} }
+  try {
+    const current = localStorage.getItem(BEST_KEY)
+    if (current) return JSON.parse(current) ?? {}
+    const { easy, normal } = JSON.parse(localStorage.getItem('maverick.courseBest.v1') ?? '{}')
+    return { easy, normal }
+  } catch { return {} }
 }
 function writeBests(bests: Bests) {
   try { localStorage.setItem(BEST_KEY, JSON.stringify(bests)) } catch { /* no storage: the best lasts this page only */ }
