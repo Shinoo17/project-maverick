@@ -7,6 +7,8 @@ export const practiceSpawns = {
   cobra: { altitude: 700, speed: 105 },
   highG: { altitude: 900, speed: 155 },
   recovery: { altitude: 700, speed: 45 },
+  /** At rest on the runway (arcade core, a map with an airfield); elsewhere the free flight spawn. */
+  runway: { altitude: 400, speed: 130 },
 } as const
 export type PracticePreset = keyof typeof practiceSpawns
 export const trainingRings = [800, 1800, 2800]

@@ -10,6 +10,8 @@ import { EXAMPLE_BODY, toExampleFrame } from './frame'
 import { DEG2RAD, FLIGHT, GUN_TRACK, SIM, psmProfileOf } from './config'
 import { Fcs, type ArcadeFcsData } from './Fcs'
 import { FlightModel, type ArcadeModelData } from './FlightModel'
+import { airData } from './aero'
+import { checkContact, cushion, gearDrag, stepAutoRetract, stepGear, stepGround } from './landing'
 
 /*
 The 'arcade' flight core: example/flight-control's flight physics (FlightModel + Fcs + aero,
@@ -28,7 +30,8 @@ the arithmetic: each step loads that memory, steps, and saves it back. Position,
 attitude are the AircraftState's own; the attitude is turned into the example's body frame
 (forward +Z) and back with EXAMPLE_BODY.
 
-Ground and the training boundary end the flight as in the other cores.
+Ground and the training boundary end the flight as in the other cores, except on a map's airfield:
+there the gear decides between a touchdown and a crash, and a jet on its wheels rolls (landing.ts).
 
 One addition of this project's: the gun lock's magnet. While the command carries gunTrack
 (game/combat/gunLock.ts) each sub-step draws the nose, and the flight path with it, toward it
@@ -45,6 +48,9 @@ export interface ArcadeFlightState {
 }
 
 const fm = new FlightModel(), fcs = new Fcs()
+// The FCS as a new flight leaves it: loaded on touchdown and liftoff, so nothing carries over the roll.
+const FRESH_FCS = new Fcs().save()
+const placeAt = new Vector3(), placeVelocity = new Vector3(), placeAttitude = new Quaternion()
 const position = new Vector3(), velocity = new Vector3(), attitude = new Quaternion(), before = new Vector3()
 const TO_PROJECT_BODY = EXAMPLE_BODY.clone().invert()
 const controls: ControlState = { pitch: 0, roll: 0, yaw: 0, thrust: 0, afterburner: 0, airbrake: 0, psm: false }
@@ -83,6 +89,8 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
   const data = state.arcadeFlight ??= createArcadeFlight(state)
   load(state, data)
   before.copy(fm.velocity)
+  const landing = state.landing, field = state.airfield
+  let crashed = false
   const steps = Math.max(1, Math.round(dt / SIM.fixedDt)), h = dt / steps
   for (let i = 0; i < steps; i++) {
     data.afterburner = expApproach(data.afterburner, command.afterburner ? 1 : 0, INPUT.afterburnerRate, h)
@@ -90,9 +98,35 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
     controls.pitch = command.pitch; controls.roll = command.roll; controls.yaw = command.yaw
     controls.thrust = command.speedAdjust; controls.afterburner = data.afterburner; controls.airbrake = data.airbrake
     controls.psm = command.psm
+    if (landing) stepGear(landing, h)
+    // On the wheels (landing.ts): the ground roll instead of the flight model, until liftoff.
+    if (landing?.onGround && field) {
+      const result = stepGround(fm, controls, landing, field, state.aircraftId, h)
+      fm.stepSpool(controls, h)
+      airData(fm.velocity, fm.quaternion, fm.air)
+      if (result === 'crash') { crashed = true; break }
+      if (result === 'liftoff') {
+        // place() resets the model from copies: it overwrites its own vectors before reading them.
+        fm.place(placeAt.copy(fm.position), placeAttitude.copy(fm.quaternion), placeVelocity.copy(fm.velocity))
+        fcs.load(FRESH_FCS)
+      }
+      continue
+    }
     fcs.step(controls, fm)
     fm.step(fcs, h)
     if (command.gunTrack) magnet(command.gunTrack, h)
+    // The gear's drag, along the path: only ever slows (FlightModel's other drag terms the same way).
+    if (landing && landing.gear > 0) {
+      const v = fm.velocity.length()
+      if (v > 1e-6) fm.velocity.multiplyScalar(Math.max(0, v - gearDrag(landing.gear, v) * h) / v)
+    }
+    if (landing && field) {
+      stepAutoRetract(fm, landing, field, state.aircraftId, h)
+      cushion(fm, landing, field, state.aircraftId, h)
+      const contact = checkContact(fm, landing, field, state.aircraftId)
+      if (contact === 'crash') { crashed = true; break }
+      if (contact === 'landed') { fcs.load(FRESH_FCS); fm.setFcs('NORMAL', 0); airData(fm.velocity, fm.quaternion, fm.air); fm.stalled = false; fm.g = fm.liftG = 1 }
+    }
     if (fm.position.y <= 3) break
   }
 
@@ -105,7 +139,8 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
   data.pathRateDeg = before.length() > 1 && fm.velocity.length() > 1 ? before.angleTo(fm.velocity) / dt / DEG2RAD : 0
   data.model = fm.save(); data.fcs = fcs.save()
 
-  if (state.position.y <= 3) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
+  if (crashed) { state.alive = false; state.stopReason = 'terrain' }
+  if (state.position.y <= 3 && !landing?.onGround) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
   if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }
@@ -150,4 +185,4 @@ works there: free flight at the example's cruise; Cobra ready at 500 km/h, the t
 curve (PSM.wPeakKmh, w = 1; above 780 km/h Space opens nothing); hard turn at 900 km/h; low
 energy just under the 60 m/s stall (PSM.recovery.stallSpeed).
 */
-export const arcadeSpawnSpeeds: Record<PracticePreset, number> = { free: FLIGHT.cruiseSpeed, cobra: 500 / 3.6, highG: 250, recovery: 55 }
+export const arcadeSpawnSpeeds: Record<PracticePreset, number> = { free: FLIGHT.cruiseSpeed, cobra: 500 / 3.6, highG: 250, recovery: 55, runway: 0 }

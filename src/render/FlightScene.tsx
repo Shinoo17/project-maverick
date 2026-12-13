@@ -12,6 +12,7 @@ import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type Slot
 import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
 import { createTracers } from './tracers'
+import { createGlidePath } from './glidePath'
 import { between, createGunnery } from './gunneryFrame'
 import { createSpawnShield, OWN_SHIELD } from './spawnShield'
 import { createMatchTones } from './matchTones'
@@ -46,6 +47,7 @@ import { findMap } from '../content/maps'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
 import { bayDoorNodes, createBayDoors, type BayDoors } from './aircraft/bayDoors'
+import { createLandingGear, gearNodes, type LandingGear } from './aircraft/landingGear'
 import type { HudDriver } from '../features/flight/FlightInstruments'
 import type { RadarDriver } from '../features/flight/RadarScope'
 import type { RwrDriver } from '../features/flight/RwrScope'
@@ -100,7 +102,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // Every part that neither the rig nor a bay door moves, merged by material (mergedFlightModel.ts):
   // the F-22 alone was about 290 draw calls. After the rig, which re-parents the Su-57's surfaces,
   // and before the sky materials below, which copy each mesh's material.
-  const merged = useMemo(() => mergeStaticParts(model, [...updateRig.moving, ...bayDoorNodes(model, asset.animations, aircraftId)]), [model, updateRig, asset, aircraftId])
+  const merged = useMemo(() => mergeStaticParts(model, [...updateRig.moving, ...bayDoorNodes(model, asset.animations, aircraftId), ...gearNodes(model, asset.animations, aircraftId)]), [model, updateRig, asset, aircraftId])
   useEffect(() => () => merged.forEach(geometry => geometry.dispose()), [merged])
   // Sky reflections on the airframe's own material copies; without them its metallic nacelles render black.
   const sky = useMemo(() => createSkyEnvironment(gl), [gl])
@@ -114,7 +116,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     bayDoors.current = doors
     return () => { doors?.dispose(); bayDoors.current = null }
   }, [model, asset, aircraftId])
+  const landingGear = useRef<LandingGear | null>(null)
+  useEffect(() => {
+    const gear = createLandingGear(model, asset.animations, aircraftId)
+    landingGear.current = gear
+    return () => { gear?.dispose(); landingGear.current = null }
+  }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
+  const glidePath = useMemo(createGlidePath, [])
   const effects = useMemo(createCombatEffects, [])
   const wreckModels = useRef<WreckModels>({})
   // In a match: the enemy drawn on the drone's view in its own paint, and a wreck model for every
@@ -159,6 +168,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // Whether the pilot held the gun trigger on the last command; the camera zooms on the target while it is.
   const firing = useRef(false)
   useEffect(() => () => tracers.dispose(), [tracers])
+  useEffect(() => () => glidePath.dispose(), [glidePath])
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
     const runtime = new GameRuntime(session.match ? matchSessionConfig(session.match, mapId, flightCore)
@@ -319,6 +329,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // The player's bay doors open for each missile leaving them.
     for (const event of events) if (event.type === 'missile-launched' && event.entityId === state.id) bayDoors.current?.open(event.stationId, event.hardpoint.z, simClock)
     bayDoors.current?.update(simClock)
+    landingGear.current?.update(state.landing?.gear ?? 0)
+    glidePath.update(state)
     // Rounds removed on the last tick still fly the part of it on screen, up to where they hit.
     // Frames between ticks reuse that tick's hit points: the queue is empty on those frames.
     const lastTick = world.current?.tick ?? -1
@@ -409,6 +421,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   })
   return <><group ref={group}><primitive object={model} dispose={null} />{ownShield && <primitive object={ownShield.mesh} dispose={null} />}{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
     <primitive object={tracers.mesh} />
+    <primitive object={glidePath.mesh} />
     <primitive object={effects.mesh} />
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects atmosphere={atmosphere} session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} others={vaporOthers} />

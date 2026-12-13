@@ -117,6 +117,8 @@ export interface GlassState {
   burnerSeconds: number
   burnerState: BurnerState
   airbrake: boolean
+  /** Landing gear position, 0 stowed to 1 down and locked; null on a jet without (no airfield, another core). */
+  gear: number | null
   highG: boolean
   /** Any high-AoA regime (HIGH_AOA, POST_STALL or RECOVERING). */
   psm: boolean
@@ -696,7 +698,7 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
     text(`PITCH ${pitch}°   BANK ${bank}°`, right, attitudeRow, display(12), HUD_GREEN_DIM, align)
     const aoaRow = layout.tight ? attitudeRow + 40 : layout.compact ? second + 80 : second
     const regime = regimeFlag(state.regime)
-    const flags = `${regime ? `   ${regime}` : ''}${state.highG ? '   HI-G' : ''}${state.airbrake ? '   BRAKE' : ''}`
+    const flags = `${regime ? `   ${regime}` : ''}${state.highG ? '   HI-G' : ''}${state.airbrake ? '   BRAKE' : ''}${state.gear === null || state.gear <= 0 ? '' : state.gear >= 1 ? '   GEAR DN' : '   GEAR TRN'}`
     text(`α ${aoa}°   ${g}G${live ? flags : ''}`, right, aoaRow, display(12), aoaColor, align)
 
     // Distance to the training boundary: this range has no tacmap to carry it.

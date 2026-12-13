@@ -18,9 +18,10 @@ describe('I21: no legacy gates', () => {
     expect(command.psmArm).toBeUndefined()
     // @ts-expect-error highG was removed from the command contract in Phase 6.
     expect(command.highG).toBeUndefined()
-    // FR1 (flight rewrite) added `psm`, the Space PSM override (schema 3); the gun lock added the optional `gunTrack` (schema 4).
+    // FR1 (flight rewrite) added `psm`, the Space PSM override (schema 3); the gun lock added the optional `gunTrack` (schema 4);
+    // take off and landing added the 'gear' action (schema 5), no field.
     expect(Object.keys(command).sort()).toEqual(['actions', 'afterburner', 'airbrake', 'entityId', 'gunHeld', 'pitch', 'psm', 'roll', 'speedAdjust', 'tick', 'yaw'])
-    expect(commandSchemaVersion).toBe(4)
+    expect(commandSchemaVersion).toBe(5)
   })
 
   it('flight, input, camera and HUD never read a PSM phase or a retired command field', () => {

@@ -21,7 +21,7 @@ export const flightActions = [
   // Newer actions go last: a saved key wins over a new action's default (parseBindings claims in this order).
   'fireGun', 'nextTarget', 'fireMissile', 'selectMissile1', 'selectMissile2', 'freeLook', 'countermeasure',
   'selectMissile3', 'selectMissile4',
-  'psm', 'inputMode', 'aimLimit',
+  'psm', 'inputMode', 'aimLimit', 'gear',
 ] as const
 export type FlightAction = typeof flightActions[number]
 /** The keys that pick missile slot 0, 1, 2 and 3 (the seeker's slot, in missileStations order). */
@@ -41,7 +41,7 @@ export interface KeyboardSettings {
   airbrake: PressMode
   psm: PressMode
 }
-export const bindingsVersion = 3
+export const bindingsVersion = 4
 
 export const defaultBindings: Readonly<KeyBindings> = {
   pitchUp: ['ArrowUp', null], pitchDown: ['ArrowDown', null],
@@ -51,8 +51,10 @@ export const defaultBindings: Readonly<KeyBindings> = {
   speedUp: ['KeyW', null], speedDown: ['KeyS', null],
   // Space holds the PSM override; X is the airbrake (not Ctrl: Ctrl+W closes the tab).
   afterburner: ['ShiftLeft', 'ShiftRight'], airbrake: ['KeyX', null], psm: ['Space', null],
-  // M: Mouse + Keyboard ↔ Keyboard Only. G: Aim Limited ↔ Aim Free (example/flight-control).
-  inputMode: ['KeyM', null], aimLimit: ['KeyG', null],
+  // M: Mouse + Keyboard ↔ Keyboard Only. L: Aim Limited ↔ Aim Free (G in example/flight-control).
+  inputMode: ['KeyM', null], aimLimit: ['KeyL', null],
+  // G: the landing gear lever (doc 24, TL-D4).
+  gear: ['KeyG', null],
   // Left mouse also fires in the mouse preset (FlightInput.mouseGun); J is the keyboard gun key (doc 02).
   fireGun: ['KeyJ', null],
   // T steps the gun's selected target (doc 02).
@@ -148,11 +150,26 @@ export function migrateBindingsV2(value: unknown, fromV1 = false): unknown {
   return data
 }
 
+/*
+Version 3 → 4, on the raw saved bindings. G becomes the landing gear lever (doc 24, TL-D4): Aim
+limited / free moves from G to L if it still has G and no other action has L (else it empties). The
+gear, new, then takes G in parseBindings, unless the player had put G on another action.
+*/
+export function migrateBindingsV3(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  const data = Object.fromEntries(Object.entries(value).map(([action, slots]) => [action, Array.isArray(slots) ? [...slots] : slots])) as Record<string, unknown>
+  const used = new Set(Object.values(data).flatMap(entry => Array.isArray(entry) ? entry : []))
+  const aim = Array.isArray(data.aimLimit) ? data.aimLimit as unknown[] : null
+  if (aim?.[0] === 'KeyG') aim[0] = used.has('KeyL') ? null : 'KeyL'
+  return data
+}
+
 export function parseKeyboardSettings(value: unknown): KeyboardSettings {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   // No version field is version 1. Read once, saved back as the current version.
   const saved = data.bindingsVersion === bindingsVersion ? data.bindings
-    : data.bindingsVersion === 2 ? migrateBindingsV2(data.bindings) : migrateBindingsV2(migrateBindingsV1(data.bindings), true)
+    : data.bindingsVersion === 3 ? migrateBindingsV3(data.bindings)
+    : migrateBindingsV3(data.bindingsVersion === 2 ? migrateBindingsV2(data.bindings) : migrateBindingsV2(migrateBindingsV1(data.bindings), true))
   return {
     bindingsVersion,
     preset: data.preset === 'keyboard' ? 'keyboard' : 'mouse',

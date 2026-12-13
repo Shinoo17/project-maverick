@@ -12,6 +12,7 @@ import { drawnReticle, gunMountOf, solveGun, type GunMount } from '../combat/gun
 import { rangeShare } from '../combat/aimAssist'
 import { applyGunAssist, createGunAssist, gunAssistTuning, handShare, resetGunAssist, stepGunAssist } from '../combat/gunAssist'
 import { StateAircraft } from '../control/controlAircraft'
+import { approachAim } from '../arcadeCore/landing'
 import { defaultMouseSettings, type MouseSettings } from '../control/mouseSettings'
 import { levelOffset } from '../control/levelView'
 import { actionForCode, defaultKeyboardSettings, missileSelectActions, type FlightAction, type KeyboardSettings } from './keyBindings'
@@ -123,6 +124,7 @@ export class FlightInput {
   // Prototype assist: the carry this tick (rad/s, world, weighted), and the aim turned ahead along it for the instructor.
   private readonly carryNow = new Vector3()
   private readonly ahead = new Vector3()
+  private readonly approach = new Vector3()
 
   /** Keyboard axes and what the aircraft flies (example: FlightControls → ControlMixer). */
   readonly controls = new FlightControls()
@@ -141,6 +143,7 @@ export class FlightInput {
   private launch = false
   // A countermeasure salvo pressed since the last command (F).
   private dispense = false
+  private gear = false
   private actionId = 1
   // Afterburner/airbrake/PSM switched on by a toggle-mode key press.
   private readonly latched = new Set<FlightAction>()
@@ -173,6 +176,7 @@ export class FlightInput {
     if (slot >= 0) this.select = slot
     if (bound?.action === 'fireMissile') this.launch = true
     if (bound?.action === 'countermeasure') this.dispense = true
+    if (bound?.action === 'gear') this.gear = true
     if (bound && (bound.action === 'afterburner' || bound.action === 'airbrake' || bound.action === 'psm') && this.keyboard[bound.action] === 'toggle') {
       if (this.latched.has(bound.action)) this.latched.delete(bound.action)
       else this.latched.add(bound.action)
@@ -220,7 +224,7 @@ export class FlightInput {
   /** The surface has taken the pointer: the aim starts on the nose. */
   engage() { this.resync = true }
   clear() {
-    this.mouseGun = false; this.nextTarget = false; this.select = null; this.launch = false; this.dispense = false
+    this.mouseGun = false; this.nextTarget = false; this.select = null; this.launch = false; this.dispense = false; this.gear = false
     this.held.clear(); this.latched.clear(); this.controls.reset(); this.stepTick = -1; this.resync = true
     this.pose = null; this.look = { yaw: 0, pitch: 0 }; this.viewAway = false; this.lookWasHeld = this.lookReleased = false; this.gunTracking = false; this.aimHeld = false; this.target = null; this.cursor.px = this.cursor.py = 0; this.cursorRay = null; this.lensFov = 0; resetInstructor(this.instructor)
     resetGunAssist(this.gunAssist); this.leadPixel = null; this.handPx = 0; this.cursorCarry.set(0, 0, 0); this.cursorFeed = 0
@@ -422,6 +426,8 @@ export class FlightInput {
     let aim = this.mixer.aim.dir
     const turn = this.carryNow.length() * gunAssistTuning.aheadSeconds
     if (turn > 1e-9) aim = this.ahead.copy(aim).applyAxisAngle(this.scratch.copy(this.carryNow).normalize(), turn)
+    // Gear down on the approach the flight path, not the nose, goes onto the aim (landing.ts).
+    aim = approachAim(pose, aim, this.approach)
     return instruct(this.instructor, aim, pose, { pitch: lim.x, yaw: lim.y, roll: lim.z }, dt, this.controls.rollAxis.active, this.takeHandAside())
   }
 
@@ -447,6 +453,7 @@ export class FlightInput {
     if (this.select !== null) { c.actions.push({ id: this.actionId++, type: 'select-secondary', slot: this.select }); this.select = null }
     if (this.launch) { this.launch = false; c.actions.push({ id: this.actionId++, type: 'fire-missile' }) }
     if (this.dispense) { this.dispense = false; c.actions.push({ id: this.actionId++, type: 'countermeasure' }) }
+    if (this.gear) { this.gear = false; c.actions.push({ id: this.actionId++, type: 'gear' }) }
     this.lastCommand = c
     return c
   }

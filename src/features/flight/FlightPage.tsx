@@ -344,7 +344,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}
         loadout={loadout} onLoadout={value => chooseOpponent(drone, bot, value)}
         spawn={practicePreset} onSpawn={value => { setPracticePreset(value as PracticePreset); resetFlight(value as PracticePreset) }}
-        spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[]).map(id => { const [name, detail] = t(`spawn_${id}`).split(' · '); return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail } })}>
+        spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[]).filter(id => id !== 'runway' || (flightCore === 'arcade' && !!getMap(mapId).world?.airfield)).map(id => { const [name, detail] = t(`spawn_${id}`).split(' · '); return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail } })}>
         {/* Developer tools: the LAB drawer, not part of the sortie setup. */}
         <>
           <div className="flight-lab-grid">

@@ -15,6 +15,7 @@ import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import { readFlight } from '../../game/flight/readout'
 import { rangeElevation } from '../../content/maps/saltwind'
 import { islandElevation } from '../../content/maps/archipelago'
+import { gearClearance } from '../../game/arcadeCore/landing'
 import { flightEdge } from '../../game/flight/flightEdge'
 import { machNumber } from '../../render/vapor/atmosphere'
 import { burnerStatus, flightAttitude } from './telemetry'
@@ -43,7 +44,7 @@ const MAX_PIXEL_RATIO = 2
 const zero = { x: 0, y: 0, z: 0 }
 const standby: GlassState = {
   live: false, camera: null, position: zero, forward: { x: 1, y: 0, z: 0 }, right: { x: 0, y: 0, z: 1 }, velocity: zero, speed: 0, mach: 0, altitude: 0, heading: null, pitch: 0, bank: null,
-  verticalSpeed: 0, aoa: 0, gLoad: 1, power: 0, groundClearance: 0, edge: 0, burnerReserve: 0, burnerSeconds: 0, burnerState: 'ready', airbrake: false, highG: false, psm: false,
+  verticalSpeed: 0, aoa: 0, gLoad: 1, power: 0, groundClearance: 0, edge: 0, burnerReserve: 0, burnerSeconds: 0, burnerState: 'ready', airbrake: false, gear: null, highG: false, psm: false,
   regime: 'NORMAL', incidence: 0, alphaNormal: 20, alphaCritical: 30, alphaLimit: 20, alphaMax: 90, gunnery: null, seeker: null, missileWarning: null, aim: null, contacts: [], iff: [], targetId: null,
 }
 
@@ -64,11 +65,12 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
     speed, mach: machNumber(speed / 3.6, altitude),
     altitude, heading: attitude.heading, pitch: attitude.pitch, bank: attitude.bank,
     verticalSpeed: velocity.y, aoa: flight.noseVelocityDeg, gLoad: flight.g, power: flight.power,
-    groundClearance: Math.max(0, altitude - terrain),
+    // With the gear locked down, the wheels' height: 0 on the runway.
+    groundClearance: Math.max(0, altitude - terrain - (state.landing && state.landing.gear >= 1 ? gearClearance(state.aircraftId).wheels : 0)),
     // On a map without an edge only the altitude ceiling is left.
     edge: Math.max(0, flightEdge(state, position)),
     burnerReserve: flight.burner.reserve, burnerSeconds: flight.burner.seconds, burnerState: flight.burner.status,
-    airbrake: flight.airbrake > 0.1, highG: flight.gAllowance > 1.06, psm: label === 'HIGH_AOA' || label === 'POST_STALL' || label === 'RECOVERING',
+    airbrake: flight.airbrake > 0.1, gear: state.landing?.gear ?? null, highG: flight.gAllowance > 1.06, psm: label === 'HIGH_AOA' || label === 'POST_STALL' || label === 'RECOVERING',
     regime: label, incidence: flight.incidenceDeg * flight.angleConfidence, alphaNormal: flight.alphaBandDeg.normal, alphaCritical: flight.alphaBandDeg.critical,
     alphaLimit: flight.alphaLimitDeg, alphaMax: flight.alphaBandDeg.max, gunnery: gunnery ?? null, seeker: seeker ?? null, missileWarning: warning ?? null, aim: aim ?? null,
     contacts: radar?.contacts.filter(contact => !contact.friendly).map(({ bearing, painted, locked }) => ({ bearing, painted, locked })) ?? [],

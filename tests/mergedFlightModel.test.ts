@@ -8,6 +8,8 @@ import { buildFlightModel } from '../src/render/aircraft/flightModel'
 import { buildMergedFlightModel, mergeStaticParts } from '../src/render/aircraft/mergedFlightModel'
 import { createFlightRig } from '../src/render/aircraft/flightRig'
 import { bayDoorNodes } from '../src/render/aircraft/bayDoors'
+import { createLandingGear, gearNodes } from '../src/render/aircraft/landingGear'
+import { gearClearance } from '../src/game/arcadeCore/landing'
 
 // The GLBs without textures (node has no image decoder); materials are kept, they decide the merge.
 const assets = new Map<string, { scene: Object3D; animations: AnimationClip[] }>()
@@ -68,7 +70,8 @@ describe('merged flight model (bots, drone, wrecks)', () => {
       expect(after.length).toBeLessThanOrEqual(materials.size * 2)
       expect(after.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0))
         .toBe(before.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0))
-      const box = (root: Object3D) => new Box3().setFromObject(root)
+      // What is drawn: the Su-57's down gear set stays in the original, hidden (landingGear.ts).
+      const box = (root: Object3D) => { root.updateMatrixWorld(true); const bounds = new Box3(); root.traverseVisible(object => { if (object instanceof Mesh) bounds.expandByObject(object) }); return bounds }
       const [from, to] = [box(original), box(merged)]
       expect(to.min.distanceTo(from.min)).toBeLessThan(1e-3)
       expect(to.max.distanceTo(from.max)).toBeLessThan(1e-3)
@@ -101,5 +104,22 @@ describe('merged flight model (bots, drone, wrecks)', () => {
     // A second call (StrictMode) finds nothing left to merge.
     expect(mergeStaticParts(model, moving)).toEqual([])
     expect(drawn().length).toBe(after.length)
+  })
+
+  for (const entry of aircraft) it(`${entry.id}: the landing gear stays unmerged, lowers to the clearance the simulation lands on`, () => {
+    const asset = assets.get(entry.id)!, model = buildFlightModel(asset, entry)
+    const lowest = () => { model.updateMatrixWorld(true); const bounds = new Box3(); model.traverseVisible(object => { if (object instanceof Mesh && object.layers.mask !== 0) bounds.expandByObject(object) }); return bounds.min.y }
+    const stowed = lowest()
+    const rig = createFlightRig(model, entry.id)
+    mergeStaticParts(model, [...rig.moving, ...bayDoorNodes(model, asset.animations, entry.id), ...gearNodes(model, asset.animations, entry.id)])
+    const gear = createLandingGear(model, asset.animations, entry.id)!
+    expect(gear).not.toBeNull()
+    expect(lowest()).toBeCloseTo(stowed, 3)
+    gear.update(1)
+    // Model frame = world metres (the flight model is already at flight scale).
+    expect(-lowest()).toBeCloseTo(gearClearance(entry.id).wheels, 1)
+    expect(-stowed).toBeCloseTo(gearClearance(entry.id).belly, 1)
+    gear.update(0)
+    expect(lowest()).toBeCloseTo(stowed, 3)
   })
 })

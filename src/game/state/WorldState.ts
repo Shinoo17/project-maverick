@@ -18,6 +18,7 @@ import type { BotState } from '../bot/botPilot'
 import type { FlightCoreId } from '../flight/core'
 import type { CoreFlightState } from '../flightCore/state'
 import type { ArcadeFlightState } from '../arcadeCore/step'
+import type { AirfieldSurface, LandingState } from '../arcadeCore/landing'
 import type { Team } from '../match/config'
 import type { MatchState } from '../match/match'
 
@@ -74,6 +75,10 @@ export interface AircraftState {
   boundless?: boolean
   /** Coastal terrain and square flight area. */
   islands?: true
+  /** The map's airfield (MapDefinition.world.airfield), on the arcade core: where the jet can land. */
+  airfield?: AirfieldSurface
+  /** Landing gear and ground roll (src/game/arcadeCore/landing.ts); set with `airfield`. */
+  landing?: LandingState
   /** Why the aircraft stopped: shot down, hit the ground, or left the range. Set with `alive = false`. */
   stopReason?: 'weapon' | 'terrain' | 'boundary'
   /** Hit points, 0 to AIRCRAFT_HP (src/game/combat/damage.ts). */

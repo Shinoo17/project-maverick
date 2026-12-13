@@ -1,9 +1,19 @@
+import type { AirfieldSurface } from '../../game/arcadeCore/landing'
 import { nearbyRocks, rockHeight } from './karsts'
 export { karsts } from './karsts'
 import { fbm, noise } from './terrainNoise'
 
 // Metres. North +X, east +Z. The outer five kilometres on each side are open water.
 export const airfield = { x: -720, z: -1400, height: 8, length: 2800, width: 60 }
+/** The airfield as the arcade core lands on it (landing.ts). The field is the flat strip
+ * islandElevation levels to `airfield.height` (strip ≤ 25 below); the takeoff starts 60 m in from
+ * the north threshold, rolling south (+Z). */
+export const airfieldSurface: AirfieldSurface = {
+  height: airfield.height,
+  runway: { x0: airfield.x - airfield.width / 2, x1: airfield.x + airfield.width / 2, z0: airfield.z - airfield.length / 2, z1: airfield.z + airfield.length / 2 },
+  field: { x0: airfield.x - 125, x1: airfield.x + 435, z0: airfield.z - 1530, z1: airfield.z + 1530 },
+  start: { x: airfield.x, z: airfield.z - airfield.length / 2 + 60, headingDeg: 180 },
+}
 export const station = { x: 880, z: -120, height: 236 }
 export const harbour = { x: 160, z: -3680, height: 5 }
 export const gridStep = 20
@@ -170,5 +180,9 @@ export const buildings = [
 
 export function hitsIsland(x: number, y: number, z: number) {
   if (y <= islandElevation(x, z, y + 3) + 3) return true
+  return hitsBuilding(x, y, z)
+}
+/** The base's buildings alone: over the airfield the ground itself is the landing gear's (landing.ts). */
+export function hitsBuilding(x: number, y: number, z: number) {
   return buildings.some(b => y <= b.y + b.h + 3 && Math.abs(x - b.x) <= b.dx && Math.abs(z - b.z) <= b.dz)
 }

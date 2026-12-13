@@ -3,6 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../../game/state/WorldState'
 import { flightEdge } from '../../game/flight/flightEdge'
 import { islandElevation } from '../../content/maps/archipelago'
+import { gearWarning, landingConfigured } from '../../game/arcadeCore/landing'
 
 const degrees = 180 / Math.PI
 export const wrapHeading = (value: number) => (value % 360 + 360) % 360
@@ -11,6 +12,11 @@ export function flightWarning(state: AircraftState | null) {
   if (!state || !state.alive) return null
   // 1.5 km inside the edge; a map without one warns only near the ceiling.
   if (flightEdge(state) < 1500) return 'boundaryWarning'
+  // Take off and landing (doc 24): on the wheels a hint, and the gear warning outranks low altitude,
+  // which says nothing to a jet set up to land.
+  if (state.landing?.onGround) return 'groundRoll'
+  if (gearWarning(state)) return 'gearWarning'
+  if (landingConfigured(state)) return null
   if (state.position.y < 100 + (state.islands ? islandElevation(state.position.x, state.position.z, state.position.y) : 0)) return 'lowAltitude'
   const flight = readFlight(state), label = flight.regime
   // Phase 4.5 treats active high-AoA input (including roll) as intentional drift,
@@ -28,12 +34,12 @@ export function flightWarning(state: AircraftState | null) {
 }
 
 /*
-Terrain and the boundary end the flight: they blink. Stall, recovery and low-energy plates are
+Terrain, the boundary and the gear warning end the flight: they blink. Stall, recovery and low-energy plates are
 advisories: steady, and held briefly after their condition clears, so a label crossing its
 threshold does not flicker the plate at the 10 Hz telemetry rate.
 */
 export type FlightWarning = NonNullable<ReturnType<typeof flightWarning>>
-export const warningSeverity = (warning: FlightWarning) => warning === 'boundaryWarning' || warning === 'lowAltitude' ? 'hazard' : 'advisory'
+export const warningSeverity = (warning: FlightWarning) => warning === 'boundaryWarning' || warning === 'lowAltitude' || warning === 'gearWarning' ? 'hazard' : 'advisory'
 export const ADVISORY_HOLD_MS = 800
 export interface HeldWarning { warning: FlightWarning | null; until: number }
 export function holdWarning(shown: HeldWarning, next: FlightWarning | null, now: number): HeldWarning {

@@ -220,14 +220,27 @@ describe('saved settings', () => {
   })
 
   it('migrates bindings to version 3: the coordinated turn keys become the second roll keys', () => {
-    const v2 = parseKeyboardSettings({ bindingsVersion: 2, bindings: { ...defaultBindings, rollLeft: ['KeyA', null], rollRight: ['KeyD', null], turnLeft: ['ArrowLeft', null], turnRight: ['ArrowRight', null] } })
-    expect(v2.bindingsVersion).toBe(3)
+    const v2 = parseKeyboardSettings({ bindingsVersion: 2, bindings: { ...defaultBindings, rollLeft: ['KeyA', null], rollRight: ['KeyD', null], turnLeft: ['ArrowLeft', null], turnRight: ['ArrowRight', null], aimLimit: ['KeyG', null], gear: undefined } })
+    expect(v2.bindingsVersion).toBe(4)
     expect(v2.bindings.rollLeft).toEqual(['KeyA', 'ArrowLeft']); expect(v2.bindings.rollRight).toEqual(['KeyD', 'ArrowRight'])
-    expect(v2.bindings.inputMode).toEqual(['KeyM', null]); expect(v2.bindings.aimLimit).toEqual(['KeyG', null])
+    expect(v2.bindings.inputMode).toEqual(['KeyM', null]); expect(v2.bindings.aimLimit).toEqual(['KeyL', null]); expect(v2.bindings.gear).toEqual(['KeyG', null])
     // A turn key the player moved elsewhere is not taken.
     const moved = parseKeyboardSettings({ bindingsVersion: 2, bindings: { ...defaultBindings, rollLeft: ['KeyA', null], turnLeft: ['KeyZ', null], countermeasure: ['ArrowLeft', null] } })
     expect(moved.bindings.rollLeft).toEqual(['KeyA', 'KeyZ']); expect(moved.bindings.countermeasure[0]).toBe('ArrowLeft')
     // A version 1 save gets the arrows back as roll keys.
     expect(parseKeyboardSettings({ bindings: { rollLeft: ['KeyA', 'ArrowLeft'], rollRight: ['KeyD', 'ArrowRight'], airbrake: ['Space', null] } }).bindings.rollLeft).toEqual(['KeyA', 'ArrowLeft'])
+  })
+
+  it('migrates bindings to version 4: G becomes the landing gear, Aim limited / free moves to L', () => {
+    const { gear: _, ...v3Defaults } = defaultBindings
+    const v3 = parseKeyboardSettings({ bindingsVersion: 3, bindings: { ...v3Defaults, aimLimit: ['KeyG', null] } })
+    expect(v3.bindingsVersion).toBe(4)
+    expect(v3.bindings.aimLimit).toEqual(['KeyL', null]); expect(v3.bindings.gear).toEqual(['KeyG', null])
+    // L already taken: the aim toggle empties rather than steal it; G still goes to the gear.
+    const taken = parseKeyboardSettings({ bindingsVersion: 3, bindings: { ...v3Defaults, aimLimit: ['KeyG', null], countermeasure: ['KeyL', null] } })
+    expect(taken.bindings.aimLimit).toEqual([null, null]); expect(taken.bindings.countermeasure[0]).toBe('KeyL'); expect(taken.bindings.gear).toEqual(['KeyG', null])
+    // A player who moved the aim toggle keeps it; one who put G elsewhere keeps G there, and the gear starts unbound.
+    const own = parseKeyboardSettings({ bindingsVersion: 3, bindings: { ...v3Defaults, aimLimit: ['KeyH', null], fireGun: ['KeyG', null] } })
+    expect(own.bindings.aimLimit).toEqual(['KeyH', null]); expect(own.bindings.fireGun[0]).toBe('KeyG'); expect(own.bindings.gear).toEqual([null, null])
   })
 })

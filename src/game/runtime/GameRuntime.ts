@@ -33,7 +33,8 @@ import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
-import { airfield, hitsIsland } from '../../content/maps/archipelago'
+import { airfield, hitsBuilding, hitsIsland } from '../../content/maps/archipelago'
+import { createLandingState, groundStart, inRect, toggleGear } from '../arcadeCore/landing'
 import { hitsRange } from '../../content/maps/saltwind'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
@@ -108,7 +109,17 @@ export class GameRuntime {
   private createWorld(): WorldState {
     if (this.config.match) return this.createMatchWorld()
     const spawn = practiceSpawns[this.preset]
+    // The runway start needs the arcade core and an airfield; elsewhere it is the free flight spawn.
+    const field = this.config.flightCore === 'arcade' ? this.mapWorld.airfield : undefined
+    const onRunway = this.preset === 'runway' && field !== undefined
     const aircraft = this.config.aircraftIds.map((aircraftId, index) => {
+      if (onRunway && index === 0) {
+        const entity = this.createAircraft(`aircraft-${index + 1}`, aircraftId, { x: 0, y: 0, z: 0 }, 0)
+        groundStart(entity, field)
+        entity.landing = createLandingState(true)
+        entity.arcadeFlight = createArcadeFlight(entity)
+        return entity
+      }
       const position = this.mapWorld.islands
         ? { x: airfield.x, y: spawn.altitude, z: airfield.z - airfield.length / 2 - 1500 + index * 40 }
         : { x: index * 40, y: spawn.altitude, z: 0 }
@@ -220,6 +231,8 @@ export class GameRuntime {
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
       ...(this.mapWorld.islands ? { islands: true as const } : {}),
+      // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.
+      ...(this.mapWorld.airfield && this.config.flightCore === 'arcade' && !this.config.match && id.startsWith('aircraft-') ? { airfield: structuredClone(this.mapWorld.airfield), landing: createLandingState(false) } : {}),
       ...(this.mapWorld.boundless ? { boundless: true } : {}),
       stores: fullArmament(getAircraft(aircraftId)), gun: createGunState(gunOf(aircraftId).weapon.id),
       position,
@@ -278,12 +291,13 @@ export class GameRuntime {
         safe.gunHeld = command.gunHeld === true
         safe.psm = command.psm === true
         triggers.set(entity.id, safe.gunHeld)
-        safe.actions = Array.isArray(command.actions) ? command.actions.filter(action => action?.type === 'next-target' || action?.type === 'fire-missile' || action?.type === 'countermeasure' || action?.type === 'select-secondary' && Number.isInteger(action.slot)) : []
+        safe.actions = Array.isArray(command.actions) ? command.actions.filter(action => action?.type === 'next-target' || action?.type === 'fire-missile' || action?.type === 'countermeasure' || action?.type === 'gear' || action?.type === 'select-secondary' && Number.isInteger(action.slot)) : []
         for (const action of safe.actions) {
           if (action.type === 'next-target') nextTarget.add(entity.id)
           else if (action.type === 'select-secondary') selects.set(entity.id, action.slot)
           else if (action.type === 'fire-missile') launches.add(entity.id)
           else if (action.type === 'countermeasure') dispenses.add(entity.id)
+          else if (action.type === 'gear' && entity.landing) toggleGear(entity.landing)
         }
         // A match holds fire in the countdown, after the end and under spawn protection; a fire
         // press late enough in the protection ends it (match.ts mayFire). The command track keeps
@@ -299,7 +313,9 @@ export class GameRuntime {
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
           // Test the rendered surface after each physics substep, on every flight core.
           const { x, y, z } = entity.position
-          if (entity.alive && ((this.mapWorld.canyon && hitsRange(x, y, z)) || (this.mapWorld.islands && hitsIsland(x, y, z)))) {
+          // Over the airfield the flight core's landing gear judges the ground (arcadeCore/landing.ts); buildings still stand.
+          const overField = entity.airfield !== undefined && inRect(entity.airfield.field, x, z)
+          if (entity.alive && ((this.mapWorld.canyon && hitsRange(x, y, z)) || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
           if (entity.id !== 'aircraft-1' || match) continue

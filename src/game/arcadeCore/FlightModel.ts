@@ -539,6 +539,11 @@ export class FlightModel {
     vel.applyAxisAngle(axis.normalize(), angle).multiplyScalar(1 - (PSM.engine.abSwingLoss * angle) / Math.PI);
   }
 
+  /** This project's (not in the example): the engine spool on the ground, where `step` does not run (landing.ts). */
+  stepSpool(c: ControlState, dt: number): void {
+    this.updateSpool(c, dt);
+  }
+
   /**
    * Spool toward the power the controls ask for; outside NORMAL at least
    * military power (unless S is held) so thrust vectoring has thrust to work
