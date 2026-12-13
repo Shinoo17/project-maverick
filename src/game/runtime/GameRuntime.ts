@@ -35,7 +35,7 @@ import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
 import { airfield, hitsBuilding, hitsIsland } from '../../content/maps/archipelago'
 import { createLandingState, groundStart, inRect, toggleGear } from '../arcadeCore/landing'
-import { hitsRange } from '../../content/maps/saltwind'
+import { hitsRange, hitsRangeStructure } from '../../content/maps/saltwind'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
 import { slotId, type MatchSlot } from '../match/config'
@@ -315,7 +315,8 @@ export class GameRuntime {
           const { x, y, z } = entity.position
           // Over the airfield the flight core's landing gear judges the ground (arcadeCore/landing.ts); buildings still stand.
           const overField = entity.airfield !== undefined && inRect(entity.airfield.field, x, z)
-          if (entity.alive && ((this.mapWorld.canyon && hitsRange(x, y, z)) || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
+          const range = this.mapWorld.canyon && (overField ? hitsRangeStructure(x, y, z) : hitsRange(x, y, z))
+          if (entity.alive && (range || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
           if (entity.id !== 'aircraft-1' || match) continue

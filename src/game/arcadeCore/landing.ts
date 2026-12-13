@@ -9,7 +9,7 @@ import type { FlightModel } from './FlightModel'
 Take off and landing on the arcade core (docs/game-design/24-takeoff-landing.md).
 
 A map with an airfield (MapDefinition.world.airfield) has a flat field at one height, and a
-runway on it. Aircraft on such a map carry the field (AircraftState.airfield) and their landing
+runway on it, along X or along Z (runwayAlongX: its longer side). Aircraft on such a map carry the field (AircraftState.airfield) and their landing
 gear (AircraftState.landing).
 
 In the air nothing changes until the jet comes down to the field: then the gear and the
@@ -30,7 +30,7 @@ export interface Rect { x0: number; x1: number; z0: number; z1: number }
 /** A map's airfield: the flat field at `height`, the runway on it, and where a takeoff starts. */
 export interface AirfieldSurface {
   height: number
-  /** Where touchdowns are allowed. */
+  /** Where touchdowns are allowed. Its longer side is the runway's direction. */
   runway: Rect
   /** Flat ground that holds a rolling jet (contains the runway). */
   field: Rect
@@ -131,6 +131,9 @@ export const GEAR_WARNING = {
   /** Sink rate (m/s) that counts as descending. */
   sink: 1,
 }
+/** The runway runs along X (true) or along Z: its longer side. */
+export const runwayAlongX = (r: Rect) => r.x1 - r.x0 > r.z1 - r.z0
+
 /** Metres from (x, z) to the nearest point of `r` (0 inside). */
 export const rectDistance = (r: Rect, x: number, z: number) =>
   Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1))
@@ -233,7 +236,9 @@ export function checkContact(fm: FlightModel, landing: LandingState, field: Airf
   const c = gearClearance(aircraftId)
   if (y > field.height + (locked ? c.wheels : c.belly)) return 'air'
   const r0 = field.runway
-  if (!locked || x < r0.x0 - TOUCHDOWN_SIDE_MARGIN || x > r0.x1 + TOUCHDOWN_SIDE_MARGIN) return 'crash'
+  // Beside the runway (across it, past the margin) is a crash; before or past its ends, on the field, is not.
+  const [across, low, high] = runwayAlongX(r0) ? [z, r0.z0, r0.z1] : [x, r0.x0, r0.x1]
+  if (!locked || across < low - TOUCHDOWN_SIDE_MARGIN || across > high + TOUCHDOWN_SIDE_MARGIN) return 'crash'
   fm.forward(f); fm.right(r); fm.up(u)
   const pitch = Math.asin(clamp(f.y, -1, 1)) / DEG2RAD
   const bank = Math.atan2(-r.y, u.y) / DEG2RAD

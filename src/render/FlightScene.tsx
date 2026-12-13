@@ -44,6 +44,8 @@ import { FlightWeather } from './weather/FlightWeather'
 import { MapEnvironment } from './maps/MapEnvironment'
 import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
+import { islandElevation } from '../content/maps/archipelago'
+import { rangeElevation } from '../content/maps/saltwind'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
 import { bayDoorNodes, createBayDoors, type BayDoors } from './aircraft/bayDoors'
@@ -123,7 +125,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     return () => { gear?.dispose(); landingGear.current = null }
   }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
-  const glidePath = useMemo(createGlidePath, [])
+  // The frames stop short of the map's ground: Sea & Islands' or Saltwind's (the two maps with an airfield).
+  const glidePath = useMemo(() => createGlidePath(saltwind ? (x, z, y) => rangeElevation(x, y, z) : islandElevation), [saltwind])
   const effects = useMemo(createCombatEffects, [])
   const wreckModels = useRef<WreckModels>({})
   // In a match: the enemy drawn on the drone's view in its own paint, and a wreck model for every

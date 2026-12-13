@@ -1,4 +1,5 @@
 import type { MapDefinition } from './types'
+import { airfieldSurface } from './saltwind'
 
 /** The Saltwind training range: the one hand-made map. No edge; a 17.5 km canyon opens 3.5 km
  * straight ahead of the spawn, with two tunnels, five bridges and rock spires; three ring
@@ -8,7 +9,7 @@ export const flatRange: MapDefinition = {
   name: { en: 'Saltwind Range', th: 'สนามฝึก Saltwind' },
   info: { en: 'Salt lake · alpine coast · canyon courses', th: 'ทะเลสาบเกลือ · เทือกเขาริมฝั่ง · คอร์สหุบเขา' },
   flight: { scene: 'range' },
-  world: { boundless: true, canyon: true, courses: true },
+  world: { boundless: true, canyon: true, courses: true, airfield: airfieldSurface },
   // Five a side for 5v5: a line of three 6 km apart across the range's west half, facing each
   // other, and two more 500 m nearer the middle, between them. The canyon's mesa starts at x 2.8
   // km, so the points and the centre stay west of it; the combat bot's edge guard turns for the

@@ -11,7 +11,7 @@ import { DEG2RAD, FLIGHT, GUN_TRACK, SIM, psmProfileOf } from './config'
 import { Fcs, type ArcadeFcsData } from './Fcs'
 import { FlightModel, type ArcadeModelData } from './FlightModel'
 import { airData } from './aero'
-import { checkContact, cushion, gearDrag, stepAutoRetract, stepGear, stepGround } from './landing'
+import { checkContact, cushion, gearDrag, inRect, stepAutoRetract, stepGear, stepGround } from './landing'
 
 /*
 The 'arcade' flight core: example/flight-control's flight physics (FlightModel + Fcs + aero,
@@ -90,6 +90,7 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
   load(state, data)
   before.copy(fm.velocity)
   const landing = state.landing, field = state.airfield
+  const overField = (x: number, z: number) => !!landing && !!field && inRect(field.field, x, z)
   let crashed = false
   const steps = Math.max(1, Math.round(dt / SIM.fixedDt)), h = dt / steps
   for (let i = 0; i < steps; i++) {
@@ -127,7 +128,8 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
       if (contact === 'crash') { crashed = true; break }
       if (contact === 'landed') { fcs.load(FRESH_FCS); fm.setFcs('NORMAL', 0); airData(fm.velocity, fm.quaternion, fm.air); fm.stalled = false; fm.g = fm.liftG = 1 }
     }
-    if (fm.position.y <= 3) break
+    // The sea-level floor; over an airfield the gear and checkContact judge the ground instead.
+    if (fm.position.y <= 3 && !overField(fm.position.x, fm.position.z)) break
   }
 
   state.position = { x: fm.position.x, y: fm.position.y, z: fm.position.z }
@@ -140,7 +142,7 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
   data.model = fm.save(); data.fcs = fcs.save()
 
   if (crashed) { state.alive = false; state.stopReason = 'terrain' }
-  if (state.position.y <= 3 && !landing?.onGround) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
+  if (state.position.y <= 3 && !landing?.onGround && !overField(state.position.x, state.position.z)) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
   if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }

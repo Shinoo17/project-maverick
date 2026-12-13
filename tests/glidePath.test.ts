@@ -11,7 +11,7 @@ const jet = (z: number, y: number, gear: number, onGround = false) => ({
 
 describe('glide path guide', () => {
   it('shows only set up to land, in the air', () => {
-    const guide = createGlidePath()
+    const guide = createGlidePath(islandElevation)
     guide.update(jet(field.runway.z0 - 3000, 200, 1)); expect(guide.mesh.visible).toBe(true)
     guide.update(jet(field.runway.z0 - 3000, 200, 0.5)); expect(guide.mesh.visible).toBe(false)
     guide.update(jet(field.runway.z0 - 9000, 200, 1)); expect(guide.mesh.visible).toBe(false)
@@ -20,7 +20,7 @@ describe('glide path guide', () => {
   })
 
   it('frames sit on a 3° path to the aim point of the nearer end', () => {
-    const guide = createGlidePath()
+    const guide = createGlidePath(islandElevation)
     const centreY = (gate: number) => { const p = guide.mesh.geometry.attributes.position; let y = 0; for (let k = 0; k < 8; k++) y += p.getY(gate * 8 + k); return y / 8 }
     const gateZ = (gate: number) => guide.mesh.geometry.attributes.position.getZ(gate * 8)
     const base = field.height + gearClearance('f22').wheels, tan = Math.tan(GLIDE.slopeDeg * Math.PI / 180)

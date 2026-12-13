@@ -13,6 +13,7 @@ MASTER_PLAN เดิมตัด takeoff/landing ออกจาก MVP เอ�
 | TL-D3 | ล้อ | กด G กาง/เก็บ มีคำเตือน GEAR บน HUD เมื่อต่ำ + ช้า + ล้อยังเก็บ ลงจอดล้อเก็บ = ตก |
 | TL-D4 | ปุ่ม | G = ล้อ, aimLimit ย้ายจาก G ไป L (bindingsVersion 3 → 4 ย้ายเฉพาะคนที่ยังใช้ค่าเดิม) |
 | TL-D6 | ล้อเก็บเอง | 2026-12-13: หลัง liftoff 2.5 s ล้อเก็บเอง (เมื่อล้อสูงเหนือลานบิน ≥ 8 m) กด G เองในช่วงนั้น = ยกเลิก แตะพื้นอีกครั้ง = ยกเลิก |
+| TL-D7 | Saltwind | 2026-12-13: ลงจอดได้ที่ Saltwind ด้วย รันเวย์ 1,400 × 65 m แนว X (x −100..1300, z ±32.5) สูง 0 m; field = verge z ±236 + overrun 500 m ต่อปลาย (x −600..1800); เกิดบนรันเวย์ปลายตะวันตก x −40 หันตะวันออก (หัวไปทางหุบเขา) |
 | TL-D5 | Flow | Free flight เพิ่มจุดเกิด "รันเวย์" ในแผง Spawn ลงจอดได้ทุกเมื่อ หยุดนิ่งแล้วบินขึ้นต่อได้ ยังไม่มีคะแนน |
 
 ## ขอบเขต
@@ -75,4 +76,16 @@ MASTER_PLAN เดิมตัด takeoff/landing ออกจาก MVP เอ�
 
 - ยังไม่ได้ลงจอดจริงด้วยมือใน browser (automation ทำ pointer lock ไม่ได้) ทดสอบด้วย sim tests ที่บินผ่าน FlightInput แทน (`tests/landingApproach.test.ts`)
 - มุมกล้อง chase อยู่สูง มองไม่เห็นล้อ: ยังไม่มีมุมกล้องต่ำ/ข้างสำหรับดูล้อ
-- เสียงล้อ/ยาง, ฝุ่นควันตอนแตะพื้น, ILS บน HUD, ล้อ bot, Saltwind
+- เสียงล้อ/ยาง, ฝุ่นควันตอนแตะพื้น, ILS บน HUD, ล้อ bot
+
+## Saltwind (TL-D7)
+
+รันเวย์อยู่ระดับพื้น (0 m) ต่างจาก Sea & Islands (8 m) และวางแนว X แทนแนว Z สิ่งที่ต้องแก้:
+
+- แนวรันเวย์ดูจากด้านยาวของ `runway` (`runwayAlongX`): `checkContact` เช็กขอบข้างตามแกนขวาง, `glidePath` วางกรอบตามแกนยาว
+- พื้นทะเล y ≤ 3 m ใน `arcadeCore/step.ts` ไม่นับเหนือ field: Su-57 สูงบนล้อแค่ 2.91 m จะตายทันทีหลังขึ้นบินและแตะพื้นไม่ได้เลย
+- ชนพื้นใน `GameRuntime` เหนือ field เช็กแค่สิ่งก่อสร้าง (`hitsRangeStructure`: hangar, tower, solar, turbine) แบบเดียวกับ `hitsBuilding` ของ Islands
+- กรอบนำร่อนใช้ `rangeElevation` (ส่งเข้า `createGlidePath` จาก `FlightScene`) ฝั่งตะวันออกกรอบหยุดก่อนขอบหุบเขา
+- ระยะวิ่งขึ้นวัดจาก sim: 120–400 m (afterburner / dry) รันเวย์ 1,400 m พอ
+
+เทส: `tests/saltwindLanding.test.ts` ผ่าน `GameRuntime` ทั้ง F-22 และ Su-57

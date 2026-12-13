@@ -1,5 +1,6 @@
 import { CANYON, centreZ, floorRadius, hitsRock, mesaTop, ROCK_MARGIN, terrainHeight, tunnelAt } from './canyon'
 import { fbm, noise } from './terrainNoise'
+import type { AirfieldSurface } from '../../game/arcadeCore/landing'
 
 // Metres, +x down the runway. The last tiles are entirely sea. No flight boundary.
 export const CELL = 128
@@ -7,6 +8,18 @@ export const TILE = CELL * 32
 export const region = { west: -6 * TILE, east: 8 * TILE, north: -5 * TILE, south: 5 * TILE }
 export const solar = { x: 1350, z: -1200, height: 154 }
 export const hangars = [380, 550, 720]
+/**
+ * The airfield's runway: 1,400 × 65 m along +X at ground level, centred on (600, 0) (drawn in
+ * range/shaders.ts airfield()). The field is the playa it sits on: the grass verge across, and
+ * 500 m of flat salt past each end as overrun. The takeoff starts 60 m in from the west end,
+ * rolling east toward the canyon; the hangars and the tower stand on the field (hitsRangeStructure).
+ */
+export const airfieldSurface: AirfieldSurface = {
+  height: 0,
+  runway: { x0: -100, x1: 1300, z0: -32.5, z1: 32.5 },
+  field: { x0: -600, x1: 1800, z0: -236, z1: 236 },
+  start: { x: -40, z: 0, headingDeg: 90 },
+}
 export const turbines = Array.from({ length: 11 }, (_, i) => ({
   x: 1300 + 490 * i, z: 3510 + 490 * Math.cos(i * .64), height: 99 + i % 3 * 6,
 }))
@@ -91,8 +104,14 @@ export function rangeElevation(x: number, y: number, z: number) {
 export function hitsRange(x: number, y: number, z: number) {
   if (y > 2600) return false // upper bound on relief, including the 3 m margin
   if (hitsRock(x, y, z)) return true
+  if (y - ROCK_MARGIN <= landscape(x, z).height) return true
+  return hitsRangeStructure(x, y, z)
+}
+
+/** What stands on the range: the solar tower, the tower, the hangars, the wind turbines. Over the
+ * airfield this alone is tested: there the ground is the landing gear's (arcadeCore/landing.ts). */
+export function hitsRangeStructure(x: number, y: number, z: number) {
   const h = y - ROCK_MARGIN
-  if (h <= landscape(x, z).height) return true
   if (h <= solar.height && Math.hypot(x - solar.x, z - solar.z) <= 12) return true
   if (h <= 37 && Math.hypot(x - 960, z - 130) <= 10) return true
   if (h <= 24 && Math.abs(z - 178) <= 26 && hangars.some(at => Math.abs(x - at) <= 39)) return true
