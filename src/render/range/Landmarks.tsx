@@ -1,11 +1,14 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFrame, useThree } from '@react-three/fiber'
 import {
-  BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, InstancedMesh,
-  Matrix4, Mesh, MeshStandardMaterial,
+  AdditiveBlending, BoxGeometry, BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute,
+  InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, PlaneGeometry, ShaderMaterial, UniformsLib,
+  UniformsUtils, Vector3, type IUniform,
 } from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { hangars, landscape, solar, turbines } from '../../content/maps/saltwind'
+import { SUN_POSITION } from '../weather/FlightWeather'
+import { createSkyEnvironment } from '../aircraft/skyEnvironment'
 
 // Bake painted static pieces into one draw per site, so a distant site can
 // leave the frustum independently of the others.
@@ -60,23 +63,67 @@ function airfield() {
   return finish()
 }
 
+// Heliostats fill rings 2–14, 23 m apart, about 16 m apart along each ring, every other ring
+// staggered by half a step. The ground shader paints their shadows from the same layout
+// (heliostatShadow in range/shaders.ts): keep the two in step.
+const PIVOT = 5.6, RING = 23, SPACING = 16
+const heliostats = (() => {
+  const { x, z, height } = solar
+  const sun = new Vector3(...SUN_POSITION).normalize(), receiver = new Vector3(x, height - 10, z)
+  const up = new Vector3(0, 1, 0), at = new Vector3(), normal = new Vector3(), axis = new Vector3(), slope = new Vector3()
+  const list: { x: number; z: number; matrix: Matrix4 }[] = []
+  for (let ring = 2; ring <= 14; ring++) {
+    const radius = (ring + .5) * RING, count = Math.round(2 * Math.PI * radius / SPACING)
+    for (let i = 0; i < count; i++) {
+      const a = (i + .5 + ring % 2 * .5) * 2 * Math.PI / count
+      at.set(x + radius * Math.sin(a), PIVOT, z + radius * Math.cos(a))
+      // A mirror sends the sun to the receiver when its normal halves the angle between them.
+      normal.subVectors(receiver, at).normalize().add(sun).normalize()
+      // Azimuth-elevation drive: the tilt axis stays level.
+      axis.crossVectors(up, normal).normalize()
+      slope.crossVectors(axis, normal)
+      list.push({ x: at.x, z: at.z, matrix: new Matrix4().makeBasis(axis, normal, slope).setPosition(at) })
+    }
+  }
+  return list
+})()
+
 function solarField() {
-  const { box, tower, add, finish } = site()
+  const { box, tower, finish } = site()
   const { x, z, height } = solar
   tower(x, 0, z, 10, 6, height - 24, white)
   tower(x, height - 24, z, 6, 9, 6, steel)
-  tower(x, height - 18, z, 9, 9, 16, '#fff2c6')
   tower(x, height - 2, z, 10, 10, 2, steel)
   box(x, 5, z, 44, 10, 36, white)
-  // The outer rings of heliostats are in the ground material.
-  for (let ring = 2; ring <= 7; ring++) {
-    const radius = (ring + .5) * 23
-    for (let i = 0; i < ring * 8; i++) {
-      const a = (i + .5) * Math.PI / (ring * 4)
-      const mirror = new BoxGeometry(12, 1, 9).rotateX(-.42).rotateY(a)
-      add(mirror, x + radius * Math.sin(a), 4, z + radius * Math.cos(a), i % 3 ? '#52687d' : '#8ba3ab')
-    }
+  return finish()
+}
+
+// One heliostat in its own frame: +Y is the mirror normal, X the level tilt axis through
+// the pivot. 4 × 3 facets, each canted a little toward the centre, on a dark backing plate.
+function mirrorFacets() {
+  const facets: BufferGeometry[] = []
+  const cols = 4, rows = 3, w = 12 / cols, d = 9 / rows
+  for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+    const cx = (c + .5) * w - 6, cz = (r + .5) * d - 4.5
+    facets.push(new PlaneGeometry(w - .14, d - .14).rotateX(-Math.PI / 2)
+      .rotateZ(cx * .003).rotateX(-cz * .003).translate(cx, .58, cz))
   }
+  const geometry = mergeGeometries(facets)
+  facets.forEach(f => f.dispose())
+  return geometry
+}
+function pedestal() {
+  const { box, add, finish } = site()
+  box(0, .2, 0, 1.4, .4, 1.4, '#a9a395')
+  add(new CylinderGeometry(.24, .32, PIVOT - .4, 8), 0, (PIVOT - .4) / 2, 0, '#8d9396')
+  return finish()
+}
+function mirrorFrame() {
+  const { box, add, finish } = site()
+  box(0, .5, 0, 12.1, .1, 9.1, '#30373b')
+  for (const x of [-4.5, -1.5, 1.5, 4.5]) box(x, .3, 0, .16, .3, 8.6, steel)
+  add(new CylinderGeometry(.17, .17, 11.4, 8).rotateZ(Math.PI / 2), 0, 0, 0, steel)
+  box(0, 0, 0, .9, .8, .9, '#6c7479')
   return finish()
 }
 
@@ -100,10 +147,92 @@ function rotor() {
   return finish()
 }
 
-export function Landmarks() {
+// The receiver the mirrors aim at (height - 10): white-hot tube panels, dimmed as cloud
+// takes the sun. Unfogged in part, so it reads as a landmark through the haze.
+const receiverVertex = `#include <fog_pars_vertex>
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}`
+const receiverFragment = `#include <fog_pars_fragment>
+uniform float uSunlight;
+varying vec2 vUv;
+void main() {
+  float seam = smoothstep(.36,.5,abs(fract(vUv.x*72.)-.5));
+  float band = 1.-.4*pow(abs(vUv.y-.5)*2.,3.);
+  float ribs = 1.-.3*step(.92,fract(vUv.y*4.));
+  vec3 color = vec3(.96,.86,.66)*(.84+.16*(1.-seam))*band*ribs;
+  gl_FragColor = vec4(mix(vec3(.62,.58,.5),color,.3+.7*uSunlight),1.);
+  #include <fog_fragment>
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,color*(.3+.7*uSunlight),.2);
+}`
+// A faint camera-facing glare, drawn just in front of the receiver. It keeps a small
+// minimum size on screen, so the receiver still glints from a few kilometres out.
+const haloVertex = `uniform float uSunlight;
+varying vec2 vPos;
+varying float vStrength;
+void main() {
+  vPos = position.xy;
+  vec4 centre = modelViewMatrix * vec4(0.,0.,0.,1.);
+  centre.z += 14.;
+  float dist = -centre.z;
+  centre.xy += position.xy*max(28.,dist*.012);
+  vStrength = uSunlight*(.45+.55*smoothstep(150.,900.,dist));
+  gl_Position = projectionMatrix * centre;
+}`
+const haloFragment = `varying vec2 vPos;
+varying float vStrength;
+void main() {
+  float r = length(vPos);
+  float glow = exp(-r*r*9.)*.16 + exp(-r*26.)*.3;
+  gl_FragColor = vec4(vec3(1.,.82,.56)*glow*vStrength,1.);
+}`
+
+export function Landmarks({ sunlight }: { sunlight: IUniform<number> }) {
   const parts = useMemo(() => [airfield(), solarField(), windFarm()], [])
   const blades = useMemo(rotor, [])
   const material = useMemo(() => new MeshStandardMaterial({ vertexColors: true, roughness: .69 }), [])
+  const gl = useThree(state => state.gl)
+  // Built in the effect, not memoised: StrictMode's extra cleanup would leave a memoised
+  // environment map disposed, and the mirrors black.
+  const [field, setField] = useState<{ mirrors: InstancedMesh; frames: InstancedMesh; posts: InstancedMesh; receiver: Mesh; halo: Mesh } | null>(null)
+  useEffect(() => {
+    const sky = createSkyEnvironment(gl), facets = mirrorFacets(), frame = mirrorFrame(), post = pedestal()
+    // Near-polished metal reflecting the sky; the sun's highlight glints where it reaches the receiver.
+    const mirror = new MeshStandardMaterial({ color: '#c6d4de', metalness: 1, roughness: .07, envMap: sky, envMapIntensity: 1.15 })
+    const mirrors = new InstancedMesh(facets, mirror, heliostats.length)
+    const frames = new InstancedMesh(frame, material, heliostats.length)
+    const posts = new InstancedMesh(post, material, heliostats.length)
+    const tint = new Color(), cool = new Color('#b8cce0'), place = new Matrix4()
+    heliostats.forEach(({ x, z, matrix }, i) => {
+      mirrors.setMatrixAt(i, matrix); frames.setMatrixAt(i, matrix); posts.setMatrixAt(i, place.makeTranslation(x, 0, z))
+      // Slight differences in coating and dust between mirrors.
+      mirrors.setColorAt(i, tint.setScalar(1).lerp(cool, ((i * 7919) % 13) / 13 * .35))
+    })
+    for (const mesh of [mirrors, frames, posts]) { mesh.computeBoundingSphere(); mesh.computeBoundingBox() }
+    const receiver = new Mesh(new CylinderGeometry(9, 9, 16, 32, 1, true), new ShaderMaterial({
+      vertexShader: receiverVertex, fragmentShader: receiverFragment, fog: true, toneMapped: false,
+      uniforms: { ...UniformsUtils.clone(UniformsLib.fog), uSunlight: sunlight },
+    }))
+    receiver.position.set(solar.x, solar.height - 10, solar.z)
+    const halo = new Mesh(new PlaneGeometry(2, 2), new ShaderMaterial({
+      vertexShader: haloVertex, fragmentShader: haloFragment, uniforms: { uSunlight: sunlight },
+      transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false,
+    }))
+    halo.position.copy(receiver.position)
+    // Billboarded in the shader: the plane's own bounds say nothing about where it is drawn.
+    halo.frustumCulled = false; halo.renderOrder = 2
+    setField({ mirrors, frames, posts, receiver, halo })
+    return () => {
+      setField(null)
+      mirrors.dispose(); frames.dispose(); posts.dispose()
+      facets.dispose(); frame.dispose(); post.dispose(); mirror.dispose(); sky.dispose()
+      for (const mesh of [receiver, halo]) { mesh.geometry.dispose(); (mesh.material as ShaderMaterial).dispose() }
+    }
+  }, [gl, material, sunlight])
   const bladesRef = useRef<InstancedMesh>(null)
   const sites = useRef<Mesh[]>([])
   const matrix = useMemo(() => new Matrix4(), [])
@@ -115,6 +244,12 @@ export function Landmarks() {
       const sphere = mesh.geometry.boundingSphere!
       mesh.visible = sphere.center.distanceToSquared(camera.position) < (9800 + sphere.radius) ** 2
     })
+    if (field) {
+      // Frames and pedestals are lost in a pixel or two past 2.5 km; the mirrors carry on.
+      field.mirrors.visible = field.receiver.visible = field.halo.visible = sites.current[1].visible
+      field.frames.visible = field.posts.visible = field.mirrors.visible
+        && camera.position.distanceToSquared(field.mirrors.boundingSphere!.center) < 2500 ** 2
+    }
     rotors.visible = sites.current[2].visible
     if (!rotors.visible) return
     farm.forEach(({ x, y, z }, i) => {
@@ -130,6 +265,11 @@ export function Landmarks() {
     {parts.map((geometry, i) => <mesh key={i} ref={m => {
       if (m) { m.geometry.computeBoundingSphere(); sites.current[i] = m }
     }} geometry={geometry} material={material} />)}
+    {field && <primitive object={field.mirrors} />}
+    {field && <primitive object={field.frames} />}
+    {field && <primitive object={field.posts} />}
+    {field && <primitive object={field.receiver} />}
+    {field && <primitive object={field.halo} />}
     <instancedMesh ref={bladesRef} args={[blades, material, farm.length]} frustumCulled={false} />
   </>
 }

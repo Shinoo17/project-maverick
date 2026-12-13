@@ -227,11 +227,16 @@ vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, floa
   color *= (.98+base*.29+fleck*.35+(grain-.5)*.39+(fine.a-.5)*.12);
   float radial = length(p-uSolar.xy);
   if(radial<uSolar.w) {
-    float rings = abs(mod(radial,23.)-11.5);
-    float ray = abs(fract(atan(p.y-uSolar.y,p.x-uSolar.x)*3.82)-.5)*radial*.262;
-    float panel = rangeFill(rings-7.,fw)*smoothstep(5.,8.+fw,ray)*step(44.,radial)*rangeFill(radial-uSolar.z,fw);
+    // Heliostat shadows, from the layout in range/Landmarks.tsx: rings 23 m apart, about 16 m
+    // spacing along each ring, odd rings staggered half a step. Each falls ~3 m from its mirror, away from SUN_POSITION.
+    vec2 q = p-uSolar.xy+vec2(.93,2.8);
+    float qr = length(q), ring = floor(qr/23.);
+    float count = floor(6.2832*(ring+.5)*23./16.+.5);
+    float along = (fract(atan(q.x,q.y)/6.2832*count-.5-mod(ring,2.)*.5+.5)-.5)*6.2832*qr/count;
+    float shade = rangeFill(abs(along)-5.4,fw+.6)*rangeFill(abs(qr-(ring+.5)*23.)-3.6,fw+.6)
+      *step(1.5,ring)*step(ring,14.5);
     color = mix(color,vec3(.193,.153,.116),rangeFill(radial-389.,fw));
-    color = mix(color,vec3(.039,.086,.131)+.09*grain,panel);
+    color *= 1.-.42*shade;
     color *= 1.-.48*rangeFill(length((p-uSolar.xy+vec2(12.,38.))*vec2(1.,.25))-11.,fw);
   }
   if(abs(p.x-600.) < 1030. && abs(p.y)<300.) color = airfield(p,fw,color,grain);

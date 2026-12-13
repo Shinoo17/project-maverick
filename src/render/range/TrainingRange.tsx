@@ -38,7 +38,7 @@ export function TrainingRange({ weather }: { weather: FlightWeather }) {
   return <>
     <RangeAtmosphere surface={texture} weather={weather} />
     <Landscape low={low} texture={texture} weather={weather} sun={SUN_POSITION} />
-    <Landmarks />
+    <Landmarks sunlight={weather.uniforms.uSunlight} />
     <Groves low={low} />
     <Canyon low={low} texture={texture} />
     {/* The rings (the practice line and the courses) follow the flight: render/range/CourseRings.tsx. */}
