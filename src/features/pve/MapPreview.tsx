@@ -1,3 +1,4 @@
+import { crimsonElevation } from '../../content/maps/crimson'
 /*
 Sea & Islands draws its central archipelago from the flight terrain. Other
 previews use schematic positions in percent of the screen.
@@ -25,10 +26,10 @@ export function MapPreview({ map, modeId }: { map: MapDefinition; modeId: PveMod
   const { t } = useTranslation()
   const { locale } = useSessionSettings()
   const spawns = map.match?.spawns
-  if (map.world?.islands && spawns && modeId === 'tdm') return <div className="pve-map menu-backdrop" aria-hidden="true">
+  if ((map.world?.islands || map.world?.crimson) && spawns && modeId === 'tdm') return <div className="pve-map menu-backdrop" aria-hidden="true">
     <div className="pve-islands">
-      <IslandRelief />
-      <span className="pve-island-title">{map.name[locale]} · 20 × 20 km</span>
+      {map.world.crimson ? <CrimsonRelief /> : <IslandRelief />}
+      <span className="pve-island-title">{map.name[locale]} · {map.world.crimson ? '10 × 10' : '20 × 20'} km</span>
       {(['ally', 'enemy'] as const).map(team => {
         const p = spawns[team][0]
         return <span key={team} className={`pve-spawn is-${team}`} style={{ left: `${50+p.z/100}%`, top: `${50-p.x/100}%` }}>
@@ -82,4 +83,26 @@ function IslandRelief() {
     ctx.fillRect((airfield.z+5000-airfield.length/2)/step, (5000-airfield.x)/step, airfield.length/step, airfield.width/step)
   }, [size,step])
   return <canvas width={size} height={size} ref={ref} />
+}
+
+function CrimsonRelief() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const image = ctx.createImageData(250,250)
+    for (let j = 0; j < 250; j++) for (let i = 0; i < 250; i++) {
+      const x = 5000-40*j, z = 40*i-5000, h = crimsonElevation(x,z)
+      const light = Math.max(.45,Math.min(1.32,.91+(h-crimsonElevation(x+40,z-40))/240))
+      const k = 4*(250*j+i)
+      image.data[k] = h ? (114+h*.06)*light : 53
+      image.data[k+1] = h ? (52+h*.052)*light : 165
+      image.data[k+2] = h ? (34+h*.035)*light : 169
+      image.data[k+3] = 244
+    }
+    ctx.putImageData(image,0,0)
+    ctx.fillStyle = '#fff0d0'
+    ctx.fillRect(94,214,62,2)
+  }, [])
+  return <canvas width={250} height={250} ref={ref} />
 }

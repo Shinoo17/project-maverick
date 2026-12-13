@@ -1,3 +1,4 @@
+import { crimsonElevation } from '../content/maps/crimson'
 import type { FlightCoreId } from '../game/flight/core'
 import { memo, Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
@@ -66,6 +67,7 @@ interface Props { weather: WeatherConfig; indicators: FlightIndicators; aircraft
 const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, atmosphere }: Props & { atmosphere: FlightWeather }) {
   const saltwind = findMap(mapId)?.world?.canyon
+  const crimson = findMap(mapId)?.world?.crimson
   const definition = getAircraft(aircraftId)
   const asset = useAircraftAsset(modelUrl(definition))
   // The chase camera ported from example/flight-control (ArcadeCamera) flies every core. Flight Lab
@@ -126,7 +128,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
   // The frames stop short of the map's ground: Sea & Islands' or Saltwind's (the two maps with an airfield).
-  const glidePath = useMemo(() => createGlidePath(saltwind ? (x, z, y) => rangeElevation(x, y, z) : islandElevation), [saltwind])
+  const glidePath = useMemo(() => createGlidePath(crimson ? crimsonElevation : saltwind ? (x, z, y) => rangeElevation(x, y, z) : islandElevation), [saltwind, crimson])
   const effects = useMemo(createCombatEffects, [])
   const wreckModels = useRef<WreckModels>({})
   // In a match: the enemy drawn on the drone's view in its own paint, and a wreck model for every

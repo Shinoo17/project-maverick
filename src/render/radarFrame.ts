@@ -1,3 +1,4 @@
+import { crimsonHalfWidth } from '../content/maps/crimson'
 /*
 Builds the radar picture for one rendered frame: what the player's sensors show (radar.ts),
 for the scope at the bottom left (radarPainter.ts) and the carets on the HUD heading tape.
@@ -114,8 +115,8 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
       bearing: Math.atan2(dz, dx) * degrees, range: Math.hypot(dx, position.y - p.y, dz), course: Math.atan2(velocity.z, velocity.x) * degrees })
   }
   return {
-    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.islands ? null : trainingMap.radius,
-    ...(self.islands ? { boundaryHalfWidth: islandHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands ? null : trainingMap.radius,
+    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

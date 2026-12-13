@@ -71,10 +71,11 @@ export interface AircraftState {
   /** Read-only diagnostics, populated after the first integrated flight substep. */
   flightForces?: FlightForces
   /** On a map without a horizontal edge (MapDefinition.world.boundless). Absent = the edge at
-   * trainingMap.radius. The altitude ceiling, trainingMap.radius, holds on every map. */
+   * trainingMap.radius. Crimson matches use their own lower ceiling. */
   boundless?: boolean
   /** Coastal terrain and square flight area. */
   islands?: true
+  crimson?: 'free' | 'match'
   /** The map's airfield (MapDefinition.world.airfield), on the arcade core: where the jet can land. */
   airfield?: AirfieldSurface
   /** Landing gear and ground roll (src/game/arcadeCore/landing.ts); set with `airfield`. */

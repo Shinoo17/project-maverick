@@ -84,7 +84,7 @@ describe('menu settings', () => {
 
 describe('PVE maps', () => {
   it('allows TDM at Saltwind and Sea & Islands', () => {
-    expect(pveMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands'])
+    expect(pveMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands', 'crimson-canyon'])
     expect(canPlayPve(getMap('flat-range'), 'tdm')).toBe(true)
     expect(canPlayPve(getMap('flat-range'), 'control-point')).toBe(false)
     expect(canPlayPve(getMap('mountains'), 'tdm')).toBe(false)

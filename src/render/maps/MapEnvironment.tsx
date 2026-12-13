@@ -1,3 +1,4 @@
+import { CrimsonCanyon } from './CrimsonCanyon'
 import type { FlightWeather } from '../weather/FlightWeather'
 /*
 The world a flight is drawn in, chosen by map id. Each scene kind (content/maps/types.ts)
@@ -15,6 +16,7 @@ export function MapEnvironment({ mapId, weather }: { mapId: string; weather: Fli
   // Paused, the canvas draws on demand: draw the new map once it is in.
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => { invalidate() }, [mapId, invalidate])
+  if (flight?.scene === 'crimson') return <CrimsonCanyon weather={weather} />
   if (flight?.scene === 'islands') return <SeaIslands weather={weather} />
   if (flight?.scene === 'dev-grid') return <DevGridMap weather={weather} palette={flight.palette} />
   return <TrainingRange weather={weather} />

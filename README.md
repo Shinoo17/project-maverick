@@ -13,6 +13,19 @@ npm run dev
 
 Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
 
+### Crimson Canyon
+
+In `#/flight`, choose **Map → Crimson Canyon**. Free flight starts facing east at 165 m. Fly level through the first sandstone arch and follow the turquoise river to the right across the Cathedral. Two side arches lead north and south into the outer canyons. For a runway start, choose Red Valley on the Arcade flight model via **Spawn → Runway**.
+
+![The river below the western arch in Crimson Canyon](docs/images/crimson-canyon/echo-arch.jpg)
+
+Two tributaries cut through the ridges. Try flying at 110 m above the water, in either direction.
+
+- [Echo Creek](docs/images/crimson-canyon/echo-creek.jpg) branches left before the western arch. Follow it northeast [under the ridge](docs/images/crimson-canyon/inside-echo-creek.jpg) for about 990 m to reach the northern loop.
+- [Cathedral Wash](docs/images/crimson-canyon/cathedral-wash.jpg) branches right in the central basin, beyond the western arch. Its narrower tunnel curves southeast for about 790 m towards the southern loop.
+
+The 10 × 10 km square has an 8,000 m free-flight ceiling and a 3,000 m **PVE → Team Deathmatch** ceiling. The northern and southern detours each run about 10.1 km between the outer basins. The three basins reserve space for future Control Point play. The six arches, tunnel roofs and terrain are solid. Scattered boulders and shrubs are decorative.
+
 ### Sea & Islands
 
 Open `#/flight`, select **Map → Sea & Islands** and start the flight. The approach from the west points east along the 2.8 km runway. Look left for the harbour, hangars and the three summit dishes. Bank left beyond the runway for the winding limestone passage to the northeast. The crescent lagoon and sand cay lie southwest of the airfield.

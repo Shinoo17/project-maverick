@@ -1,3 +1,4 @@
+import { crimsonApproach, hitsCrimson } from '../../content/maps/crimson'
 import type { SessionConfig } from '../../content/schemas'
 import { validateSession } from '../../content/validate'
 import type { WorldState } from '../state/WorldState'
@@ -120,12 +121,14 @@ export class GameRuntime {
         entity.arcadeFlight = createArcadeFlight(entity)
         return entity
       }
-      const position = this.mapWorld.islands
-        ? { x: airfield.x, y: spawn.altitude, z: airfield.z - airfield.length / 2 - 1500 + index * 40 }
-        : { x: index * 40, y: spawn.altitude, z: 0 }
+      const position = this.mapWorld.crimson
+        ? { x: crimsonApproach.x, y: this.preset === 'free' ? crimsonApproach.y : spawn.altitude, z: crimsonApproach.z + index * 40 }
+        : this.mapWorld.islands
+          ? { x: airfield.x, y: spawn.altitude, z: airfield.z - airfield.length / 2 - 1500 + index * 40 }
+          : { x: index * 40, y: spawn.altitude, z: 0 }
       const entity = this.createAircraft(`aircraft-${index + 1}`, aircraftId, position)
-      if (this.mapWorld.islands) {
-        // Arrive from the west over open water looking down the runway (+Z).
+      if (this.mapWorld.islands || this.mapWorld.crimson) {
+        // Arrive from the west looking down the runway or towards the first arch (+Z).
         entity.orientation = { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
         entity.velocity = { x: 0, y: 0, z: entity.velocity.x }
         if (entity.arcadeFlight) entity.arcadeFlight = createArcadeFlight(entity)
@@ -230,6 +233,7 @@ export class GameRuntime {
     const speedLimits = resolveSpeedLimits(flight, this.config.flightOverrides?.[aircraftId])
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
+      ...(this.mapWorld.crimson ? { crimson: this.config.match ? 'match' as const : 'free' as const } : {}),
       ...(this.mapWorld.islands ? { islands: true as const } : {}),
       // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.
       ...(this.mapWorld.airfield && this.config.flightCore === 'arcade' && !this.config.match && id.startsWith('aircraft-') ? { airfield: structuredClone(this.mapWorld.airfield), landing: createLandingState(false) } : {}),
@@ -316,7 +320,8 @@ export class GameRuntime {
           // Over the airfield the flight core's landing gear judges the ground (arcadeCore/landing.ts); buildings still stand.
           const overField = entity.airfield !== undefined && inRect(entity.airfield.field, x, z)
           const range = this.mapWorld.canyon && (overField ? hitsRangeStructure(x, y, z) : hitsRange(x, y, z))
-          if (entity.alive && (range || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
+          const crimson = this.mapWorld.crimson && !overField && hitsCrimson(x, y, z)
+          if (entity.alive && (range || crimson || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
           if (entity.id !== 'aircraft-1' || match) continue
@@ -369,6 +374,7 @@ export class GameRuntime {
     const hits: ProjectileHit[] = []
     const fly = (round: Projectile, offset: number) => {
       const { hit, done } = stepRound(round, getWeapon(round.weaponId).gun!, offset, WORLD_STEP, live)
+      if (this.mapWorld.crimson && hitsCrimson(round.position.x,round.position.y,round.position.z)) return false
       if (hit) hits.push({ tick: world.tick, projectileId: round.id, ownerId: round.ownerId, weaponId: round.weaponId, hit })
       return !done
     }
@@ -417,6 +423,7 @@ export class GameRuntime {
       const burst = stepMissile(missile, weapon.missile!, weapon.kind === 'radar', world.aircraft, live, WORLD_STEP, world.decoys)
       // A seeker that lost its track entirely is not decoyed back onto its target.
       if (missile.seeker.decoyId !== followed && (missile.seeker.decoyId !== null || missile.seeker.tracking)) this.emit({ type: 'missile-decoyed', missileId: missile.id, ownerId: missile.ownerId, targetId: missile.targetId, decoyId: missile.seeker.decoyId })
+      if (this.mapWorld.crimson && hitsCrimson(missile.position.x,missile.position.y,missile.position.z)) return false
       if (!burst) return true
       this.emit({ type: 'missile-detonated', missileId: missile.id, ownerId: missile.ownerId, weaponId: missile.weaponId, position: burst.point, cause: burst.cause, targetId: burst.entityId })
       // A dud breaks up on the airframe it struck and does no damage.

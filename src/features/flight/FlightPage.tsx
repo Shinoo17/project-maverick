@@ -14,6 +14,7 @@ import { SettingsPanel } from '../settings/SettingsPanel'
 import { bindingNames } from '../settings/KeyPrompt'
 import { flightReturnRoute, routes } from '../../app/routes'
 import { aircraft as roster, getAircraft, modelUrl, playgroundAircraft } from '../../content/aircraft'
+import { crimsonApproach } from '../../content/maps/crimson'
 import { defaultFlightMapId, getMap, weatherForFlight } from '../../content/maps'
 import { defaultBotSetup, type BotLoadout } from '../../game/bot/botSetup'
 import { FlightInput } from '../../game/input/FlightInput'
@@ -344,7 +345,14 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}
         loadout={loadout} onLoadout={value => chooseOpponent(drone, bot, value)}
         spawn={practicePreset} onSpawn={value => { setPracticePreset(value as PracticePreset); resetFlight(value as PracticePreset) }}
-        spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[]).filter(id => id !== 'runway' || (flightCore === 'arcade' && !!getMap(mapId).world?.airfield)).map(id => { const [name, detail] = t(`spawn_${id}`).split(' · '); return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail } })}>
+        spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[])
+          .filter(id => id !== 'runway' || (flightCore === 'arcade' && !!getMap(mapId).world?.airfield))
+          .map(id => {
+            const [name, description] = t(`spawn_${id}`).split(' · ')
+            const detail = id === 'free' && getMap(mapId).world?.crimson
+              ? description.replace(/^\d+/, String(crimsonApproach.y)) : description
+            return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail }
+          })}>
         {/* Developer tools: the LAB drawer, not part of the sortie setup. */}
         <>
           <div className="flight-lab-grid">

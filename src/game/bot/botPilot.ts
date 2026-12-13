@@ -41,6 +41,7 @@ own plain-data state, with a seeded random stream and no clock.
   chaff only works on an active seeker. Defence lasts while the warning does, plus
   `threatMemorySeconds` (a coasting missile drops off MAWS).
 */
+import { avoidCliffs } from './crimsonFlight'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { neutralCommand, type PilotCommand } from '../runtime/commands'
@@ -587,7 +588,13 @@ export function botCommand(bot: BotState, steering: MouseAim, self: AircraftStat
     switchTo(bot, bot.pending.tactic, tick)
   }
   const plan = steer(bot, self, tick)
-  const guarded = guard(bot, self, plan.direction)
+  const guarded = self.crimson ? avoidCliffs(self, plan.direction) : guard(bot, self, plan.direction)
+  if (self.crimson) {
+    const speed = speedOf(self.velocity)
+    if (speed > 190) { plan.afterburner = false; plan.speedAdjust = Math.min(0,plan.speedAdjust) }
+    if (speed > 225) plan.airbrake = true
+    if (speed < 145) { plan.airbrake = false; plan.speedAdjust = 1 }
+  }
   holdTurn(bot, self, plan.direction)
   if (bot.climbing) { plan.speedAdjust = 1; plan.airbrake = false }
 
