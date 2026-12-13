@@ -450,7 +450,8 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 // Antialiasing comes from CondensationVolume's multisampled target, so the canvas carries none.
 // A frame-rate limit (Graphics settings) switches the running loop to on-demand frames paced by FrameLimiter.
 export default memo(function FlightScene(props: Props) {
-  const atmosphere = useMemo(() => new FlightWeather(), [])
+  const islands = findMap(props.mapId)?.world?.islands
+  const atmosphere = useMemo(() => new FlightWeather(islands ? .00011 : undefined), [islands])
   useEffect(() => () => atmosphere.dispose(), [atmosphere])
   const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
   return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false }} camera={{ fov: 69, near: 0.5, far: 14000 }}>

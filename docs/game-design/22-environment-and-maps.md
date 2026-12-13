@@ -201,6 +201,8 @@ Session config (`src/content/schemas.ts`) เพิ่ม `environment: { weathe
 
 ### Maps ชุดแรก (หนึ่ง map ต่อแบบ)
 
+ดู [Map Idea — Sea & Islands](../map-idea.md) สำหรับผังเกาะ ภาพคอนเซปต์ ภาพจากเกม และเส้นทางบินลอดซุ้มหินอันดามันของแผนที่ `islands`
+
 | id | แบบ | ลักษณะ | climate (ข้อเสนอ) |
 |---|---|---|---|
 | `flat-range` | ราบ (มีอยู่) | สนามฝึกเดิม เป็น heightfield ศูนย์ | ทุก weather; default clear/noon |

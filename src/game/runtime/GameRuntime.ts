@@ -33,6 +33,7 @@ import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
+import { airfield, hitsIsland } from '../../content/maps/archipelago'
 import { hitsRange } from '../../content/maps/saltwind'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
@@ -79,8 +80,8 @@ export class GameRuntime {
   // a session setting, exported with the replay. `tunedTick` is the last tick it changed on.
   private coreTuning: CoreTuning = {}
   private tunedTick = 0
-  // What the map adds to the simulation (MapDefinition.world): no edge, solid canyon, courses.
-  private mapWorld: { boundless?: boolean; canyon?: boolean; courses?: boolean }
+  // What the map adds to the simulation (MapDefinition.world): limits, terrain and courses.
+  private mapWorld: NonNullable<MapDefinition['world']>
   // The map's match spawns (MapDefinition.match); read only by match sessions.
   private matchMap: MapDefinition['match']
 
@@ -107,12 +108,27 @@ export class GameRuntime {
   private createWorld(): WorldState {
     if (this.config.match) return this.createMatchWorld()
     const spawn = practiceSpawns[this.preset]
-    const aircraft = this.config.aircraftIds.map((aircraftId, index) => this.createAircraft(`aircraft-${index + 1}`, aircraftId, { x: index * 40, y: spawn.altitude, z: 0 }))
+    const aircraft = this.config.aircraftIds.map((aircraftId, index) => {
+      const position = this.mapWorld.islands
+        ? { x: airfield.x, y: spawn.altitude, z: airfield.z - airfield.length / 2 - 1500 + index * 40 }
+        : { x: index * 40, y: spawn.altitude, z: 0 }
+      const entity = this.createAircraft(`aircraft-${index + 1}`, aircraftId, position)
+      if (this.mapWorld.islands) {
+        // Arrive from the west over open water looking down the runway (+Z).
+        entity.orientation = { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
+        entity.velocity = { x: 0, y: 0, z: entity.velocity.x }
+        if (entity.arcadeFlight) entity.arcadeFlight = createArcadeFlight(entity)
+      }
+      return entity
+    })
     // The drone is not in aircraftIds: those are the flown aircraft, and ids aircraft-1..n stay theirs.
     if (this.config.targetDrone === 'bot') {
       const { position, heading, orientation } = botSpawnPose(aircraft[0])
       aircraft.push(this.createDrone(position, heading, orientation, 0))
-    } else if (this.config.targetDrone) aircraft.push(this.createDrone({ x: targetDrone.ahead, y: spawn.altitude + targetDrone.above, z: 0 }, { x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, 0))
+    } else if (this.config.targetDrone) {
+      const { position, heading, orientation } = droneRespawnPose(aircraft[0])
+      aircraft.push(this.createDrone(position, heading, orientation, 0))
+    }
     return { tick: 0, practice: createPracticeState(this.config.course), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1 }
   }
   /** A match: one aircraft per roster slot, each team on its own spawn points, and the match state. */
@@ -203,6 +219,7 @@ export class GameRuntime {
     const speedLimits = resolveSpeedLimits(flight, this.config.flightOverrides?.[aircraftId])
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
+      ...(this.mapWorld.islands ? { islands: true as const } : {}),
       ...(this.mapWorld.boundless ? { boundless: true } : {}),
       stores: fullArmament(getAircraft(aircraftId)), gun: createGunState(gunOf(aircraftId).weapon.id),
       position,
@@ -280,8 +297,9 @@ export class GameRuntime {
           const previous = { ...entity.position }
           if (!entity.alive) break
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
-          // The map's own solid ground (Saltwind terrain, tunnels and landmarks), for every core alike.
-          if (entity.alive && this.mapWorld.canyon && hitsRange(entity.position.x, entity.position.y, entity.position.z)) {
+          // Test the rendered surface after each physics substep, on every flight core.
+          const { x, y, z } = entity.position
+          if (entity.alive && ((this.mapWorld.canyon && hitsRange(x, y, z)) || (this.mapWorld.islands && hitsIsland(x, y, z)))) {
             entity.alive = false; entity.stopReason = 'terrain'
           }
           if (entity.id !== 'aircraft-1' || match) continue

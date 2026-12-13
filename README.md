@@ -13,6 +13,16 @@ npm run dev
 
 Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
 
+### Sea & Islands
+
+Open `#/flight`, select **Map → Sea & Islands** and start the flight. The approach from the west points east along the 2.8 km runway. Look left for the harbour, hangars and the three summit dishes. Bank left beyond the runway for the winding limestone passage to the northeast. The crescent lagoon and sand cay lie southwest of the airfield.
+
+For a tighter [5.12 km run](docs/map-idea.md), approach the eastern chain from the south, heading north at about 105 m above sea level. Fly through Moon Gate, weave between the paired walls and climb to 285 m for High Eye.
+
+The flying area is a 20 × 20 km square with an 8 km ceiling. The central 10 × 10 km contains the islands. Two ridgelines rise to about 1,180 m. The 22 Andaman models form the eastern chains, scattered headlands and shoreline rocks. GND, low-altitude warnings and collision use the same baked rock volumes at every LOD. Major buildings use simplified volumes. Trees, parked aircraft and dockside props are decorative. Lowering render scale below 100% reduces tree density, water detail and the number of detailed islands. The map also supports PVE Team Deathmatch.
+
+The web assets in `public/andaman` and collision data in `src/content/maps/andaman.json` ship with the project. The map warms all 22 shapes in the background and keeps them for the flight. The two cliff levels share one canopy. Deploy the paired directories together. To reimport them from a local `example/Andaman_Karsts` kit, run `node scripts/prepare-andaman.mjs`.
+
 ### Saltwind Range
 
 The original `flat-range` map ID now opens Saltwind. Turn left from the runway for the solar island and salt lake, right for the wind farm and fields, or follow the canyon river through the mesa to the delta. Follow the western inlet away from the lake to reach higher country. The terrain spans 57.3 × 41.0 km including shoreline and offshore islands. Open water continues beyond it.

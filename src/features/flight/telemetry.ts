@@ -1,6 +1,8 @@
 import { readFlight, type BurnerStatus } from '../../game/flight/readout'
 import { Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../../game/state/WorldState'
+import { flightEdge } from '../../game/flight/flightEdge'
+import { islandElevation } from '../../content/maps/archipelago'
 
 const degrees = 180 / Math.PI
 export const wrapHeading = (value: number) => (value % 360 + 360) % 360
@@ -8,8 +10,8 @@ export const wrapHeading = (value: number) => (value % 360 + 360) % 360
 export function flightWarning(state: AircraftState | null) {
   if (!state || !state.alive) return null
   // 1.5 km inside the edge; a map without one warns only near the ceiling.
-  if (!state.boundless && Math.hypot(state.position.x, state.position.z) > 6500 || state.position.y > 6500) return 'boundaryWarning'
-  if (state.position.y < 100) return 'lowAltitude'
+  if (flightEdge(state) < 1500) return 'boundaryWarning'
+  if (state.position.y < 100 + (state.islands ? islandElevation(state.position.x, state.position.z, state.position.y) : 0)) return 'lowAltitude'
   const flight = readFlight(state), label = flight.regime
   // Phase 4.5 treats active high-AoA input (including roll) as intentional drift,
   // even at full separation. Distinguishing a pilot fighting departure needs Phase 5 recovery signals.

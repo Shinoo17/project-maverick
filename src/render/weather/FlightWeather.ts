@@ -37,7 +37,8 @@ export class FlightWeather {
   private speed = 0
   private crossWind = 0
 
-  constructor() {
+  constructor(private readonly clearDensity = .00016) {
+    this.uniforms.uDensity.value = this.fog.density = clearDensity
     this.light.position.set(...SUN_POSITION)
   }
 
@@ -70,7 +71,7 @@ export class FlightWeather {
     this.light.intensity = 3.1 * (.9 * sunlight + .1 * light)
     this.ambient.intensity = 1.5 * (light + .4 * cover + .3 * flash)
     this.fog.color.copy(clearHaze).lerp(cloudHaze, cover).lerp(rainHaze, rain).lerp(stormHaze, storm).multiplyScalar(1 + flash)
-    this.fog.density = .00016 + .000045 * cover + .00023 * rain + .00022 * storm
+    this.fog.density = this.clearDensity + .000045 * cover + .00023 * rain + .00022 * storm
     const u = this.uniforms
     u.uDensity.value = this.fog.density
     u.zenith.value.copy(clearSky).lerp(cloudSky, cover).lerp(stormSky, rain)

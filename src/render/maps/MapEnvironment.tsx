@@ -7,6 +7,7 @@ import { useEffect } from 'react'
 import { useThree } from '@react-three/fiber'
 import { defaultFlightMapId, findMap } from '../../content/maps'
 import { TrainingRange } from '../range/TrainingRange'
+import { SeaIslands } from '../islands/SeaIslands'
 import { DevGridMap } from './DevGridMap'
 
 export function MapEnvironment({ mapId, weather }: { mapId: string; weather: FlightWeather }) {
@@ -14,6 +15,7 @@ export function MapEnvironment({ mapId, weather }: { mapId: string; weather: Fli
   // Paused, the canvas draws on demand: draw the new map once it is in.
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => { invalidate() }, [mapId, invalidate])
+  if (flight?.scene === 'islands') return <SeaIslands weather={weather} />
   if (flight?.scene === 'dev-grid') return <DevGridMap weather={weather} palette={flight.palette} />
   return <TrainingRange weather={weather} />
 }

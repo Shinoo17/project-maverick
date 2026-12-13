@@ -1,7 +1,7 @@
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
-import { trainingMap } from '../../content/maps'
+import { flightEdge } from '../flight/flightEdge'
 import { GRAVITY, aeroScale, flowAxes, liftCoefficient, liftSlope, observeAir } from './aero'
 import { coreAssistOf, coreProfileOf, type CoreTuning } from './profile'
 import { stepRotation } from './rotation'
@@ -113,7 +113,7 @@ export function stepCoreFlight(state: AircraftState, command: PilotCommand, dt: 
   })
 
   if (state.position.y <= 3) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
-  if (!state.boundless && Math.hypot(state.position.x, state.position.z) >= trainingMap.radius || state.position.y >= trainingMap.radius) {
+  if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }
 }

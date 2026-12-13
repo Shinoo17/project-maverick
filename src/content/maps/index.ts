@@ -5,7 +5,7 @@ import { islands } from './islands'
 import { mountains } from './mountains'
 import type { MapDefinition } from './types'
 
-/** World values every flyable map shares for now (radius, spawn), read by the flight session. */
+/** Default circular range, common altitude ceiling and free flight settings. */
 export const trainingMap = { id: 'flat-range', radius: 8000, spawnAltitude: 400, spawnSpeed: 130 } as const
 
 /*
@@ -27,7 +27,7 @@ export const maps: readonly MapDefinition[] = [
   { id: 'capital-airspace', status: 'planned', pveModes: [], name: { en: 'Capital Airspace', th: 'น่านฟ้าเมืองหลวง' }, info: { en: 'Campaign map', th: 'แผนที่ Campaign' } },
 ]
 
-/** Maps the flight page can fly, in picker order. Every one shares `trainingMap`'s world values for now. */
+/** Maps the flight page can fly, in picker order. */
 export const flightMaps = maps.filter(map => map.flight !== undefined)
 export const flightMapIds = flightMaps.map(map => map.id)
 export const defaultFlightMapId = flatRange.id

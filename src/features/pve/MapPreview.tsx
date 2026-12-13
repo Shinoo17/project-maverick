@@ -1,8 +1,10 @@
 /*
-Full-screen placeholder for the map preview: the play-area boundary, both
-team spawns and the objective markers of the chosen mode. Positions are
-schematic (percent of the screen), not real map coordinates.
+Sea & Islands draws its central archipelago from the flight terrain. Other
+previews use schematic positions in percent of the screen.
 */
+import { useEffect, useRef } from 'react'
+import { rockHeight } from '../../content/maps/karsts'
+import { airfield, gridStep, islandVertex } from '../../content/maps/archipelago'
 import { useTranslation } from 'react-i18next'
 import { useSessionSettings } from '../../app/sessionStore'
 import type { MapDefinition } from '../../content/maps'
@@ -22,6 +24,19 @@ const objectiveMarkers: Record<PveModeId, Marker[]> = {
 export function MapPreview({ map, modeId }: { map: MapDefinition; modeId: PveModeId }) {
   const { t } = useTranslation()
   const { locale } = useSessionSettings()
+  const spawns = map.match?.spawns
+  if (map.world?.islands && spawns && modeId === 'tdm') return <div className="pve-map menu-backdrop" aria-hidden="true">
+    <div className="pve-islands">
+      <IslandRelief />
+      <span className="pve-island-title">{map.name[locale]} · 20 × 20 km</span>
+      {(['ally', 'enemy'] as const).map(team => {
+        const p = spawns[team][0]
+        return <span key={team} className={`pve-spawn is-${team}`} style={{ left: `${50+p.z/100}%`, top: `${50-p.x/100}%` }}>
+          {t(team === 'ally' ? 'pveAllies' : 'pveEnemies')}
+        </span>
+      })}
+    </div>
+  </div>
   return <div className="pve-map menu-backdrop" aria-hidden="true">
     <svg viewBox="0 0 100 100" preserveAspectRatio="none">
       <ellipse className="pve-boundary" cx="50" cy="54" rx="23" ry="26" />
@@ -34,4 +49,37 @@ export function MapPreview({ map, modeId }: { map: MapDefinition; modeId: PveMod
       style={{ left: `${marker.x}%`, top: `${marker.y}%` }}>{marker.label}</span>)}
     <span className="menu-placeholder pve-map-note">{map.name[locale]} · {t('pveMapPending')}</span>
   </div>
+}
+
+// North-up relief of the central 10 km. The shaded coast uses the flight
+// lattice at half resolution so opening the menu never builds a Three scene.
+function IslandRelief() {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const step = 2 * gridStep, size = 10000 / step
+  useEffect(() => {
+    const ctx = ref.current?.getContext('2d')
+    if (!ctx) return
+    const image = ctx.createImageData(size, size)
+    for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
+      const x = 5000 - row*step, z = col*step - 5000
+      const { height: ground, shore, depth } = islandVertex(x,z)
+      const height = Math.max(ground, rockHeight(x,z))
+      const light = Math.min(1.6, Math.max(.4, .82 + (height-islandVertex(x+step,z-step).height)/72))
+      const k = (row*size + col)*4
+      if (shore > 0 || height > 0) {
+        const ridge = height/1080
+        image.data[k] = (64 + 100*ridge)*light
+        image.data[k+1] = (115 + 77*ridge)*light
+        image.data[k+2] = (94 + 62*ridge)*light
+        image.data[k+3] = 232
+      } else {
+        image.data[k] = 40; image.data[k+1] = 161; image.data[k+2] = 189
+        image.data[k+3] = 170 * (1-depth)
+      }
+    }
+    ctx.putImageData(image,0,0)
+    ctx.fillStyle = '#f2e6c7'
+    ctx.fillRect((airfield.z+5000-airfield.length/2)/step, (5000-airfield.x)/step, airfield.length/step, airfield.width/step)
+  }, [size,step])
+  return <canvas width={size} height={size} ref={ref} />
 }

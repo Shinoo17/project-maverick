@@ -72,6 +72,8 @@ export interface AircraftState {
   /** On a map without a horizontal edge (MapDefinition.world.boundless). Absent = the edge at
    * trainingMap.radius. The altitude ceiling, trainingMap.radius, holds on every map. */
   boundless?: boolean
+  /** Coastal terrain and square flight area. */
+  islands?: true
   /** Why the aircraft stopped: shot down, hit the ground, or left the range. Set with `alive = false`. */
   stopReason?: 'weapon' | 'terrain' | 'boundary'
   /** Hit points, 0 to AIRCRAFT_HP (src/game/combat/damage.ts). */

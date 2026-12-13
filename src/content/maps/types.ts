@@ -8,6 +8,7 @@ One map = one file in this folder, listed in index.ts.
 
 A map the flight page can fly declares `flight`:
 - 'range'     the Saltwind range (src/render/range/TrainingRange.tsx)
+- 'islands'   Sea & Islands (src/render/islands/SeaIslands.tsx)
 - 'dev-grid'  a flat placeholder: a coloured survey grid drawn from `palette`
               (src/render/maps/DevGridMap.tsx). No terrain height and no collision
               beyond the flat ground, until the real map is built.
@@ -25,7 +26,7 @@ export interface DevGridPalette {
   line: string
 }
 
-export type FlightSceneSpec = { scene: 'range' } | { scene: 'dev-grid'; palette: DevGridPalette }
+export type FlightSceneSpec = { scene: 'range' } | { scene: 'islands' } | { scene: 'dev-grid'; palette: DevGridPalette }
 
 export interface MapDefinition {
   id: string
@@ -39,9 +40,9 @@ export interface MapDefinition {
   flight?: FlightSceneSpec
   weather?: WeatherConfig
   /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
-   * ceiling stays). `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
+   * ceiling stays). `islands`: solid coastal terrain and a 20 km square. `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
    * courses (src/game/playground/course.ts) can be flown here. */
-  world?: { boundless?: boolean; canyon?: boolean; courses?: boolean }
+  world?: { islands?: true; boundless?: boolean; canyon?: boolean; courses?: boolean }
   /** Where match aircraft spawn (src/game/match/spawns.ts): each team's points, every one
    * facing `centre` (ground x, z). Needed for any PVE mode; keep points clear of terrain. */
   match?: { centre: { x: number; z: number }; spawns: Record<Team, readonly { x: number; y: number; z: number }[]> }

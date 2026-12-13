@@ -80,6 +80,12 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
     ctx.save()
     ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip()
     const centre = toScope(Math.atan2(-picture.position.z, -picture.position.x) / radians, Math.hypot(picture.position.x, picture.position.z))
+    if (picture.boundaryHalfWidth) {
+      const half = picture.boundaryHalfWidth * scale
+      stroke(HOSTILE_DIM, 1.2, [6, 5])
+      ctx.translate(centre.x, centre.y); ctx.rotate(-picture.heading * radians)
+      ctx.strokeRect(-half, -half, half * 2, half * 2)
+    }
     if (picture.boundaryRadius !== null) { stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, picture.boundaryRadius * scale, 0, Math.PI * 2); ctx.stroke() }
     ctx.restore()
     // The player: a chevron pointing up.

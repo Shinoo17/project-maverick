@@ -83,11 +83,13 @@ describe('menu settings', () => {
 })
 
 describe('PVE maps', () => {
-  it('lists three maps; only the Flat Training Range can start, and only for TDM', () => {
+  it('allows TDM at Saltwind and Sea & Islands', () => {
     expect(pveMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands'])
     expect(canPlayPve(getMap('flat-range'), 'tdm')).toBe(true)
     expect(canPlayPve(getMap('flat-range'), 'control-point')).toBe(false)
     expect(canPlayPve(getMap('mountains'), 'tdm')).toBe(false)
+    expect(canPlayPve(getMap('islands'), 'tdm')).toBe(true)
+    expect(canPlayPve(getMap('islands'), 'control-point')).toBe(false)
   })
 })
 

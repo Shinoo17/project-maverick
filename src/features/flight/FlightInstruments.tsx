@@ -14,7 +14,8 @@ import { Quaternion, Vector3, type Camera } from 'three'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import { readFlight } from '../../game/flight/readout'
 import { rangeElevation } from '../../content/maps/saltwind'
-import { trainingMap } from '../../content/maps'
+import { islandElevation } from '../../content/maps/archipelago'
+import { flightEdge } from '../../game/flight/flightEdge'
 import { machNumber } from '../../render/vapor/atmosphere'
 import { burnerStatus, flightAttitude } from './telemetry'
 import { createGlassPainter, type GlassState } from './hudPainter'
@@ -54,6 +55,8 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
   nose.set(1, 0, 0).applyQuaternion(attitudeQuaternion.set(orientation.x, orientation.y, orientation.z, orientation.w))
   wing.set(0, 0, 1).applyQuaternion(attitudeQuaternion)
   const altitude = position.y
+  const terrain = state.islands ? islandElevation(position.x, position.z, altitude)
+    : saltwind ? rangeElevation(position.x, altitude, position.z) : 0
   // HUD km/h as the core reads it (the arcade core: true km/h, the others: arcade km/h).
   const speed = flight.hudSpeed
   return {
@@ -61,9 +64,9 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
     speed, mach: machNumber(speed / 3.6, altitude),
     altitude, heading: attitude.heading, pitch: attitude.pitch, bank: attitude.bank,
     verticalSpeed: velocity.y, aoa: flight.noseVelocityDeg, gLoad: flight.g, power: flight.power,
-    groundClearance: saltwind ? Math.max(0, altitude - rangeElevation(position.x, altitude, position.z)) : altitude,
+    groundClearance: Math.max(0, altitude - terrain),
     // On a map without an edge only the altitude ceiling is left.
-    edge: Math.max(0, Math.min(state.boundless ? Infinity : trainingMap.radius - Math.hypot(position.x, position.z), trainingMap.radius - altitude)),
+    edge: Math.max(0, flightEdge(state, position)),
     burnerReserve: flight.burner.reserve, burnerSeconds: flight.burner.seconds, burnerState: flight.burner.status,
     airbrake: flight.airbrake > 0.1, highG: flight.gAllowance > 1.06, psm: label === 'HIGH_AOA' || label === 'POST_STALL' || label === 'RECOVERING',
     regime: label, incidence: flight.incidenceDeg * flight.angleConfidence, alphaNormal: flight.alphaBandDeg.normal, alphaCritical: flight.alphaBandDeg.critical,

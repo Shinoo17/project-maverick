@@ -1,0 +1,291 @@
+import {
+  DynamicDrawUsage, Frustum, Group, InstancedMesh, Loader, LoadingManager, Matrix4, Mesh,
+  MeshLambertMaterial, MeshStandardMaterial, TextureLoader, Vector3,
+  type BufferGeometry, type Camera, type Object3D, type Sphere, type Texture,
+} from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { outcrops, type Karst } from '../../content/maps/karsts'
+
+const base = import.meta.env.BASE_URL + 'andaman/'
+export const overviewUrl = base + 'overview.glb'
+export const configureKarsts = (loader: GLTFLoader) => loader.setMeshoptDecoder(MeshoptDecoder)
+
+// Both directories refer to the same three WebPs. Share the source even
+// across simultaneous requests and the texture clones for KHR_texture_transform.
+class SharedImages extends Loader<Texture> {
+  private images = new Map<string, Promise<Texture>>()
+  private loader = new TextureLoader()
+  override load(url: string, done: (texture: Texture) => void, _: unknown, fail?: (e: unknown) => void) {
+    const key = new URL(url, document.baseURI).href
+    let image = this.images.get(key)
+    if (!image) {
+      image = this.loader.loadAsync(key).catch(error => { this.images.delete(key); throw error })
+      this.images.set(key, image)
+    }
+    image.then(done, fail)
+  }
+  dispose() {
+    for (const image of this.images.values()) image.then(t => t.dispose(), () => {})
+    this.images.clear()
+  }
+}
+
+type Level = 'overview' | 'detail-lite' | 'lod1' | 'canopy'
+type Part = Mesh<BufferGeometry, MeshStandardMaterial>
+function parts(root: Object3D) {
+  const result: Part[] = []
+  root.updateWorldMatrix(true, true)
+  root.traverse(child => { if (child instanceof Mesh) result.push(child as Part) })
+  return result
+}
+
+function release(source: Part[]) {
+  for (const { geometry, material } of source) {
+    geometry.dispose()
+    material.map?.dispose()
+    material.normalMap?.dispose()
+    material.dispose()
+  }
+}
+
+// One draw per visible model/material/level, independent of copy count.
+// Keep the GLB child transform: it dequantizes the packed vertex positions.
+function batch(group: Group, part: Part, level: Level, capacity: number) {
+  const m = part.material
+  // Use matching cliff shading at both distances. The canopy is a separate
+  // batch, so changing cliff detail never swaps or rescales a single tree.
+  const material = level === 'overview' || level === 'canopy' ? new MeshLambertMaterial({
+    color: m.color, map: m.map, vertexColors: true, alphaTest: m.alphaTest, side: m.side,
+  }) : m
+  const mesh = new InstancedMesh(part.geometry, material, capacity)
+  mesh.name = level
+  mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+  mesh.frustumCulled = mesh.visible = false
+  group.add(mesh)
+  const last: Matrix4[] = [], transform = new Matrix4()
+  let count = 0, dirty = false, first = true
+  return {
+    add(matrix: Matrix4) {
+      if (last[count] !== matrix) {
+        last[count] = matrix
+        mesh.setMatrixAt(count, transform.multiplyMatrices(matrix,part.matrixWorld))
+        dirty = true
+      }
+      count++
+    },
+    flush() {
+      // Submit an unused prefetched mesh once with zero instances. Three
+      // uploads its buffers and prepares its shader without drawing triangles.
+      mesh.visible = count > 0 || (first && level !== 'overview')
+      first = false
+      mesh.count = count
+      if (dirty) mesh.instanceMatrix.needsUpdate = true
+      dirty = false
+      count = 0
+    },
+    dispose() {
+      group.remove(mesh)
+      mesh.dispose()
+      if (material !== m) material.dispose()
+      // The overview belongs to the shared useLoader cache.
+      if (level !== 'overview') release([part])
+    },
+  }
+}
+
+type Batch = ReturnType<typeof batch>
+interface Shape {
+  name: string
+  capacity: number
+  far: Batch
+  mid?: Batch
+  near?: Batch
+  canopy?: Batch
+  priority: number
+  loading: boolean
+  retryAt: number
+}
+
+// Fractions of the viewport height. Only the slot and tiny-object budgets
+// change with quality. A resize alone never moves the LOD boundaries.
+const lod1Height = .18, lod2Height = .08
+const normalBudget = { minHeight: .002, detailSlots: 8, nearSlots: 2 }
+const lowBudget = { minHeight: .006, detailSlots: 4, nearSlots: 1 }
+const foliageMargin = 1.12
+
+// Bound the projected diameter by both the sphere and the oriented box.
+// Seen end-on, the long walls behind Moon Gate would otherwise take both
+// close slots based on their length along the flight path.
+function screenHeight(item: { sphere: Sphere, half: Vector3, placement: Karst }, eye: Vector3, focal: number) {
+  const { sphere, half, placement } = item
+  const dx = sphere.center.x-eye.x, dy = sphere.center.y-eye.y, dz = sphere.center.z-eye.z
+  const distanceSq = Math.max(1,dx*dx+dy*dy+dz*dz)
+  const radiusSq = sphere.radius*sphere.radius
+  // Within the bounds use proximity to rank the walls on either side.
+  if (distanceSq <= radiusSq) return focal*Math.sqrt(radiusSq/distanceSq)
+  // Project box corners onto the plane perpendicular to the line of sight.
+  // The longest projected diagonal has the smallest absolute depth component.
+  const x = Math.abs(dx*placement.c-dz*placement.s)*half.x
+  const y = Math.abs(dy)*half.y
+  const z = Math.abs(dx*placement.s+dz*placement.c)*half.z
+  const depth = 2*Math.max(x,y,z)-x-y-z
+  const projectedSq = Math.max(0,half.lengthSq()-depth*depth/distanceSq)
+  // Account for perspective close to the box and cap at the sphere estimate.
+  return focal*Math.sqrt(Math.min(radiusSq/distanceSq, projectedSq/(distanceSq-radiusSq)))
+}
+
+export function limestoneLayer(overview: Group, invalidate: () => void) {
+  const group = new Group(), images = new SharedImages()
+  const manager = new LoadingManager().addHandler(/\.webp$/i, images)
+  const loader = configureKarsts(new GLTFLoader(manager))
+  const shapes: Shape[] = []
+  const scale = new Vector3()
+  const instances = overview.children.flatMap(root => {
+    const placements = outcrops.filter(p => p.asset === root.name)
+    const [part] = parts(root)
+    part.geometry.computeBoundingSphere()
+    const bounds = part.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld)
+    bounds.radius *= foliageMargin
+    part.geometry.computeBoundingBox()
+    const halfSize = part.geometry.boundingBox!.clone().applyMatrix4(part.matrixWorld)
+      .getSize(new Vector3()).multiplyScalar(.5*foliageMargin)
+    const shape: Shape = {
+      name: root.name, capacity: placements.length, priority: 0, loading: false, retryAt: 0,
+      far: batch(group, part, 'overview', placements.length),
+    }
+    shapes.push(shape)
+    return placements.map(p => {
+      const matrix = new Matrix4().makeRotationY(p.yaw).scale(scale.setScalar(p.scale)).setPosition(p.x,0,p.z)
+      const sphere = bounds.clone().applyMatrix4(matrix)
+      const half = halfSize.clone().multiplyScalar(p.scale)
+      return { matrix, sphere, half, placement: p, shape, active: shape.far, coverage: 0, rank: 0, hidden: 0 }
+    })
+  })
+  const frustum = new Frustum(), viewProjection = new Matrix4()
+  const previous = new Vector3(), ahead = new Vector3(), motion = new Vector3()
+  const candidates: typeof instances = []
+  let disposed = false, loading = 0, ready = 0, hasPrevious = false
+
+  async function stream(shape: Shape) {
+    loading++
+    shape.loading = true
+    const level = shape.mid ? 'lod1' : 'detail-lite'
+    try {
+      const gltf = await loader.loadAsync(base + level + '/' + shape.name + '.glb')
+      const source = parts(gltf.scene)
+      if (disposed) return release(source)
+      const [rock, canopy] = source
+      if (!rock?.material.map || (level === 'detail-lite' && !canopy?.material.map)) {
+        release(source)
+        throw new Error('Missing Andaman textures')
+      }
+      if (level === 'detail-lite') {
+        shape.mid = batch(group, rock, level, shape.capacity)
+        shape.canopy = batch(group, canopy, 'canopy', shape.capacity)
+      } else {
+        shape.near = batch(group, rock, level, shape.capacity)
+        ready++
+      }
+    } catch (error) {
+      shape.retryAt = performance.now() + 5000
+      if (!disposed) console.warn('Karst detail unavailable', shape.name, error)
+    } finally {
+      loading--
+      shape.loading = false
+      if (!disposed) invalidate()
+    }
+  }
+
+  // The complete library is only 22 shapes. Warm it in priority order, even
+  // at the flight menu, and keep it until map exit. A fast turn or a second
+  // lap then needs no further network requests, decoding or texture creation.
+  function prefetch() {
+    const now = performance.now()
+    while (loading < 2) {
+      let next: Shape | undefined
+      for (const shape of shapes) {
+        if (shape.near || shape.loading || shape.retryAt > now) continue
+        if (!next || shape.priority > next.priority) next = shape
+      }
+      if (!next) break
+      void stream(next)
+    }
+  }
+
+  function update(camera: Camera, low: boolean, dt = 1/60) {
+    const budget = low ? lowBudget : normalBudget
+    camera.updateWorldMatrix(true, false)
+    frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    const focal = camera.projectionMatrix.elements[5]
+    const warming = ready < shapes.length && loading < 2
+    // Project two seconds of actual camera travel, including banked turns
+    // and free look. Ignore discontinuities on restart and resume.
+    if (hasPrevious && dt > 0 && dt < .25) {
+      motion.subVectors(camera.position,previous).multiplyScalar(2/dt).clampLength(0,1200)
+    } else motion.setScalar(0)
+    previous.copy(camera.position)
+    hasPrevious = true
+    ahead.copy(camera.position).add(motion)
+    if (warming) for (const shape of shapes) shape.priority = 0
+    candidates.length = 0
+    for (const item of instances) {
+      const { sphere, shape } = item
+      const visible = frustum.intersectsSphere(sphere)
+      item.coverage = visible ? screenHeight(item,camera.position,focal) : 0
+      if (warming && !shape.near) {
+        const future = screenHeight(item,ahead,focal)
+        const demand = Math.max(item.coverage, future*(visible ? .9 : .55))
+        shape.priority = Math.max(shape.priority, demand/(shape.mid ? lod1Height : lod2Height))
+      }
+      if (item.coverage < budget.minHeight) {
+        item.hidden += dt
+        if (item.hidden > .35) item.active = shape.far
+        continue
+      }
+      item.hidden = 0
+      const held = item.active !== shape.far
+      if (shape.mid && item.coverage >= lod2Height*(held ? .68 : 1)) {
+        // Apply hysteresis to slot competition too. Raw size ranking alone
+        // makes equally sized neighbours trade places every frame.
+        item.rank = item.coverage * (item.active === shape.near ? 1.55 : held ? 1.22 : 1)
+        candidates.push(item)
+      } else {
+        item.active = shape.far
+        shape.far.add(item.matrix)
+      }
+    }
+    if (warming) prefetch()
+    candidates.sort((a,b) => b.rank-a.rank)
+    let closeSlots = budget.nearSlots
+    for (let i = 0; i < candidates.length; i++) {
+      const item = candidates[i], { shape, matrix } = item
+      if (i >= budget.detailSlots) item.active = shape.far
+      else {
+        const threshold = lod1Height*(item.active === shape.near ? .68 : 1)
+        if (shape.near && closeSlots && item.coverage >= threshold) {
+          item.active = shape.near
+          closeSlots--
+        } else item.active = shape.mid!
+        shape.canopy!.add(matrix)
+      }
+      item.active.add(matrix)
+    }
+    for (const shape of shapes) {
+      shape.far.flush()
+      shape.mid?.flush()
+      shape.near?.flush()
+      shape.canopy?.flush()
+    }
+  }
+  return { group, update, dispose() {
+    disposed = true
+    for (const shape of shapes) {
+      shape.far.dispose()
+      shape.mid?.dispose()
+      shape.near?.dispose()
+      shape.canopy?.dispose()
+    }
+    images.dispose()
+  } }
+}

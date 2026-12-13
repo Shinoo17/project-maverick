@@ -62,6 +62,10 @@ void main() {
 `
 
 export const groundVertex = /* glsl */ `
+#ifdef TROPICAL
+attribute float exposure;
+varying float vExposure;
+#endif
 attribute vec4 zone;
 attribute vec2 slope;
 varying vec3 vWorld;
@@ -71,10 +75,58 @@ varying float vDepth;
 void main() {
   vWorld = position;
   vZone = zone;
+#ifdef TROPICAL
+  vExposure = exposure;
+#endif
   vSlope = slope;
   vec4 eye = viewMatrix * vec4(position, 1.);
   vDepth = -eye.z;
   gl_Position = projectionMatrix * eye;
+}
+`
+
+export const surfaceWater = /* glsl */ `
+vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
+  vec3 V = normalize(cameraPosition - vWorld);
+  vec2 drift = vec2(uSeconds * .91, uSeconds * .29);
+  float lod = max(0.,log2(fw*1.3));
+  vec2 swell = textureLod(uSurface,(p+drift*2.)/318.,lod).rg-.5;
+  vec2 crossWave = textureLod(uSurface,(p.yx-drift.yx)/136.,lod+1.).gr-.5;
+  vec2 tilt = swell*.12 + crossWave*.17;
+  #ifndef LOW_DETAIL
+    tilt += (textureLod(uSurface,(p+drift*.57)/33.,lod+2.6).rg-.5)*.30;
+  #endif
+  vec3 N = normalize(vec3(tilt.x,1.,tilt.y));
+  vec3 R = reflect(-V,N);
+  float facing = clamp(dot(V,N),0.,1.);
+  float fresnel = .035 + .90*pow(1.-facing,5.);
+  vec3 sky = mix(vec3(.39,.55,.66),vec3(.051,.193,.44),smoothstep(0.,.78,R.y));
+  vec2 skyPos = p+R.xz*2400./max(.09,R.y);
+  sky += .22*smoothstep(.52,.76,textureLod(uSurface,skyPos/16500.,max(1.,lod)).b);
+  #ifdef TROPICAL
+  float shoal = vZone.y;
+  float coral = textureLod(uSurface,p/725.,lod).b + .26*(grain-.5);
+  float reef = smoothstep(.47,.72,coral)*smoothstep(.015,.09,shoal)*(1.-smoothstep(.27,.53,shoal));
+  vec3 sand = mix(vec3(.45,.84,.65),vec3(.025,.52,.49),smoothstep(.0,.10,shoal));
+  vec3 lagoon = mix(sand,vec3(.004,.24,.29),smoothstep(.09,.46,shoal));
+  vec3 body = mix(lagoon,vec3(.004,.059,.15),smoothstep(.24,.98,shoal+.12*(grain-.5)));
+  body = mix(body,vec3(.012,.156,.127),.73*reef);
+  #else
+  float optical = max(0.,depth*(.9+.42*grain)) / (.72+.28*facing);
+  vec3 lagoon = mix(vec3(.17,.47,.38),vec3(.016,.244,.225),smoothstep(0.,145.,optical));
+  vec3 deep = mix(vec3(.009,.122,.161),vec3(.006,.053,.105),smoothstep(340.,1750.,optical));
+  vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
+  #endif
+  body *= (.83+.3*grain+tilt.x*.84) * cloud;
+  float glint = max(0.,dot(R,uSun));
+  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
+  float pulse = sin(depth*.61+grain*6.-uSeconds*1.7);
+  float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
+  #ifdef TROPICAL
+  float breakers = sin(.22*depth + 5.*grain - 1.4*uSeconds);
+  lace += smoothstep(.70,1.,breakers)*(1.-smoothstep(5.,35.,depth))*.44*grain;
+  #endif
+  return mix(mix(body,sky,fresnel)+spec*cloud,vec3(.84,.94,.92),lace);
 }
 `
 
@@ -127,34 +179,7 @@ vec3 airfield(vec2 p, float fw, vec3 color, float grain) {
   return color * (1. - .56*rangeFill(shadow,fw+1.8));
 }
 
-vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
-  vec3 V = normalize(cameraPosition - vWorld);
-  vec2 drift = vec2(uSeconds * .91, uSeconds * .29);
-  float lod = max(0.,log2(fw*1.3));
-  vec2 swell = textureLod(uSurface,(p+drift*2.)/318.,lod).rg-.5;
-  vec2 crossWave = textureLod(uSurface,(p.yx-drift.yx)/136.,lod+1.).gr-.5;
-  vec2 tilt = swell*.12 + crossWave*.17;
-  #ifndef LOW_DETAIL
-    tilt += (textureLod(uSurface,(p+drift*.57)/33.,lod+2.6).rg-.5)*.30;
-  #endif
-  vec3 N = normalize(vec3(tilt.x,1.,tilt.y));
-  vec3 R = reflect(-V,N);
-  float facing = clamp(dot(V,N),0.,1.);
-  float fresnel = .035 + .90*pow(1.-facing,5.);
-  vec3 sky = mix(vec3(.39,.55,.66),vec3(.051,.193,.44),smoothstep(0.,.78,R.y));
-  vec2 skyPos = p+R.xz*2400./max(.09,R.y);
-  sky += .22*smoothstep(.52,.76,textureLod(uSurface,skyPos/16500.,max(1.,lod)).b);
-  float optical = max(0.,depth*(.9+.42*grain)) / (.72+.28*facing);
-  vec3 lagoon = mix(vec3(.17,.47,.38),vec3(.016,.244,.225),smoothstep(0.,145.,optical));
-  vec3 deep = mix(vec3(.009,.122,.161),vec3(.006,.053,.105),smoothstep(340.,1750.,optical));
-  vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
-  body *= (.83+.3*grain+tilt.x*.84) * cloud;
-  float glint = max(0.,dot(R,uSun));
-  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
-  float pulse = sin(depth*.61+grain*6.-uSeconds*1.7);
-  float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
-  return mix(mix(body,sky,fresnel)+spec*cloud,vec3(.84,.94,.92),lace);
-}
+${surfaceWater}
 
 vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, float cloud) {
   float base = large.b-.5, fleck = mid.b-.5;
