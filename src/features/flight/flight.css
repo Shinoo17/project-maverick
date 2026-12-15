@@ -337,3 +337,8 @@ html[lang='th'] .pause h1 { line-height: 1.2; }
 @media (max-width: 900px) {
   .match-board { grid-column: 1; grid-row: 2; justify-self: stretch; width: auto; }
 }
+
+/* Leave the shot clear, with just the existing respawn clock in a match. */
+.flight-hud[data-water] > :not(.match-centre, .water-skip) { visibility: hidden; }
+.flight-hud[data-water] .match-centre { top: auto; bottom: 5%; }
+.water-skip { position: absolute; right: 3%; bottom: 4%; margin: 0; opacity: .8; text-shadow: 0 1px 4px #001422; }

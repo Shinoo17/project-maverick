@@ -38,7 +38,7 @@ export const matchRules = {
   /** Before the clock starts; nobody can fire. */
   countdownSeconds: 3,
   /** From a death to the new aircraft. */
-  respawnSeconds: 3,
+  respawnSeconds: 6,
   /** After each spawn: cannot fire and takes no damage. */
   protectionSeconds: 2,
   /** Pressing fire after this much protection ends it at once. */

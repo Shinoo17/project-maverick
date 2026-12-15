@@ -1,3 +1,4 @@
+import { hardImpact, waterAt, waterLimits } from '../../game/flight/water'
 import { crimsonElevation } from '../../content/maps/crimson'
 import { readFlight, type BurnerStatus } from '../../game/flight/readout'
 import { Quaternion, Vector3 } from 'three'
@@ -20,6 +21,10 @@ export function flightWarning(state: AircraftState | null) {
   if (landingConfigured(state)) return null
   const { x, y, z } = state.position
   const terrain = state.crimson ? crimsonElevation(x,z,y) : state.islands ? islandElevation(x,z,y) : 0
+  // A level skim is intentional. Bring the warning back on a dive or before a bank.
+  const v = state.velocity
+  if (y < 10 && v.y >= -waterLimits.softSink && Math.hypot(v.x, v.z) >= waterLimits.minSpeed &&
+      !hardImpact(state.orientation, v.y) && waterAt(state, x, z) && waterAt(state, x + v.x, z + v.z)) return null
   if (y < 100 + terrain) return 'lowAltitude'
   const flight = readFlight(state), label = flight.regime
   // Phase 4.5 treats active high-AoA input (including roll) as intentional drift,

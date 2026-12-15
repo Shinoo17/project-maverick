@@ -109,6 +109,38 @@ describe('flight weather', () => {
     view.dispose()
   })
 
+  it('leaves one short set of beads after surfacing without starting rain or mist', () => {
+    const { view, camera, graphics } = setup()
+    const draw = (time: number, coverage?: number) =>
+      view.update('sunny', time, false, camera, new Vector3(), graphics, false, 0, coverage)
+    draw(0, 0)
+    draw(.1, .5)
+    draw(.2, .1)
+    expect(view.glass.beads).toBe(0)
+    draw(.3, 1)
+    expect(view.glass.beads).toBe(0)
+    draw(.4, .15)
+    const lifted = view.glass.beads
+    expect(lifted).toBeGreaterThan(0)
+    expect(view.glass.wetness).toBe(0)
+    expect(view.rain.visible).toBe(false)
+    draw(.4, 0)
+    expect(view.glass.beads).toBe(lifted)
+    draw(.5, .4)
+    draw(.6, .1)
+    expect(view.glass.beads).toBeLessThan(lifted)
+    draw(2.5, 0)
+    expect(view.glass.beads).toBe(0)
+    draw(2.6, 1)
+    draw(2.7)
+    expect(view.glass.beads).toBe(0)
+    graphics.screenDrops = false
+    draw(2.8, 1)
+    draw(2.9, 0)
+    expect(view.glass.beads).toBe(0)
+    view.dispose()
+  })
+
   it('projects the sun and fades reflections outside a narrow cone', () => {
     const { draw, view, camera, graphics } = setup()
     const sun = view.lens.sunUV.value

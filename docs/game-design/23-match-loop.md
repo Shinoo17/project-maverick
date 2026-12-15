@@ -209,7 +209,7 @@ match?: {
 ## ค่าเริ่มต้นจาก 09 (ยืนยันแล้วในเอกสารเดิม)
 
 - TDM: 5 นาที หรือ `10 × teamSize` kills อย่างใดถึงก่อน; หมดเวลาแล้วเท่ากันคือเสมอ ไม่มี overtime
-- Countdown 3 s; respawn หลังตาย 3 s; protection 2 s
+- Countdown 3 s; respawn หลังตาย 6 s; protection 2 s
 - Kill ศัตรู +1 ให้ผู้ยิงและทีม; ชนเอง/ออกนอกสนามไม่หักคะแนน
 - ทางเข้า: PVE Setup › START (มีอยู่แล้ว)
 

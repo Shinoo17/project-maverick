@@ -13,6 +13,7 @@ Phases:   countdown ──(3 s)──▶ playing ──(score limit or time)─�
 Each pilot keeps one slot id for the whole match; `life` counts its spawns. The mode's own
 scoring (tdm.ts) is the only place that knows what a kill is worth.
 */
+import type { StopReason } from '../state/WorldState'
 import { WORLD_STEP } from '../runtime/clock'
 import { matchRules, slotId, type MatchConfig, type Team } from './config'
 import { tdm } from './tdm'
@@ -75,7 +76,7 @@ export interface Killer { sourceId: string; weaponId: string }
 
 /** One aircraft that stopped this tick, as GameRuntime reports it. `sourceId` and `weaponId` are
  * the killer's for a weapon death, null otherwise. */
-export interface MatchDeath { entityId: string; sourceId: string | null; weaponId: string | null; cause: 'weapon' | 'terrain' | 'boundary' }
+export interface MatchDeath { entityId: string; sourceId: string | null; weaponId: string | null; cause: StopReason }
 
 /** What changed in the match this tick, for GameRuntime to emit as events. */
 export type MatchChange =

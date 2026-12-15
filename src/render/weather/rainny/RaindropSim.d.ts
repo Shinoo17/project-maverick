@@ -35,6 +35,8 @@ export class RaindropSim {
   readonly scale: number
   readonly speedN: number
   readonly options: DropOptions
+  readonly drops: object[]
+  createDrop(options: { x: number; y: number; r: number; moving: boolean; vy: number; shrink: number }): object | null
   field(x: number, y: number, time: number): [number, number]
   update(dt: number): void
   resize(width: number, height: number, scale: number): void

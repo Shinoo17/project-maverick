@@ -19,6 +19,8 @@ type Channel = Exclude<VolumeChannel, 'master'>
 
 export function createAudioMixer() {
   let audio: AudioContext | null = null
+  let lowpass: BiquadFilterNode | null = null
+  let submerged = false
   let buses: Record<VolumeChannel, GainNode> | null = null
   let volumes: AudioSettings = { ...defaultAudioSettings }
   let pending: ReturnType<typeof setTimeout> | undefined
@@ -46,6 +48,21 @@ export function createAudioMixer() {
     for (const channel of volumeChannels) buses[channel].gain.setTargetAtTime(volumeGain(volumes[channel]), audio.currentTime, 0.02)
   }
 
+  // Leave the normal mix untouched until the camera first goes under.
+  function setSubmerged(next: boolean) {
+    if (!audio || !buses || next === submerged) return
+    submerged = next
+    if (!lowpass) {
+      lowpass = audio.createBiquadFilter()
+      lowpass.type = 'lowpass'
+      lowpass.Q.value = -.7
+      lowpass.frequency.value = audio.sampleRate / 2
+      buses.master.disconnect()
+      buses.master.connect(lowpass).connect(audio.destination)
+    }
+    lowpass.frequency.setTargetAtTime(next ? 440 : audio.sampleRate / 2, audio.currentTime, .035)
+  }
+
   function silence(afterSeconds = 0) {
     clearTimeout(pending)
     const suspend = () => { if (audio?.state === 'running') void audio.suspend().catch(() => {}) }
@@ -56,13 +73,13 @@ export function createAudioMixer() {
   function dispose() {
     clearTimeout(pending)
     void audio?.close().catch(() => {})
-    audio = null; buses = null
+    audio = null; buses = null; lowpass = null; submerged = false
   }
 
   return {
     context,
     /** A channel's input. Null until `context()` has made it. */
     bus: (channel: Channel) => buses?.[channel] ?? null,
-    setVolumes, silence, dispose,
+    setVolumes, setSubmerged, silence, dispose,
   }
 }

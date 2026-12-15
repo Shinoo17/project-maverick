@@ -1,3 +1,4 @@
+import { stepSurface } from '../flight/water'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
@@ -145,7 +146,7 @@ export function stepFlight(state: AircraftState, command: PilotCommand, dt: numb
   m.drag = drag + Math.max(0, -brakeForce.dot(path))
   Object.assign(state.velocity, velocity)
   state.position.x += velocity.x * dt; state.position.y += velocity.y * dt; state.position.z += velocity.z * dt
-  if (state.position.y <= 3) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
+  stepSurface(state, dt)
   if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }

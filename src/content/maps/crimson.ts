@@ -179,12 +179,16 @@ export function crimsonVertex(i: number, j: number) {
   return heights[k]
 }
 export function crimsonGround(x: number, z: number) {
+  return Math.max(0, crimsonBed(x, z))
+}
+
+export function crimsonBed(x: number, z: number) {
   const a = (x+crimsonExtent)/crimsonStep, b = (z+crimsonExtent)/crimsonStep
   const i = Math.floor(a), j = Math.floor(b)
   if (i < 0 || j < 0 || i >= n-1 || j >= n-1) return 0
   const u = a-i, v = b-j, p = crimsonVertex(i+1,j), q = crimsonVertex(i,j+1)
-  return Math.max(0, u+v <= 1 ? crimsonVertex(i,j)*(1-u-v)+u*p+v*q
-    : crimsonVertex(i+1,j+1)*(u+v-1)+(1-v)*p+(1-u)*q)
+  return u+v <= 1 ? crimsonVertex(i,j)*(1-u-v)+u*p+v*q
+    : crimsonVertex(i+1,j+1)*(u+v-1)+(1-v)*p+(1-u)*q
 }
 
 // u crosses the opening, v follows the flight path. The great arches have

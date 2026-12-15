@@ -1,3 +1,5 @@
+import { transmissionUniforms } from '../water/transmission'
+import { rippleUniforms } from '../water/ripples'
 import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { WeatherSystem, type WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { GraphicsSettings } from '../graphicsSettings'
@@ -24,7 +26,10 @@ export class FlightWeather {
   readonly rain = createRain()
   readonly lens = lensUniforms()
   readonly glass = new RainGlass()
+  readonly ripples = rippleUniforms()
+  readonly transmission = transmissionUniforms()
   readonly uniforms = {
+    ...this.ripples, ...this.transmission,
     uLinearSky: this.glass.linearSky, uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
     uSeconds: { value: 0 }, uCover: { value: 0 },
     uLight: { value: 1 }, uSunlight: { value: 1 }, uFlash: { value: 0 },
@@ -42,7 +47,7 @@ export class FlightWeather {
     this.light.position.set(...SUN_POSITION)
   }
 
-  update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean) {
+  update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean, spray = 0, coverage?: number) {
     // Training may select a new forecast while paused, partway through a flight.
     if (config !== this.config) {
       this.config = config
@@ -97,7 +102,11 @@ export class FlightWeather {
     uniforms.uVel.value.set(this.crossWind * 6, -9, this.speed + .5)
     uniforms.uFlash.value = flash
     uniforms.uWeather.value = Math.pow(frame.weatherMix, .4)
-    if (graphics.screenDrops) this.glass.update(frame.options, frame.wetTarget, dt * (reducedMotion ? .35 : 1), flash)
+    if (graphics.screenDrops) {
+      const splashing = spray > amount && !this.glass.hasSurfaceWater && !coverage
+      const wet = splashing ? rainParameters(spray, 0, this.speed) : frame
+      this.glass.update(wet.options, wet.wetTarget, dt * (reducedMotion ? .35 : 1), flash, coverage)
+    }
     else this.glass.dispose()
 
     const uv = this.lens.sunUV.value.copy(sun).transformDirection(camera.matrixWorldInverse)

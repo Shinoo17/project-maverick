@@ -234,6 +234,7 @@ export class GameRuntime {
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
       ...(this.mapWorld.crimson ? { crimson: this.config.match ? 'match' as const : 'free' as const } : {}),
+      ...(this.mapWorld.canyon ? { canyon: true as const } : {}),
       ...(this.mapWorld.islands ? { islands: true as const } : {}),
       // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.
       ...(this.mapWorld.airfield && this.config.flightCore === 'arcade' && !this.config.match && id.startsWith('aircraft-') ? { airfield: structuredClone(this.mapWorld.airfield), landing: createLandingState(false) } : {}),
@@ -319,10 +320,12 @@ export class GameRuntime {
           const { x, y, z } = entity.position
           // Over the airfield the flight core's landing gear judges the ground (arcadeCore/landing.ts); buildings still stand.
           const overField = entity.airfield !== undefined && inRect(entity.airfield.field, x, z)
-          const range = this.mapWorld.canyon && (overField ? hitsRangeStructure(x, y, z) : hitsRange(x, y, z))
-          const crimson = this.mapWorld.crimson && !overField && hitsCrimson(x, y, z)
-          if (entity.alive && (range || crimson || (this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))))) {
-            entity.alive = false; entity.stopReason = 'terrain'
+          // At sea level stepSurface already tested the water and all solid obstacles.
+          if (entity.alive && (overField || y > 3)) {
+            const range = this.mapWorld.canyon && (overField ? hitsRangeStructure(x, y, z) : hitsRange(x, y, z))
+            const crimson = this.mapWorld.crimson && !overField && hitsCrimson(x, y, z)
+            const island = this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))
+            if (range || crimson || island) { entity.alive = false; entity.stopReason = 'terrain' }
           }
           if (entity.id !== 'aircraft-1' || match) continue
           stepPractice(this.world.practice, entity, safe, previous.x, FLIGHT_STEP)

@@ -67,7 +67,7 @@ export function MatchHud({ match, state, tick }: { match: MatchState | null; sta
   } else if (match.phase === 'countdown') centre = { text: String(Math.max(1, Math.ceil(untilStart))), tone: 'count' }
   else if (sinceStart < FIGHT_SECONDS) centre = { text: t('matchFight'), tone: 'fight' }
   else if (!state.alive && pilot?.respawnTick !== undefined) {
-    centre = { text: t(state.stopReason === 'weapon' ? 'shotDown' : 'crashed'), sub: t('matchRespawnIn', { seconds: Math.max(0, (pilot.respawnTick - tick) * WORLD_STEP).toFixed(1) }), tone: 'down' }
+    centre = { text: t(state.stopReason === 'weapon' ? 'shotDown' : state.stopReason === 'water' ? 'waterCrash' : 'crashed'), sub: t('matchRespawnIn', { seconds: Math.max(0, (pilot.respawnTick - tick) * WORLD_STEP).toFixed(1) }), tone: 'down' }
   }
   const shielded = state.alive && pilot && tick < pilot.protectedUntil
   const left = secondsLeft(match, tick)

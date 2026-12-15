@@ -1,7 +1,8 @@
+import type { UnderwaterView } from './water/underwater'
 import type { FlightWeather } from './weather/FlightWeather'
 import { useEffect, useRef, type RefObject } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import type { Group } from 'three'
+import type { Group, PerspectiveCamera } from 'three'
 import type { FlightSession } from '../features/flight/session'
 import type { AircraftId } from '../content/schemas'
 import { WORLD_STEP } from '../game/runtime/clock'
@@ -13,7 +14,7 @@ import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle } from './exhaust/style'
 
 /** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
-export function FlightEffects({ atmosphere, session, aircraft, aircraftId, nozzles, others }: { atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
+export function FlightEffects({ underwater, atmosphere, session, aircraft, aircraftId, nozzles, others }: { underwater: UnderwaterView; atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
   const gl = useThree(state => state.gl)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
@@ -31,6 +32,7 @@ export function FlightEffects({ atmosphere, session, aircraft, aircraftId, nozzl
   // Runs after the simulation, pose interpolation and chase camera. Sharing the
   // displayed aircraft matrix prevents vapor from jittering at simulation ticks.
   useFrame(({ gl, scene, camera }, delta) => {
+    if (underwater.coverage >= 1) return underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission)
     const world = session.runtime?.snapshot(), state = world?.aircraft[0]
     const flame = exhaust.current
     if (!volume.current || !flame || !state || !aircraft.current) { gl.render(scene, camera); return }
@@ -53,7 +55,9 @@ export function FlightEffects({ atmosphere, session, aircraft, aircraftId, nozzl
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)
     const compositor = volume.current, matrix = aircraft.current.matrixWorld
-    atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame]))
+    const drawAir = () => atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame]))
+    if (underwater.active) underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission, drawAir)
+    else drawAir()
   }, 1)
   return null
 }

@@ -149,6 +149,7 @@ export class FlightInput {
   private readonly latched = new Set<FlightAction>()
   // Free look: the view's turn off the chase shot from mouse motion while the key is held (radians).
   private look = { yaw: 0, pitch: 0 }
+  waterLook?: (yaw: number, elevation: number) => void
   private readonly instructor = createInstructor()
   // Degrees of aim the hand has moved the mouse sideways since the instructor last flew (right positive).
   private handAside = 0
@@ -242,6 +243,11 @@ export class FlightInput {
 
   /** Mouse motion (pixels): free look while its key is held, else the aim (or the PSM virtual stick). */
   move(x: number, y: number) {
+    if (this.waterLook) {
+      const k = CAMERA.freeLookDegPerPx * Math.PI / 180
+      this.waterLook(-x * k, (this.mouse.invertPitch ? -y : y) * k)
+      return
+    }
     if (this.holds('freeLook') || this.holds('lookBack')) {
       if (!this.holds('freeLook')) return
       const k = CAMERA.freeLookDegPerPx * Math.PI / 180, most = CAMERA.freeLookMaxPitchDeg * Math.PI / 180

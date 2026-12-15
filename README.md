@@ -13,6 +13,16 @@ npm run dev
 
 Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
 
+### Skimming and water landings
+
+Fly low over open water in Sea & Islands, Saltwind or Crimson Canyon. Keep the wings near level and ease the descent below 5 m/s. The wake widens behind the jet, and dipping a wingtip throws spray from that side. A gentle touch costs speed. Pull up to fly clear.
+
+**Settings → Graphics → Effects → Water effects** controls the wake. High (default) draws fine spray and tracks other aircraft out to 1,800 m. Low reduces particle density and limits other aircraft to 550 m. The Low and Medium graphics presets use Low. Off clears the trails and leaves water contact, sound and sinking intact. With water effects and screen droplets enabled, a few beads cling to the lens as it comes back out of the water. They use the rain sprites and drain away even in clear weather.
+
+During a fast pass, watch the reflections start to break up below 100 m. Foam appears below 40 m and spray below 25 m. Speed drives the spreading wake. Thrust, afterburner and the angle of each nozzle shape the narrower wash behind the engines. These distances are visual tuning targets.
+
+Descending faster than 12 m/s, hitting nose-first or heavily banked, or slowing below 55 m/s horizontally at contact ends the flight. These limits use simulation speeds. A slow ditch slides farther than a steep impact. In open water the camera keeps your viewing direction, rises to a 45° view of the slide, then eases down to 10–12° as the aircraft sinks. You can see the submerged airframe through the ripples. Move the mouse during the shot to orbit the wreck without holding **C**. You can move the camera below the surface immediately wherever there is room above the bed. The camera keeps the angle you choose. A steep impact or a shot-down wreck throws up a heavier splash and dips below the surface sooner. The automatic camera follows underwater only near the end of the shot. The wreck and camera sample the same 3D bed, using Crimson Canyon’s river terrain and simulated depths based on the island reef and Saltwind shoreline and river channel. In shallow rivers and near tight shores the automatic camera stays above water. **Esc** skips to the respawn menu in free flight. PvE pilots respawn six seconds after death, including time spent falling.
+
 ### Crimson Canyon
 
 In `#/flight`, choose **Map → Crimson Canyon**. Free flight starts facing east at 165 m. Fly level through the first sandstone arch and follow the turquoise river to the right across the Cathedral. Two side arches lead north and south into the outer canyons. For a runway start, choose Red Valley on the Arcade flight model via **Spawn → Runway**.

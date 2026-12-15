@@ -1,3 +1,4 @@
+import { stepSurface } from '../flight/water'
 import { Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
@@ -128,8 +129,6 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
       if (contact === 'crash') { crashed = true; break }
       if (contact === 'landed') { fcs.load(FRESH_FCS); fm.setFcs('NORMAL', 0); airData(fm.velocity, fm.quaternion, fm.air); fm.stalled = false; fm.g = fm.liftG = 1 }
     }
-    // The sea-level floor; over an airfield the gear and checkContact judge the ground instead.
-    if (fm.position.y <= 3 && !overField(fm.position.x, fm.position.z)) break
   }
 
   state.position = { x: fm.position.x, y: fm.position.y, z: fm.position.z }
@@ -142,7 +141,7 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
   data.model = fm.save(); data.fcs = fcs.save()
 
   if (crashed) { state.alive = false; state.stopReason = 'terrain' }
-  if (state.position.y <= 3 && !landing?.onGround && !overField(state.position.x, state.position.z)) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
+  if (!landing?.onGround && !overField(state.position.x, state.position.z)) stepSurface(state, dt)
   if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }

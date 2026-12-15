@@ -1,3 +1,5 @@
+import { transmissionShader } from '../water/transmission'
+import { rippleShader } from '../water/ripples'
 /*
 The dome is drawn behind everything without touching depth, so sky pixels keep depth 1 and
 scene.background stays a Color — the condensation composite relies on both. It therefore
@@ -86,6 +88,8 @@ void main() {
 `
 
 export const surfaceWater = /* glsl */ `
+${rippleShader}
+${transmissionShader}
 vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 V = normalize(cameraPosition - vWorld);
   vec2 drift = vec2(uSeconds * .91, uSeconds * .29);
@@ -96,6 +100,13 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   #ifndef LOW_DETAIL
     tilt += (textureLod(uSurface,(p+drift*.57)/33.,lod+2.6).rg-.5)*.30;
   #endif
+  // At lens height a few centimetres of surface can cover most of the
+  // screen. Resolve the small ripples there instead of stretching the swell.
+  if(uHullView.x>0. && vDepth<4.){
+    vec2 ripple=textureLod(uSurface,(p+drift*.13)/5.,2.).rg-.5;
+    tilt+=ripple*.26*(1.-smoothstep(.5,4.,vDepth));
+  }
+  float wash = wakeSlope(p,fw,swell+crossWave,tilt);
   vec3 N = normalize(vec3(tilt.x,1.,tilt.y));
   vec3 R = reflect(-V,N);
   float facing = clamp(dot(V,N),0.,1.);
@@ -120,13 +131,18 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   body *= (.83+.3*grain+tilt.x*.84) * cloud;
   float glint = max(0.,dot(R,uSun));
   vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
+  // Aerated water scatters light, breaking up the mirror under the exhaust.
+  body = mix(body,vec3(.19,.51,.54),wash*(.26+.3*grain));
+  fresnel *= 1.-.42*wash;
+  spec *= 1.+.65*wash;
   float pulse = sin(depth*.61+grain*6.-uSeconds*1.7);
   float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
   #ifdef TROPICAL
   float breakers = sin(.22*depth + 5.*grain - 1.4*uSeconds);
   lace += smoothstep(.70,1.,breakers)*(1.-smoothstep(5.,35.,depth))*.44*grain;
   #endif
-  return mix(mix(body,sky,fresnel)+spec*cloud,vec3(.84,.94,.92),lace);
+  vec3 surface = throughWater(mix(body,sky,fresnel) + spec*cloud,tilt,facing,wash);
+  return mix(surface,vec3(.84,.94,.92),lace);
 }
 `
 

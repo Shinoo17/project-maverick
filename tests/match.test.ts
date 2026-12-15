@@ -114,13 +114,13 @@ describe('match rules (match.ts)', () => {
     expect(stepPhase(lastTick, lastTick.endTick)).toEqual([])
   })
 
-  it('respawns 3 s after a death with 2 s protection; a fire press ends it only after 0.5 s; none after the end', () => {
+  it('respawns 6 s after a death with 2 s protection; a fire press ends it only after 0.5 s; none after the end', () => {
     const match = createMatch(matchConfig())
     match.phase = 'playing'
     recordDeaths(match, [{ entityId: 'aircraft-1', sourceId: 'aircraft-2', weaponId: 'm61a2', cause: 'weapon' }], 100)
-    expect(dueRespawns(match, 100 + ticksOf(3) - 1)).toEqual([])
-    expect(dueRespawns(match, 100 + ticksOf(3))).toEqual(['aircraft-1'])
-    const at = 100 + ticksOf(3)
+    expect(dueRespawns(match, 100 + ticksOf(6) - 1)).toEqual([])
+    expect(dueRespawns(match, 100 + ticksOf(6))).toEqual(['aircraft-1'])
+    const at = 100 + ticksOf(6)
     respawned(match, 'aircraft-1', at)
     expect(match.pilots['aircraft-1'].life).toBe(2)
     expect(isProtected(match, 'aircraft-1', at + ticksOf(2) - 1)).toBe(true)
@@ -284,18 +284,18 @@ describe('match session (GameRuntime)', () => {
     expect(respawnPose(map, 'ally', world.aircraft).position).toEqual(east)
   })
 
-  it('a crash soon after an enemy hit scores for that enemy; the slot flies again 3 s later at its team\'s safest point', () => {
+  it.each(['terrain', 'water'] as const)('a %s crash credits a recent enemy hit and respawns at the safest point after 6 s', cause => {
     const runtime = new GameRuntime(session())
     runtime.start()
     fly(runtime, ticksOf(matchRules.countdownSeconds) + 10)
     const world = live(runtime)
     world.match!.pilots['aircraft-1'].lastHit = { sourceId: 'aircraft-2', tick: world.tick - 60 }
-    // Dive the player into the ground: 4 m up, sinking 50 m/s.
+    // Explicit dry land and offshore positions, independent of the changing spawn route.
     const player = world.aircraft[0]
-    player.position.y = 4; player.velocity.y = -50
+    player.position = { x: cause === 'terrain' ? 0 : -30000, y: 4, z: 0 }; player.velocity.y = -50
     player.arcadeFlight = createArcadeFlight(player)
     const crash = fly(runtime, 3)
-    expect(crash).toContainEqual(expect.objectContaining({ type: 'match-kill', victimId: 'aircraft-1', killerId: 'aircraft-2', cause: 'terrain' }))
+    expect(crash).toContainEqual(expect.objectContaining({ type: 'match-kill', victimId: 'aircraft-1', killerId: 'aircraft-2', cause }))
     expect(live(runtime).match!.score).toEqual({ ally: 0, enemy: 1 })
     const deadTick = crash.find(event => event.type === 'match-kill')!.tick
     const flown = live(runtime).tick - 1 - deadTick
@@ -331,7 +331,7 @@ describe('match session (GameRuntime)', () => {
     const { ally, enemy } = first.match.score
     expect(first.match.result!.winner).toBe(ally === enemy ? null : ally > enemy ? 'ally' : 'enemy')
     expect(first.match.pilots['aircraft-1'].deaths + first.match.pilots['aircraft-2'].deaths).toBe(kills.length)
-    // Every death before the end flew again 3 s later.
+    // Every death before the end flew again 6 s later.
     const respawns = first.events.filter(event => event.type === 'pilot-respawned')
     for (const event of respawns) {
       const death = kills.filter(kill => kill.type === 'match-kill' && kill.victimId === (event as { entityId: string }).entityId && kill.tick < event.tick).at(-1)!

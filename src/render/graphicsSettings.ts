@@ -19,6 +19,7 @@ export interface GraphicsSettings {
   vapor: EffectQuality
   /** Other aircraft's vapor (bots, allies), drawn for the few nearest at Low; needs Vapor on. */
   botVapor: boolean
+  waterEffects: EffectQuality
   rain: EffectQuality
   screenDrops: boolean
   lensFlare: EffectQuality
@@ -33,9 +34,9 @@ export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high'
 
 /** Values each preset writes. Show FPS is a readout, not a cost, so no preset touches it. */
 export const presetValues: Record<QualityPreset, Omit<GraphicsSettings, 'showFps'>> = {
-  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
-  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
-  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
+  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
+  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
+  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, waterEffects: 'high', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
 }
 
 export const defaultGraphicsSettings: Readonly<GraphicsSettings> = { ...presetValues.high, showFps: false }
@@ -75,6 +76,7 @@ export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   return {
     ...base,
     botVapor: typeof data.botVapor === 'boolean' ? data.botVapor : fallback.botVapor,
+    waterEffects: pick(effectQualities, data.waterEffects, fallback.waterEffects),
     rain: pick(effectQualities, data.rain, fallback.rain),
     screenDrops: typeof data.screenDrops === 'boolean' ? data.screenDrops : fallback.screenDrops,
     lensFlare: pick(effectQualities, data.lensFlare, fallback.lensFlare),

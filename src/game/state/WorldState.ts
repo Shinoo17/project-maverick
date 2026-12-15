@@ -22,6 +22,7 @@ import type { AirfieldSurface, LandingState } from '../arcadeCore/landing'
 import type { Team } from '../match/config'
 import type { MatchState } from '../match/match'
 
+export type StopReason = 'weapon' | 'terrain' | 'water' | 'boundary'
 export type Vec3 = { x: number; y: number; z: number }
 export type Quat = Vec3 & { w: number }
 export interface AircraftState {
@@ -75,13 +76,15 @@ export interface AircraftState {
   boundless?: boolean
   /** Coastal terrain and square flight area. */
   islands?: true
+  /** Saltwind shoreline and river. */
+  canyon?: true
   crimson?: 'free' | 'match'
   /** The map's airfield (MapDefinition.world.airfield), on the arcade core: where the jet can land. */
   airfield?: AirfieldSurface
   /** Landing gear and ground roll (src/game/arcadeCore/landing.ts); set with `airfield`. */
   landing?: LandingState
-  /** Why the aircraft stopped: shot down, hit the ground, or left the range. Set with `alive = false`. */
-  stopReason?: 'weapon' | 'terrain' | 'boundary'
+  /** Why the aircraft stopped: shot down, hit land or water, or left the range. Set with `alive = false`. */
+  stopReason?: StopReason
   /** Hit points, 0 to AIRCRAFT_HP (src/game/combat/damage.ts). */
   hp: number
   alive: boolean

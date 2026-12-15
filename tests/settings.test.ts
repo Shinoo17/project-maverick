@@ -68,6 +68,15 @@ describe('graphics presets', () => {
     expect(graphicsPreset({ ...presetValues.high, botVapor: false, showFps: false })).toBe('custom')
   })
 
+  it('restores water effects from older presets and keeps an explicit off', () => {
+    for (const preset of Object.values(presetValues)) {
+      const { waterEffects, ...legacy } = preset
+      expect(parseGraphicsSettings(legacy).waterEffects).toBe(waterEffects)
+      expect(parseGraphicsSettings({ ...legacy, waterEffects: 'invalid' }).waterEffects).toBe(waterEffects)
+      expect(parseGraphicsSettings({ ...legacy, waterEffects: 'off' }).waterEffects).toBe('off')
+    }
+  })
+
   it('drops unknown values field by field', () => {
     expect(parseGraphicsSettings({ renderScale: 3, frameRate: 120, exhaust: 'ultra', antialias: false }))
       .toEqual({ ...defaultGraphicsSettings, frameRate: 120, antialias: false })

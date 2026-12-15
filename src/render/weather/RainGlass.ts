@@ -21,6 +21,23 @@ function canvasTexture(canvas: HTMLCanvasElement) {
   return texture
 }
 
+// One sparse lift from the surface. Keep the centre clear, with a couple of
+// heavier beads that slide under gravity using the original rain simulation.
+function seedSurfaceDrops(sim: RaindropSim) {
+  const w = sim.width / sim.scale, h = sim.height / sim.scale
+  const size = Math.min(1.3, h / 740)
+  for (let i = 0; i < 10; i++) {
+    const side = i % 2
+    const x = .05 + .31 * Math.random()
+    const y = (.35 + Math.floor(i / 2) + Math.random() * .42) / 5
+    const moving = i === 2 || i === 7
+    const r = size * (moving ? 32 : 10 + 14 * Math.random())
+    const drop = sim.createDrop({ x: (side ? x : 1 - x) * w, y: y * h, r, moving,
+      vy: moving ? .13 * h : 0, shrink: r / (70 + Math.random() * 60) })
+    if (drop) sim.drops.push(drop)
+  }
+}
+
 /** The demo's GlassRenderer, with the flight compositor as its linear scene input.
  * The DOM instruments stay outside this pass. Allocate only on wet flights. */
 class GlassPass {
@@ -67,7 +84,7 @@ class GlassPass {
     this.scene.add(this.quad)
   }
 
-  update(renderer: WebGLRenderer, options: DropOptions, dt: number, wetness: number, flash: number) {
+  update(renderer: WebGLRenderer, options: DropOptions, dt: number, wetness: number, flash: number, lift: boolean, beads: number) {
     const { sim } = this
     const { x, y } = renderer.getDrawingBufferSize(this.size)
     const w = Math.max(1, Math.floor(x / 4)), h = Math.max(1, Math.floor(y / 4))
@@ -87,7 +104,8 @@ class GlassPass {
       this.water.needsUpdate = this.film.needsUpdate = true
     }
     Object.assign(sim.options, options)
-    if (dt > 0) {
+    if (lift) seedSurfaceDrops(sim)
+    if (dt > 0 || lift) {
       sim.update(dt)
       this.water.needsUpdate = this.film.needsUpdate = true
     }
@@ -95,7 +113,9 @@ class GlassPass {
     u.flash.value = flash
     u.blurMix.value = wetness * config.blurStrength
     u.fogAmount.value = wetness * config.fogStrength
-    u.glassEnabled.value = Math.min(1, Math.max(options.rainIntensity / Math.max(.001, config.rainIntensity), wetness * 5))
+    const rain = Math.min(1, Math.max(options.rainIntensity / config.rainIntensity, wetness * 5))
+    u.vignette.value = config.vignette * (beads > 0 ? rain : 1)
+    u.glassEnabled.value = Math.max(rain, Math.min(.9, beads))
   }
 
   private filter(renderer: WebGLRenderer, input: WebGLRenderTarget, output: WebGLRenderTarget, x: number, y: number) {
@@ -145,12 +165,37 @@ export class RainGlass {
   private dt = 0
   private flash = 0
   wetness = 0
+  private dipped = false
+  get hasSurfaceWater() { return this.dipped || this.beads > 0 }
+  private lift = false
+  beads = 0
 
-  update(options: DropOptions, wetTarget: number, dt: number, flash: number) {
+  update(options: DropOptions, wetTarget: number, dt: number, flash: number, coverage?: number) {
     this.dt = dt
     this.flash = flash
+    // Hysteresis keeps small ripples from triggering another lift. Leaving a
+    // wreck or resetting the flight must never masquerade as resurfacing.
+    if (coverage === undefined) {
+      this.dipped = this.lift = false
+      this.beads = 0
+    } else if (coverage >= .75) {
+      if (!this.dipped) {
+        const sim = this.pass?.sim
+        if (sim) sim.resize(sim.width, sim.height, sim.scale)
+        this.dipped = true
+        this.lift = false
+        this.beads = this.wetness = 0
+      }
+      this.options = undefined
+      return
+    } else if (this.dipped && coverage <= .2) {
+      this.dipped = false
+      this.lift = true
+      this.beads = 1.8
+    } else this.beads = Math.max(0, this.beads - dt)
+    if (this.dipped) return
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt * (options.raining ? .5 : .3))
-    if (!options.raining && this.wetness < .001) this.dispose()
+    if (!options.raining && this.wetness < .001 && !this.beads) this.dispose()
     else this.options = options
   }
 
@@ -160,7 +205,8 @@ export class RainGlass {
     this.color ??= loadSprite(dropColor)
     if (!this.alpha.naturalWidth || !this.color.naturalWidth) return drawWorld()
     this.pass ??= new GlassPass(renderer, this.alpha, this.color, this.options)
-    this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash)
+    this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash, this.lift, this.beads)
+    this.lift = false
     // ACES is applied once, by the last pass that writes to the screen.
     this.linearSky.value = true
     try { this.pass.render(renderer, drawWorld) }
@@ -171,6 +217,7 @@ export class RainGlass {
     this.pass?.dispose()
     this.pass = undefined
     this.options = undefined
-    this.wetness = 0
+    this.wetness = this.beads = 0
+    this.dipped = this.lift = false
   }
 }

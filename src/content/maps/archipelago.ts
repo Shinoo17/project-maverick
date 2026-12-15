@@ -126,7 +126,7 @@ function sample(x: number, z: number) {
     seabed = Math.max(seabed, Math.min(-52,3*foot-58))
   }
   const cliff = shore > 0 && rockHeight(x,z) > height ? 1 : 0
-  // The reef affects colour only. All visible water is level at y = 0.
+  // The reef drives water colour and the submerged shelf. All visible water is level at y = 0.
   const depth = Math.min(1, -seabed / 1020)
   const lagoon = ramp(0, 270, shelf)
   const optical = depth * (1 - .68 * lagoon) * (.95 + .35 * noise(x / 400, z / 400))
@@ -153,16 +153,16 @@ export function islandVertex(x: number, z: number) {
 }
 
 export function islandElevation(x: number, z: number, altitude = Infinity) {
-  return Math.max(rockHeight(x,z,altitude), groundHeight(x,z))
+  return Math.max(rockHeight(x,z,altitude), islandField(x,z,'height'))
 }
 
-function groundHeight(x: number, z: number) {
-  if (Math.abs(x) >= shoreLimit || Math.abs(z) >= shoreLimit) return 0
+export function islandField(x: number, z: number, channel: 'height' | 'depth') {
+  if (Math.abs(x) >= shoreLimit || Math.abs(z) >= shoreLimit) return channel === 'height' ? 0 : 1
   const a = Math.floor(x / gridStep) * gridStep, b = Math.floor(z / gridStep) * gridStep
   const u = (x - a) / gridStep, v = (z - b) / gridStep
-  const right = islandVertex(a + gridStep, b).height, left = islandVertex(a, b + gridStep).height
-  if (u + v <= 1) return right * u + left * v + (1 - u - v) * islandVertex(a, b).height
-  return right * (1 - v) + left * (1 - u) + (u + v - 1) * islandVertex(a + gridStep, b + gridStep).height
+  const right = islandVertex(a + gridStep, b)[channel], left = islandVertex(a, b + gridStep)[channel]
+  if (u + v <= 1) return right * u + left * v + (1 - u - v) * islandVertex(a, b)[channel]
+  return right * (1 - v) + left * (1 - u) + (u + v - 1) * islandVertex(a + gridStep, b + gridStep)[channel]
 }
 
 // Shared simplified footprints. Hangars face south towards the apron.

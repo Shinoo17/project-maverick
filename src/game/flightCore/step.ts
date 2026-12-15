@@ -1,3 +1,4 @@
+import { stepSurface } from '../flight/water'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
@@ -112,7 +113,7 @@ export function stepCoreFlight(state: AircraftState, command: PilotCommand, dt: 
     lift: Math.abs(lift), side: Math.abs(side), drag, thrust, liftCapped: lift !== liftRaw,
   })
 
-  if (state.position.y <= 3) { state.position.y = 3; state.alive = false; state.stopReason = 'terrain' }
+  stepSurface(state, dt)
   if (flightEdge(state) <= 0) {
     state.alive = false; state.stopReason = 'boundary'
   }

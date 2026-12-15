@@ -180,6 +180,8 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
         { title: t('settingsSectionEffects'), rows: [
           choice({ id: 'exhaust', label: t('settingsExhaust'), detail: t('settingsExhaustDetail'), disabled: noReason, options: effectOptions,
             value: g.exhaust, modified: g.exhaust !== dg.exhaust, set: exhaust => selectGraphics({ exhaust: exhaust as typeof g.exhaust }), reset: () => selectGraphics({ exhaust: dg.exhaust }) }),
+          choice({ id: 'waterEffects', label: t('settingsWaterEffects'), detail: t('settingsWaterEffectsDetail'), disabled: noReason, options: effectOptions,
+            value: g.waterEffects, modified: g.waterEffects !== dg.waterEffects, set: value => selectGraphics({ waterEffects: value as typeof g.waterEffects }), reset: () => selectGraphics({ waterEffects: dg.waterEffects }) }),
           choice({ id: 'vapor', label: t('settingsVapor'), detail: t('settingsVaporDetail'), disabled: noReason, options: effectOptions,
             value: g.vapor, modified: g.vapor !== dg.vapor, set: vapor => selectGraphics({ vapor: vapor as typeof g.vapor }), reset: () => selectGraphics({ vapor: dg.vapor }) }),
           choice({ id: 'botVapor', label: t('settingsBotVapor'), detail: t('settingsBotVaporDetail'), disabled: g.vapor === 'off' ? t('settingsNeedsVapor') : noReason, options: onOff(t),

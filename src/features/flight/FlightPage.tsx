@@ -71,7 +71,7 @@ const RESULTS_DELAY = 120
 const teamLine = (match: MatchConfig) => `${match.roster.filter(slot => slot.team === 'ally').length}v${match.roster.filter(slot => slot.team === 'enemy').length}`
 const FlightScene = lazy(() => import('../../render/FlightScene'))
 // Menu title for each way a flight can stop.
-const stopTitle = { weapon: 'shotDown', terrain: 'crashed', boundary: 'boundaryReached' } as const
+const stopTitle = { weapon: 'shotDown', terrain: 'crashed', water: 'waterCrash', boundary: 'boundaryReached' } as const
 const clearing = { initial: 'rain', changes: [{ at: 20, to: 'sunny', duration: 10 }] } as const
 
 /** `match`: a PVE match built from the saved PVE Setup (#/match), not free flight. Its setup is
@@ -145,7 +145,8 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const onError = useCallback(() => { setFailed(true); pause() }, [pause])
   // The match as of the last telemetry (10 Hz): the match HUD and the move to Results read it.
   const [matchState, setMatchState] = useState<MatchState | null>(null)
-  const onTelemetry = useCallback((state: AircraftState, tick: number, now: MatchState | null) => { setTelemetry(state); setTelemetryTick(tick); setMatchState(now) }, [])
+  const [waterShot, setWaterShot] = useState(false)
+  const onTelemetry = useCallback((state: AircraftState, tick: number, now: MatchState | null, water: boolean) => { setWaterShot(water); setTelemetry(state); setTelemetryTick(tick); setMatchState(now) }, [])
   // Shot down, the flight runs on while the wreck falls; the scene calls this once it is down.
   const onDown = useCallback(() => pause(), [pause])
   useEffect(() => {
@@ -194,7 +195,12 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
     const keyup = (e: KeyboardEvent) => session.input.held.delete(e.code)
     // The keyboard preset has no pointer lock, but free look still turns the camera with the mouse.
     // A delta past MOUSE.maxEventDelta is a pointer-lock glitch, not the hand (as the example's MouseInput drops it): it would throw the aim tens of degrees.
-    const move = (e: MouseEvent) => { if (Math.abs(e.movementX) > MOUSE.maxEventDelta || Math.abs(e.movementY) > MOUSE.maxEventDelta) return; if (session.running && (document.pointerLockElement === surface.current && session.preset === 'mouse' || session.preset === 'keyboard' && session.input.holds('freeLook'))) session.input.move(e.movementX, e.movementY) }
+    const move = (e: MouseEvent) => {
+      if (!session.running || Math.abs(e.movementX) > MOUSE.maxEventDelta || Math.abs(e.movementY) > MOUSE.maxEventDelta) return
+      const enabled = session.preset === 'mouse' ? document.pointerLockElement === surface.current
+        : session.input.waterLook || session.input.holds('freeLook')
+      if (enabled) session.input.move(e.movementX, e.movementY)
+    }
     // Only a press made while already locked fires: the click that takes the lock never does (doc 02).
     const mousedown = (e: MouseEvent) => {
       if (!session.running || document.pointerLockElement !== surface.current || session.preset !== 'mouse') return
@@ -239,7 +245,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   }
   function resetFlight(nextPreset: PracticePreset = practicePreset) {
     savedResult.current = null; setMatchState(null)
-    pause(); setHasStarted(false); session.resetId++; session.runtime?.reset(nextPreset); setCameraChanged(false); setTelemetry(session.runtime?.snapshot().aircraft[0] ?? null); session.invalidate?.()
+    pause(); setWaterShot(false); setHasStarted(false); session.resetId++; session.runtime?.reset(nextPreset); setCameraChanged(false); setTelemetry(session.runtime?.snapshot().aircraft[0] ?? null); session.invalidate?.()
   }
   /** After a death: a fresh flight, flying at once. A match never comes here: it respawns on its own. */
   function respawn() { resetFlight(); void begin() }
@@ -254,7 +260,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
     session.runtime?.setTargetDrone(mode, session.bot); resetFlight()
   }
   /** The scene builds a new runtime for another aircraft, map or flight core: back to a fresh briefing meanwhile. */
-  function rebuild() { pause(); setReady(false); setHasStarted(false); setFailed(false); setTelemetry(null); setPracticePreset('free'); session.resetId++ }
+  function rebuild() { pause(); setWaterShot(false); setReady(false); setHasStarted(false); setFailed(false); setTelemetry(null); setPracticePreset('free'); session.resetId++ }
   function chooseAircraft(id: string) {
     if (id === aircraftId) return
     rebuild(); setAircraftId(id)
@@ -302,7 +308,8 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         <FlightScene weather={forecast} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
       </Suspense></SceneBoundary>}
     </div>
-    <div className="flight-hud">
+    <div className="flight-hud" data-water={waterShot && !telemetry?.alive || undefined}>
+      {waterShot && !match && running && <p className="water-skip">{t('skipWater')}</p>}
       <FlightInstruments driver={indicators.hud} />
       <RadarScope driver={indicators.radar} />
       <RwrScope driver={indicators.rwr} />

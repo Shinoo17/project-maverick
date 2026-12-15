@@ -39,6 +39,7 @@ import { getWeapon } from '../../content/weapons'
 import { arcadeSpeed } from '../../game/flight/speedLimits'
 import { readFlight } from '../../game/flight/readout'
 import { machNumber } from '../vapor/atmosphere'
+import { createWaterSound } from './waterSound'
 import type { AudioMixer } from './mixer'
 import { loadSounds, sound, type SoundId } from './soundBank'
 
@@ -97,6 +98,9 @@ export interface SoundFrame {
   warning: ThreatLevel | null
   /** Where the player's wreck struck the ground, on that one frame. */
   crash?: Vec3 | null
+  spray?: number
+  splash?: boolean
+  underwater?: boolean
   /** The player's wreck is still falling: its engine runs on at idle. */
   falling?: boolean
 }
@@ -156,6 +160,7 @@ export function createFlightSound(mixer: AudioMixer) {
   let player: { jet: Loop | null; burner: Loop | null; wind: Loop | null; buffet: Loop | null } = { jet: null, burner: null, wind: null, buffet: null }
   let playerGun: GunVoice = { shots: -1, last: -Infinity, loop: null }
   let crafts = new Map<string, Craft>(), rockets = new Map<number, Rocket>()
+  let water: ReturnType<typeof createWaterSound> | undefined
   let lockLoop: Loop | null = null
   let supersonic: boolean | null = null, lastTaken = -Infinity, lastDealt = -Infinity
   /** The newest of the player's flares heard (null: none seen yet, so those already out stay silent),
@@ -329,6 +334,9 @@ export function createFlightSound(mixer: AudioMixer) {
 
   /** Drops every node: on a reset, or when the context was made again (the old one took its nodes with it). */
   function clear(ctx: AudioContext | null) {
+    mixer.setSubmerged(false)
+    water?.dispose()
+    water = undefined
     if (ctx && ctx === built) {
       for (const loop of [player.jet, player.burner, player.wind, player.buffet, playerGun.loop, lockLoop]) stopLoop(ctx, loop)
       for (const craft of crafts.values()) { stopLoop(ctx, craft.engine); stopLoop(ctx, craft.gun.loop); release(craft.out); release(craft.near); release(craft.guns) }
@@ -350,6 +358,9 @@ export function createFlightSound(mixer: AudioMixer) {
     if (!ctx || !engine || !air || !gun || !rocketry || !impacts || !warning) return
     if (ctx !== built) { clear(null); built = ctx; loadSounds(ctx) }
     const now = ctx.currentTime, self = frame.player, alive = self.alive, flight = readFlight(self)
+    if (frame.spray || frame.splash || frame.underwater) water ??= createWaterSound(ctx, air, impacts)
+    mixer.setSubmerged(!!frame.underwater)
+    water?.update(frame.spray ?? 0, !!frame.splash, !!frame.underwater)
     const camera = frame.camera.position
 
     // The listener is the camera, moving with the player.
@@ -492,7 +503,7 @@ export function createFlightSound(mixer: AudioMixer) {
     for (const event of frame.events) {
       if (event.type === 'missile-detonated' && event.cause !== 'dud') detonation(ctx, impacts, event.position, camera)
       // Only the player's own loss has a sound of its own; another jet's is heard through the missile burst.
-      if (event.type === 'aircraft-destroyed' && event.cause !== 'boundary' && event.entityId === self.id) play(ctx, 'explosionNear', impacts, MIX.explosion)
+      if (event.type === 'aircraft-destroyed' && event.cause !== 'boundary' && event.cause !== 'water' && event.entityId === self.id) play(ctx, 'explosionNear', impacts, MIX.explosion)
     }
 
     // Gun hits: rounds striking the player, and the player's rounds striking someone.
