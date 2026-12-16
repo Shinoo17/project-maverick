@@ -3,12 +3,13 @@ import { surfaceWater } from '../range/shaders'
 export const crimsonVertexShader = /* glsl */ `
 attribute float sun;
 varying vec3 vWorld, vNormal;
-varying float vLight, vDepth;
+varying float vLight, vDepth, vElevation;
 void main() {
   vWorld = position;
   vNormal = normal;
   vLight = sun;
-  vec4 view = modelViewMatrix * vec4(position.x,max(0.,position.y),position.z,1.);
+  vElevation = max(0.,position.y);
+  vec4 view = modelViewMatrix * vec4(position.x,vElevation,position.z,1.);
   vDepth = -view.z;
   gl_Position = projectionMatrix * view;
 }
@@ -18,11 +19,16 @@ export const crimsonFragment = /* glsl */ `
 uniform sampler2D uSurface;
 uniform float uSeconds, uSunlight, uLight, uDensity;
 uniform vec3 uSun, uHaze;
-varying vec3 vWorld, vNormal;
-varying float vLight, vDepth;
+varying vec3 vWorld;
+varying float vDepth;
+#ifndef WAVE_GRID
+varying vec3 vNormal;
+varying float vLight, vElevation;
+#endif
 float rangeFill(float d,float fw) { return 1.-smoothstep(-fw,fw,d); }
 ${surfaceWater}
 
+#ifndef WAVE_GRID
 vec3 sandstone(vec3 p, vec3 normal) {
   // Project the grains on tilted planes to keep detail on near-vertical faces.
   vec2 plane = p.xz + p.y*vec2(.36,.74);
@@ -58,15 +64,26 @@ vec3 sandstone(vec3 p, vec3 normal) {
   vec3 sky = mix(vec3(.24,.18,.23),vec3(.56,.57,.67),.5+.5*n.y);
   return rock*(sky*mix(.65,1.,vLight)+vec3(1.13,.95,.78)*sun);
 }
+#endif
 
 void main() {
-  vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.);
-  vec3 color = sandstone(vWorld,n);
-  float fw = max(.1,fwidth(vWorld.y));
-  if (vWorld.y < fw) {
-    vec2 p = vWorld.xz;
-    vec3 river = water(p,max(.1,length(fwidth(p))),-vWorld.y*9.,texture2D(uSurface,p/210.).b,.62+.38*vLight);
-    color = mix(color,river*vec3(.52,.94,.97)*mix(.43,1.,vLight),rangeFill(vWorld.y,fw));
+  vec2 p = vWorld.xz;
+  #ifdef WAVE_GRID
+    vec4 zone = gridZone(p);
+    float bed = zone.x, light = zone.y;
+    vec3 color = vec3(0.);
+  #else
+    float bed = vWorld.y, light = vLight;
+    // The bed crosses zero partway up triangles spanning the bank.
+    // Keep that sloping strip until the rendered surface reaches sea level.
+    if (vElevation <= 0.) cutGrid(p, vec4(bed,0.,0.,0.));
+    vec3 n = normalize(vNormal) * (gl_FrontFacing ? 1. : -1.);
+    vec3 color = sandstone(vWorld,n);
+  #endif
+  float fw = max(.1,fwidth(bed));
+  if (bed < fw) {
+    vec3 river = water(p,max(.1,length(fwidth(p))),-bed*9.,texture2D(uSurface,p/210.).b,.62+.38*light);
+    color = mix(color,river*vec3(.52,.94,.97)*mix(.43,1.,light),rangeFill(bed,fw));
   }
   gl_FragColor = vec4(color*uLight,1.);
   #include <tonemapping_fragment>

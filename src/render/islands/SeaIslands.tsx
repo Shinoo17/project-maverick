@@ -1,3 +1,4 @@
+import { WavePatch } from '../water/WavePatch'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
 import { BufferAttribute, BufferGeometry, type Group, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
@@ -11,6 +12,8 @@ import { Airbase } from './Airbase'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { configureKarsts, limestoneLayer, overviewUrl } from './limestone'
 import { forest } from './vegetation'
+
+const waveDomain = { west: -shoreLimit, north: -shoreLimit, east: shoreLimit, south: shoreLimit, step: gridStep }
 
 // Independent 1.2 km tiles for frustum culling. The extra outer row extends
 // to the horizon without a second coplanar water mesh under the land.
@@ -111,6 +114,7 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
   useEffect(() => () => { texture.dispose(); tiles.forEach(t => t.dispose()) }, [texture, tiles])
   return <>
     <RangeAtmosphere weather={weather} surface={texture} />
+    <WavePatch terrain={material} tiles={tiles} domain={waveDomain} />
     <group dispose={null}>{tiles.map((geometry, i) => <mesh key={i} geometry={geometry} material={material} />)}</group>
     <Suspense fallback={null}><KarstLayer low={low} /></Suspense>
     <primitive object={trees.group} />

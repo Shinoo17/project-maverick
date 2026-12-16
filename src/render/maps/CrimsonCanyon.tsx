@@ -1,3 +1,4 @@
+import { WavePatch } from '../water/WavePatch'
 import { CrimsonScatter } from './CrimsonScatter'
 import { useEffect, useMemo } from 'react'
 import { BufferAttribute, BufferGeometry, DoubleSide, ShaderMaterial, Vector3 } from 'three'
@@ -8,6 +9,8 @@ import { RangeAtmosphere } from '../range/TrainingRange'
 import { surfaceTexture } from '../range/Landscape'
 import { SUN_POSITION, type FlightWeather } from '../weather/FlightWeather'
 import { crimsonFragment, crimsonVertexShader } from './crimsonShader'
+
+const waveDomain = { west: -5100, north: -5100, east: 5100, south: 5100, step: crimsonStep }
 
 // Bake sunlight from the next ridge, looking along the shared (1,6,3) sun vector.
 // Render extra foothills beyond the boundary so the edge is never a cut through rock.
@@ -115,16 +118,18 @@ export function CrimsonCanyon({ weather }: { weather: FlightWeather }) {
   const scene = useMemo(() => {
     const surface = surfaceTexture()
     const material = new ShaderMaterial({
-      side: DoubleSide, vertexShader: crimsonVertexShader, fragmentShader: crimsonFragment,
+      defines: { CRIMSON: 1 }, side: DoubleSide, vertexShader: crimsonVertexShader, fragmentShader: crimsonFragment,
       uniforms: { ...weather.uniforms, uSurface: { value: surface }, uSun: { value: new Vector3(...SUN_POSITION).normalize() } },
     })
-    return { surface, material, land: plateau(), rock: archesAndTunnels() }
+    const land = plateau()
+    return { surface, material, land, tiles: [land], rock: archesAndTunnels() }
   }, [weather])
   useEffect(() => () => {
     scene.land.dispose(); scene.rock.dispose(); scene.material.dispose(); scene.surface.dispose()
   }, [scene])
   return <>
     <RangeAtmosphere surface={scene.surface} weather={weather} />
+    <WavePatch terrain={scene.material} tiles={scene.tiles} domain={waveDomain} />
     <mesh geometry={scene.land} material={scene.material} />
     <mesh geometry={scene.rock} material={scene.material} />
     <CrimsonScatter />

@@ -344,6 +344,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)
+    if (state.islands || state.canyon || state.crimson) {
+      atmosphere.uniforms.uWaveAircraft.value.copy(pose.position)
+      atmosphere.waves.render(gl)
+    }
     session.input.viewAway = rig.lookingAway
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.
     // The chase shot's view, so neither shake nor a view easing back from a free look can skew it.

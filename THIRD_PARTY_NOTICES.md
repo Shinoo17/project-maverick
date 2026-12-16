@@ -42,3 +42,29 @@ Game sounds in `public/assets/audio/` are trimmed, looped and levelled by `scrip
 
 - Pixabay (https://pixabay.com): jet, afterburner, wind, sonic boom, fly-by, gun, missile and lock-warning sounds, under the Pixabay Content License (https://pixabay.com/service/license-summary/). Attribution is not required.
 - Sonniss GDC 2026 Game Audio Bundle (https://sonniss.com/gameaudiogdc): explosions, the metal hit and the flare thunks, by Epic Stock Media, Federico Soler, The Noisery and Ivo Vicic, under the bundle's royalty-free licence (`sound-source/select_sound/License - GDC Game Audio.pdf`). Attribution is not required.
+
+# Ocean waves
+
+The wave simulation and surface rendering in `src/render/water/` are adapted from the supplied `example/ultra-water` project.
+
+MIT License
+
+Copyright (c) 2026 Humpalumps
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

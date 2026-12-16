@@ -126,6 +126,8 @@ weather: {
 
 **Settings → Graphics → Weather** controls rain streak quality, screen droplets and sun flare independently. Low flare shows a halo. High adds ghost reflections and a starburst. Reduced motion suppresses storm flashes. Weather affects visuals and vapor humidity only. Flight dynamics are unchanged.
 
+Rain builds a rolling swell. Storms add faster, steeper waves with breaking crests. Tune `waveHeight` (amplitude multiplier) and `waveSpeed` (clock multiplier) in [waveSettings](src/render/water/waves.ts). Below 300 m a [camera-centred mesh](src/render/water/grid.ts) follows the FFT displacement from `example/ultra-water`. Crests and troughs taper into the original surface near banks, under the skimming aircraft and at the outer edge. Aircraft contact stays at sea level. Devices without floating-point render targets use the existing ripples with increased slope and speed.
+
 Rain uses the original `example/rainny` simulation and drop sprites. [rainConfig.ts](src/render/weather/rainConfig.ts) carries the live demo settings from `main.js`, including the central flow origin `[0.5, 0.5]`, spread 0.55 and intensity 0.6. High uses the demo streak count. Low draws 40% of those streaks. The glass maps keep the reference aspect-adjusted pixel budget of 1280 × 800 to avoid overspawning on large displays. The aircraft speed supplies knots, and the flight clock drives the simulation and drying.
 
 ## Wing condensation

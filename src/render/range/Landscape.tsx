@@ -1,3 +1,4 @@
+import { WavePatch } from '../water/WavePatch'
 import type { FlightWeather } from '../weather/FlightWeather'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -9,6 +10,8 @@ import { bridgeSolids, CANYON, spireSolids } from '../../content/maps/canyon'
 import { CELL, landscape, region, riverCentre, riverWidth, solar, TILE } from '../../content/maps/saltwind'
 import { hash } from '../../content/maps/terrainNoise'
 import { groundFragment, groundVertex } from './shaders'
+
+const waveDomain = { ...region, step: CELL }
 
 // One small, seamless mip chain. RG are the slopes of the same height field,
 // B is fractal noise for soil, shoreline and foam, A is fine grain.
@@ -127,6 +130,7 @@ export function Landscape({ low, texture, weather, sun }: { low: boolean; textur
     tiles.forEach(tile => tile.dispose()); skirt.dispose()
   }, [tiles, skirt])
   return <group dispose={null}>
+    <WavePatch terrain={material} tiles={tiles} domain={waveDomain} />
     {tiles.map((geometry, i) => <mesh key={i} geometry={geometry} material={material} ref={mesh => { if (mesh) group.current[i] = mesh }} />)}
     <mesh geometry={skirt} material={material} />
   </group>

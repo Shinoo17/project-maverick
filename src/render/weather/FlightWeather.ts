@@ -1,4 +1,5 @@
 import { transmissionUniforms } from '../water/transmission'
+import { WeatherWaves } from '../water/waves'
 import { rippleUniforms } from '../water/ripples'
 import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { WeatherSystem, type WeatherConfig } from '../../game/weather/WeatherSystem'
@@ -26,10 +27,11 @@ export class FlightWeather {
   readonly rain = createRain()
   readonly lens = lensUniforms()
   readonly glass = new RainGlass()
+  readonly waves = new WeatherWaves()
   readonly ripples = rippleUniforms()
   readonly transmission = transmissionUniforms()
   readonly uniforms = {
-    ...this.ripples, ...this.transmission,
+    ...this.waves.uniforms, ...this.ripples, ...this.transmission,
     uLinearSky: this.glass.linearSky, uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
     uSeconds: { value: 0 }, uCover: { value: 0 },
     uLight: { value: 1 }, uSunlight: { value: 1 }, uFlash: { value: 0 },
@@ -81,6 +83,7 @@ export class FlightWeather {
     u.uDensity.value = this.fog.density
     u.zenith.value.copy(clearSky).lerp(cloudSky, cover).lerp(stormSky, rain)
     u.uCover.value = cover
+    this.waves.update(amount, storm, dt, reset)
     u.uLight.value = light
     u.uFlash.value = flash
     u.uSunlight.value = sunlight
@@ -121,6 +124,7 @@ export class FlightWeather {
   }
 
   dispose() {
+    this.waves.dispose()
     this.glass.dispose()
     this.rain.geometry.dispose()
     this.rain.material.dispose()

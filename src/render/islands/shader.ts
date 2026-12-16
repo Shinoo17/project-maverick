@@ -2,10 +2,14 @@ import { surfaceWater } from '../range/shaders'
 
 export const islandFragment = /* glsl */ `
 varying vec3 vWorld;
+#ifdef WAVE_GRID
+vec4 vZone;
+#else
 varying vec4 vZone;
 varying vec2 vSlope;
-varying float vDepth;
 varying float vExposure;
+#endif
+varying float vDepth;
 uniform sampler2D uSurface, uShade;
 uniform float uSeconds, uDensity, uLight, uSunlight;
 uniform vec3 uHaze, uSun;
@@ -47,16 +51,24 @@ vec3 runway(vec2 q, vec3 grass, float fw, float grain) {
 
 void main() {
   vec2 p=vWorld.xz;
+  #ifdef WAVE_GRID
+    vZone = gridZone(p);
+  #else
+    if (vWorld.y <= 0.) cutGrid(p, vZone);
+  #endif
   float fw=max(.025,length(fwidth(p))*.7);
   vec4 fine=texture2D(uSurface,p/124.);
   vec4 mid=texture2D(uSurface,p/746.);
   float broad=texture2D(uSurface,p/2640.).b;
   float grain=.65*fine.b+.35*fine.a;
   float shore=vZone.x+((mid.b-.5)*21.+(fine.b-.5)*8.)*(1.-.83*vZone.z);
+  #ifndef WAVE_GRID
   if (vWorld.y>1.) shore=max(shore,min(45.,vWorld.y*1.6)-5.);
+  #endif
   float cloud=1.-.33*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+vec2(.00023,.0001)*uSeconds).b);
   vec3 c=vec3(0.);
   float shadow=texture2D(uShade,p/10240.+.5).r;
+  #ifndef WAVE_GRID
   if (shore > -fw) {
     float strata=texture2D(uSurface,vec2((p.x+p.y)*.004,vWorld.y*.013)).b;
     float stone=texture2D(uSurface,vec2((p.x-p.y)*.011,vWorld.y*.005)).b;
@@ -89,6 +101,7 @@ void main() {
     normal=normalize(mix(normal,face,.18+.32*rock));
     c*=vExposure*(1.-.57*shadow*uSunlight)*cloud*(vec3(.19,.255,.37)+vec3(1.1,.96,.73)*max(0.,dot(normal,uSun)));
   }
+  #endif
   if(shore<fw) {
     vec3 ocean = water(p,fw,-shore,mid.b,cloud);
     c=mix(c,ocean*(1.-.68*uSunlight*shadow),rangeFill(shore,fw));

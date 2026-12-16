@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PerspectiveCamera, Vector3 } from 'three'
+import { PerspectiveCamera, Vector3, type WebGLRenderer } from 'three'
 import { weatherForFlight } from '../src/content/maps'
 import { firstOperation } from '../src/content/campaign/firstOperation'
 import { WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
@@ -78,6 +78,74 @@ describe('flight weather', () => {
     expect(view.rain.geometry.instanceCount).toBe(2268)
     expect(view.glass.wetness).toBe(0)
     expect(u.uTravel.value).toBe(0)
+    view.dispose()
+  })
+
+  it('strengthens waves from rain to storm and follows the forecast back to calm', () => {
+    const { draw, view, graphics } = setup()
+    const waves = view.uniforms.uWaveHeight
+    graphics.rain = 'off'
+    draw('sunny')
+    expect(waves.value).toBe(0)
+    draw('cloudy')
+    expect(waves.value).toBe(0)
+    draw('storm')
+    const storm = waves.value
+    draw(clearing, 10)
+    const rain = waves.value
+    expect(rain).toBeGreaterThan(0)
+    expect(storm).toBeGreaterThan(rain)
+    draw(clearing, 35)
+    expect(waves.value).toBeCloseTo(rain / 2)
+    draw(clearing, 40)
+    expect(waves.value).toBe(0)
+    view.dispose()
+  })
+
+  it('changes wave speed without jumping phase on pause, and resets on restart', () => {
+    const { draw, view } = setup()
+    const time = view.uniforms.uWaveTime
+    draw('rain', 0, true)
+    draw('rain', 1)
+    const rainSpeed = time.value
+    expect(rainSpeed).toBeGreaterThan(1)
+    draw('storm', 1)
+    expect(time.value).toBe(rainSpeed)
+    draw('storm', 2)
+    const stormSpeed = time.value - rainSpeed
+    expect(stormSpeed).toBeGreaterThan(rainSpeed)
+    draw('storm', 0, true)
+    expect(time.value).toBe(0)
+    draw('storm', 1)
+    expect(time.value).toBeCloseTo(stormSpeed)
+    view.dispose()
+  })
+
+  it('runs the wave passes only for wet frames and restores the previous target', () => {
+    const { draw, view } = setup()
+    const original = {}
+    let target = original, passes = 0
+    const renderer = {
+      extensions: { has: () => true },
+      getRenderTarget: () => target,
+      setRenderTarget: (next: object) => { target = next },
+      render: () => { passes++ },
+    } as unknown as WebGLRenderer
+    draw('cloudy')
+    view.waves.render(renderer)
+    expect(passes).toBe(0)
+    draw('rain', 1)
+    view.waves.render(renderer)
+    expect(passes).toBeGreaterThan(0)
+    expect(target).toBe(original)
+    expect(view.uniforms.uWaveReady.value).toBe(true)
+    const wetPasses = passes
+    draw('rain', 1)
+    view.waves.render(renderer)
+    draw('sunny', 2)
+    view.waves.render(renderer)
+    expect(passes).toBe(wetPasses)
+    expect(view.uniforms.uWaveReady.value).toBe(false)
     view.dispose()
   })
 

@@ -1,3 +1,4 @@
+import { waveShader } from '../water/waves'
 import { transmissionShader } from '../water/transmission'
 import { rippleShader } from '../water/ripples'
 /*
@@ -90,9 +91,10 @@ void main() {
 export const surfaceWater = /* glsl */ `
 ${rippleShader}
 ${transmissionShader}
+${waveShader}
 vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 V = normalize(cameraPosition - vWorld);
-  vec2 drift = vec2(uSeconds * .91, uSeconds * .29);
+  vec2 drift = vec2(.91,.29) * uWaveTime;
   float lod = max(0.,log2(fw*1.3));
   vec2 swell = textureLod(uSurface,(p+drift*2.)/318.,lod).rg-.5;
   vec2 crossWave = textureLod(uSurface,(p.yx-drift.yx)/136.,lod+1.).gr-.5;
@@ -100,6 +102,8 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   #ifndef LOW_DETAIL
     tilt += (textureLod(uSurface,(p+drift*.57)/33.,lod+2.6).rg-.5)*.30;
   #endif
+  float waveHeight, roughness;
+  float whitecaps = oceanWaves(p,fw,depth,V,tilt,waveHeight,roughness);
   // At lens height a few centimetres of surface can cover most of the
   // screen. Resolve the small ripples there instead of stretching the swell.
   if(uHullView.x>0. && vDepth<4.){
@@ -110,7 +114,7 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 N = normalize(vec3(tilt.x,1.,tilt.y));
   vec3 R = reflect(-V,N);
   float facing = clamp(dot(V,N),0.,1.);
-  float fresnel = .035 + .90*pow(1.-facing,5.);
+  float fresnel = .035 + (.90-.7*sqrt(roughness))*pow(1.-facing,5.);
   vec3 sky = mix(vec3(.39,.55,.66),vec3(.051,.193,.44),smoothstep(0.,.78,R.y));
   vec2 skyPos = p+R.xz*2400./max(.09,R.y);
   sky += .22*smoothstep(.52,.76,textureLod(uSurface,skyPos/16500.,max(1.,lod)).b);
@@ -129,30 +133,33 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
   #endif
   body *= (.83+.3*grain+tilt.x*.84) * cloud;
+  body += vec3(.005,.038,.045)*max(0.,waveHeight)*cloud;
   float glint = max(0.,dot(R,uSun));
   vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
   // Aerated water scatters light, breaking up the mirror under the exhaust.
   body = mix(body,vec3(.19,.51,.54),wash*(.26+.3*grain));
   fresnel *= 1.-.42*wash;
   spec *= 1.+.65*wash;
-  float pulse = sin(depth*.61+grain*6.-uSeconds*1.7);
+  float pulse = sin(depth*.61+grain*6.-uWaveTime*1.7);
   float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
   #ifdef TROPICAL
-  float breakers = sin(.22*depth + 5.*grain - 1.4*uSeconds);
+  float breakers = sin(.22*depth + 5.*grain - 1.4*uWaveTime);
   lace += smoothstep(.70,1.,breakers)*(1.-smoothstep(5.,35.,depth))*.44*grain;
   #endif
   vec3 surface = throughWater(mix(body,sky,fresnel) + spec*cloud,tilt,facing,wash);
-  return mix(surface,vec3(.84,.94,.92),lace);
+  return mix(surface,vec3(.84,.94,.92),max(lace,.83*whitecaps));
 }
 `
 
-// All surfaces share one opaque pass. Like the two water studies, use the shore
-// distance, filtered wave slopes and grazing-angle reflection. At flight scale
-// the lake needs neither a simulation texture nor a second camera.
+// Water and land share one opaque pass, including the shoreline blend.
 export const groundFragment = /* glsl */ `
 varying vec3 vWorld;
+#ifdef WAVE_GRID
+vec4 vZone;
+#else
 varying vec4 vZone;
 varying vec2 vSlope;
+#endif
 varying float vDepth;
 uniform sampler2D uSurface;
 uniform float uSeconds, uDensity, uLight, uSunlight;
@@ -197,6 +204,7 @@ vec3 airfield(vec2 p, float fw, vec3 color, float grain) {
 
 ${surfaceWater}
 
+#ifndef WAVE_GRID
 vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, float cloud) {
   float base = large.b-.5, fleck = mid.b-.5;
   float grain = .72*fine.b + .28*fine.a;
@@ -261,8 +269,12 @@ vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, floa
   return color * (vec3(.24,.275,.32)+vec3(.84,.8,.72)*diffuse) * cloud;
 }
 
+#endif
 void main() {
   vec2 p = vWorld.xz;
+  #ifdef WAVE_GRID
+    vZone = gridZone(p);
+  #endif
   float fw = max(.02,length(fwidth(p))*.7);
   vec4 large = texture2D(uSurface,p/5800.);
   vec4 mid = texture2D(uSurface,p/869.);
@@ -291,7 +303,13 @@ void main() {
   }
   float cloud = 1.-.37*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+vec2(.00023,.0001)*uSeconds).b);
   vec3 color = vec3(0.);
+  #ifdef WAVE_GRID
+  if(shore >= 0.) discard;
+  #else
+  // Include the rock stacks in the bank mask before cutting the river.
+  if(vWorld.y <= 0. && shore < 0.) cutGrid(p, vZone);
   if(shore > -fw) color = ground(p,fw,shore,large,mid,fine,cloud);
+  #endif
   if(shore < fw) color = mix(color,water(p,fw,-shore,mid.b,cloud),rangeFill(shore,fw));
   float wallShade = smoothstep(54.,280.,p.y-vZone.z+large.b*58.);
   color *= 1.-inGorge*max(.65*shade,.45*wallShade)*(1.-smoothstep(260.,480.,channel));
