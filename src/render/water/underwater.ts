@@ -1,6 +1,7 @@
 import {
   BufferGeometry, DepthTexture, HalfFloatType, DirectionalLight, Float32BufferAttribute, HemisphereLight, MathUtils,
-  Mesh, MeshStandardMaterial, PlaneGeometry, Points, Scene, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget, type PerspectiveCamera, type Group, type WebGLRenderer,
+  Mesh, MeshStandardMaterial, Plane, PlaneGeometry, Points, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
+  type Group, type Material, type PerspectiveCamera, type WebGLRenderer,
 } from 'three'
 import { randomStream } from '../vfx/effects'
 import type { transmissionUniforms } from './transmission'
@@ -100,7 +101,7 @@ const waterline = `
   varying vec3 ray;
   uniform sampler2D below, sceneDepth;
   uniform vec4 lens;
-  uniform float clock, motion;
+  uniform float clock, motion, fade;
   void main() {
     vec3 nearPoint=cameraPosition+ray*lens.x;
     vec2 q=nearPoint.xz;
@@ -132,6 +133,8 @@ const waterline = `
     }
     c*=1.-.58*rim;
     c+=vec3(.11,.21,.22)*exp(-abs(px-2.6)*1.25);
+    // Fade after depth shading so the bed keeps its alpha tag throughout.
+    c=mix(c,vec3(.002,.035,.062),fade);
     gl_FragColor=vec4(c,smoothstep(-2.5,-.2,px));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -139,16 +142,25 @@ const waterline = `
 
 export function createUnderwater(model: Group) {
   const scene = new Scene()
-  const materials: MeshStandardMaterial[] = []
-  model.traverse(node => {
-    if (!(node instanceof Mesh) || !(node.material instanceof MeshStandardMaterial)) return
-    const m = node.material.clone()
-    m.color.multiplyScalar(1.08)
-    m.metalness = .14
-    m.roughness = .55
-    m.emissive.set(0)
-    node.material = m
+  // Clip the submerged copy against the map's world-space surface, independent
+  // of how much of the lens is wet. The air view shares the original materials.
+  const surface = new Plane(new Vector3(0, -1, 0), 0)
+  const materials: Material[] = []
+  function submergedMaterial(original: Material) {
+    const m = original.clone()
+    m.clippingPlanes = [surface]
+    if (m instanceof MeshStandardMaterial) {
+      m.color.multiplyScalar(1.08)
+      m.metalness = .14
+      m.roughness = .55
+      m.emissive.set(0)
+    }
     materials.push(m)
+    return m
+  }
+  model.traverse(node => {
+    if (!(node instanceof Mesh)) return
+    node.material = Array.isArray(node.material) ? node.material.map(submergedMaterial) : submergedMaterial(node.material)
   })
   const sun = new DirectionalLight(0xc9ffff, 3.2)
   scene.add(model, new HemisphereLight(0xbceafa, 0x5894aa, 2.45), sun, sun.target)
@@ -159,14 +171,8 @@ export function createUnderwater(model: Group) {
   }))
   backdrop.frustumCulled = false
   backdrop.renderOrder = -1
-  const veil = new Mesh(plane, new ShaderMaterial({
-    uniforms: { fade }, transparent: true, depthTest: false, depthWrite: false, vertexShader: screen,
-    fragmentShader: 'uniform float fade; void main(){gl_FragColor=vec4(.002,.035,.062,fade);}',
-  }))
-  veil.renderOrder = 10
-  veil.frustumCulled = false
   const bed = createSeabed(clock, model.position)
-  scene.add(backdrop, bed.mesh, veil)
+  scene.add(backdrop, bed.mesh)
 
   const random = randomStream(381)
   const seeds = new Float32Array(1150 * 3)
@@ -210,7 +216,7 @@ export function createUnderwater(model: Group) {
   const overlay = new Scene()
   const lens = { value: new Vector4() }, motion = { value: 1 }
   const line = new Mesh(plane, new ShaderMaterial({
-    uniforms: { clock, lens, motion, below: { value: target.texture }, sceneDepth: { value: target.depthTexture } },
+    uniforms: { clock, lens, motion, fade, below: { value: target.texture }, sceneDepth: { value: target.depthTexture } },
     vertexShader: screen, fragmentShader: waterline, transparent: true, depthWrite: false, depthTest: false,
   }))
   line.frustumCulled = false
@@ -234,7 +240,7 @@ export function createUnderwater(model: Group) {
       bed.update(hit)
       sun.position.copy(hit.side).multiplyScalar(-15).setY(18)
       sun.intensity = 3.2 * Math.exp(.045 * Math.min(0, model.position.y))
-      backdrop.visible = bubbles.visible = veil.visible = this.coverage > 0
+      backdrop.visible = bubbles.visible = this.coverage > 0
     },
     cross(renderer: WebGLRenderer, camera: PerspectiveCamera, transmission: ReturnType<typeof transmissionUniforms>, drawAir?: () => void) {
       const { uHullView, uHullColor, uHullDepth } = transmission
@@ -246,7 +252,10 @@ export function createUnderwater(model: Group) {
         // The same pass supplies the aircraft behind the surface and the
         // full underwater image while the lens straddles the waterline.
         renderer.setRenderTarget(target)
-        renderer.render(scene, camera)
+        const clipping = renderer.localClippingEnabled
+        renderer.localClippingEnabled = true
+        try { renderer.render(scene, camera) }
+        finally { renderer.localClippingEnabled = clipping }
         renderer.setRenderTarget(previous)
         const projection = camera.projectionMatrix.elements
         if (this.coverage < 1 && drawAir) {
@@ -281,7 +290,6 @@ export function createUnderwater(model: Group) {
       materials.forEach(m => m.dispose())
       plane.dispose()
       backdrop.material.dispose()
-      veil.material.dispose()
       particles.dispose()
       bubbles.material.dispose()
     },

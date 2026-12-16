@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BufferAttribute, DepthTexture, Group, PerspectiveCamera, Quaternion, Vector2, Vector3, type WebGLRenderer } from 'three'
+import { BufferAttribute, DepthTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector2, Vector3, type WebGLRenderer } from 'three'
 import { flightCoreIds, type FlightCoreId } from '../src/game/flight/core'
 import { bedHeight, waterDepth } from '../src/game/flight/seabed'
 import { createSeabed } from '../src/render/water/seabed'
@@ -237,6 +237,44 @@ describe('Water cameras', () => {
     expect(sampleImpact(slide, 3).position.y).toBeGreaterThan(-2)
     expect(sampleImpact(wreck, .5).position.x).toBeLessThan(sampleImpact(slide, .5).position.x)
   })
+  it('settles after one small rebound, then loses buoyancy nose first', () => {
+    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const height = (s: number) => sampleImpact(hit, s).position.y
+    expect(height(.5)).toBeLessThan(height(1))
+    expect(height(1) - height(.5)).toBeLessThan(.35)
+    expect(height(1.5)).toBeGreaterThan(0)
+    const { position, orientation } = sampleImpact(hit, 2)
+    expect(new Vector3(9, 0, 0).applyQuaternion(orientation).add(position).y).toBeLessThan(0)
+    expect(new Vector3(-8, 0, 0).applyQuaternion(orientation).add(position).y).toBeGreaterThan(0)
+    for (let i = 20; i < 60; i++) {
+      const descent = height(i / 10) - height((i + 1) / 10)
+      expect(descent).toBeGreaterThan(0)
+      expect(descent).toBeLessThan(.24)
+    }
+  })
+  it('preserves the low wing and does not turn a sideways slide into a yaw spin', () => {
+    for (const sign of [-1, 1]) {
+      const heading = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .65)
+      const orientation = heading.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), .2 * sign))
+      const hit = waterImpact({ islands: true }, { ...pose, orientation }, 0, false)!
+      const sample = sampleImpact(hit, 3)
+      expect(new Vector3(0, 0, sign).applyQuaternion(sample.orientation).y).toBeLessThan(0)
+      const nose = new Vector3(1, 0, 0).applyQuaternion(sample.orientation).setY(0).normalize()
+      expect(nose.angleTo(new Vector3(1, 0, 0).applyQuaternion(heading))).toBeLessThan(1e-6)
+    }
+  })
+  it('plunges farther with greater entry speed and keeps the same motion on a short match clock', () => {
+    const plunge = (vy: number, fallSeconds: number) => waterImpact({ islands: true },
+      { ...pose, velocity: new Vector3(160, vy, 0) }, 0, true, true, fallSeconds)!
+    const slow = plunge(-16, 0), fast = plunge(-65, 0), short = plunge(-65, 2)
+    expect(sampleImpact(fast, .5).position.y).toBeLessThan(sampleImpact(slow, .5).position.y - 1)
+    for (const time of [.1, .5, 1.2, 2.5, 3.9]) {
+      const a = sampleImpact(fast, time), b = sampleImpact(short, time)
+      expect(a.position).toEqual(b.position)
+      expect(a.orientation).toEqual(b.orientation)
+      expect(a.position.y).toBeGreaterThan(sampleImpact(fast, time + .1).position.y)
+    }
+  })
   it('splits the image at the near plane rather than using a fixed height band', () => {
     const lens = new PerspectiveCamera(50, 1.6, .5, 14000)
     expect(lensCoverage(lens)).toBeCloseTo(.5)
@@ -272,6 +310,54 @@ describe('Water cameras', () => {
     expect(view.coverage).toBe(1)
     view.dispose()
   })
+  it('clips only submerged copies at sea level as the camera orbits a partially sunken aircraft', () => {
+    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const aircraft = new Group(), copy = new Group()
+    const paint = new MeshStandardMaterial(), glass = new MeshBasicMaterial()
+    const hull = new Mesh(undefined, paint), parts = new Mesh(undefined, [paint, glass])
+    copy.add(hull, parts)
+    const view = createUnderwater(copy)
+    const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
+    const sample = sampleImpact(hit, 3)
+    aircraft.position.copy(sample.position)
+    aircraft.quaternion.copy(sample.orientation)
+    for (const height of [7, 0, -8, 7]) {
+      camera.position.set(hit.end.x - 24, height, hit.end.z)
+      camera.lookAt(aircraft.position)
+      view.update(hit, aircraft, 3, camera, false)
+      const nose = hull.localToWorld(new Vector3(8, 0, 0))
+      const tail = hull.localToWorld(new Vector3(-8, 0, 0))
+      expect(nose.y).toBeLessThan(0)
+      expect(tail.y).toBeGreaterThan(0)
+      for (const material of [hull.material, ...parts.material]) {
+        const plane = material.clippingPlanes![0]
+        expect(plane.distanceToPoint(nose)).toBeCloseTo(-nose.y)
+        expect(plane.distanceToPoint(tail)).toBeCloseTo(-tail.y)
+      }
+    }
+    expect(paint.clippingPlanes).toBeNull()
+    expect(glass.clippingPlanes).toBeNull()
+    view.dispose()
+    paint.dispose()
+    glass.dispose()
+    hull.geometry.dispose()
+    parts.geometry.dispose()
+  })
+  it('restores renderer clipping even when the underwater draw fails', () => {
+    const view = createUnderwater(new Group())
+    const renderer = {
+      localClippingEnabled: false, autoClear: true,
+      getRenderTarget: () => null, setRenderTarget() {},
+      getDrawingBufferSize(size: Vector2) { return size.set(800, 500) },
+      render() {
+        expect(renderer.localClippingEnabled).toBe(true)
+        throw new Error('interrupted draw')
+      },
+    } as unknown as WebGLRenderer
+    expect(() => view.cross(renderer, new PerspectiveCamera(), transmissionUniforms())).toThrow('interrupted draw')
+    expect(renderer.localClippingEnabled).toBe(false)
+    view.dispose()
+  })
   it('provides hull color and depth above the waterline only during the water pass', () => {
     const hit = waterImpact({ islands: true }, pose, 0, false)!
     const view = createUnderwater(new Group())
@@ -279,13 +365,14 @@ describe('Water cameras', () => {
     camera.position.y = 6
     const uniforms = transmissionUniforms()
     const renderer = {
-      autoClear: true, getRenderTarget: () => null, setRenderTarget() {}, render() {},
+      localClippingEnabled: false, autoClear: true, getRenderTarget: () => null, setRenderTarget() {}, render() {},
       getDrawingBufferSize(size: Vector2) { return size.set(1200, 750) },
     } as unknown as WebGLRenderer
     view.update(hit, new Group(), 2.4, camera, false)
     expect(view.active).toBe(true)
     expect(view.coverage).toBe(0)
     view.cross(renderer, camera, uniforms, () => {
+      expect(renderer.localClippingEnabled).toBe(false)
       expect(uniforms.uHullColor.value?.isTexture).toBe(true)
       expect(uniforms.uHullDepth.value).toBeInstanceOf(DepthTexture)
       const params = uniforms.uHullView.value

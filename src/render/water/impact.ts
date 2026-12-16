@@ -6,6 +6,7 @@ import type { Quat, Vec3 } from '../../game/state/WorldState'
 
 type Pose = { position: Vec3; velocity: Vec3; orientation: Quat }
 const up = new Vector3(0, 1, 0)
+const longitudinal = new Vector3(1, 0, 0), lateral = new Vector3(0, 0, 1)
 const smooth = MathUtils.smoothstep
 // Approximate the underside of the nose, belly, wings and tail in model space.
 const contactPoints = [
@@ -29,7 +30,14 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   forward.normalize()
   const side = new Vector3().crossVectors(forward, up)
   const hard = shotDown || hardImpact(initial, pose.velocity.y)
-  const level = new Quaternion().setFromAxisAngle(up, -Math.atan2(forward.z, forward.x))
+  // Keep the aircraft's heading and low wing, even when sliding sideways.
+  const nose = longitudinal.clone().applyQuaternion(initial)
+  const wing = lateral.clone().applyQuaternion(initial)
+  const heading = Math.hypot(nose.x, nose.z) > .08 ? nose : forward
+  const level = new Quaternion().setFromAxisAngle(up, -Math.atan2(heading.z, heading.x))
+  const inverted = up.clone().applyQuaternion(initial).y < -.35
+  const severity = Math.max(hard ? .3 : 0, smooth(-pose.velocity.y, 2, 60), smooth(-nose.y, .05, .85))
+  const entryPitch = Math.asin(MathUtils.clamp(nose.y, -1, 1))
   // Shorten the slide at a bank. Stay above water in the canyon and close to shore.
   let travel = Math.min(hard ? 14 : 37, speed * (hard ? .08 : .74))
   for (let s = 2; s <= travel + 8; s += 2) {
@@ -48,33 +56,53 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   // A match counts from destruction, including any time in free fall.
   // A late splash can be cut short by respawn without speeding up the shot excessively.
   const duration = match ? Math.max(3, matchRules.respawnSeconds - fallSeconds) : 6
-  const diveStart = deep ? .62 : Infinity
-  return { start, duration, diveStart, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel }
+  const heel = Math.abs(wing.y) > .035 ? -Math.sign(wing.y) : bank
+  const slideRate = travel ? Math.min(hard ? 8 : 2.1, speed / travel) : 0
+  return { start, duration, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel,
+    slideRate, severity, entryPitch, inverted, heel }
 }
 export type WaterImpact = NonNullable<ReturnType<typeof waterImpact>>
 
 export function sampleImpact(hit: WaterImpact, clock: number) {
-  const t = MathUtils.clamp((clock - hit.start) / hit.duration, 0, 1)
-  const { hard, deep } = hit
-  const slide = 1 - Math.exp(-(hard ? 17 : 10) * t)
-  const sink = hard ? t : Math.max(0, (t - .28) / .72)
-  const position = hit.origin.clone().lerp(hit.end, slide)
-  // Lose entry momentum quickly, then settle under the surface over several seconds.
-  position.y += hard ? -.95 * slide - 7.7 * t ** 3.1
-    : .78 * slide - 1.55 * smooth(t, .18, .57) - 7.6 * sink ** 1.8
-  if (deep) position.addScaledVector(hit.side, -3 * smooth(t, hit.diveStart, 1))
+  // Motion runs in seconds. A short respawn clock cuts the shot instead of
+  // speeding up the impact or the loss of buoyancy.
+  const seconds = MathUtils.clamp(clock - hit.start, 0, hit.duration)
+  const t = seconds / hit.duration
+  const { hard, deep, severity, heel } = hit
+  const travelLeft = Math.exp(-hit.slideRate * seconds)
+  const position = hit.origin.clone().lerp(hit.end, 1 - travelLeft)
+
+  // A belly landing compresses, rebounds once and floats briefly. A plunge
+  // spends its momentum below the surface without springing back out.
+  const trim = hard ? -.48 - 2.3 * severity : .58 - .45 * severity
+  const damping = hard ? 6 + 4 * severity : 3.7
+  const envelope = Math.exp(-damping * seconds)
+  const heave = hard ? 1 : Math.cos(5.3 * seconds) + .35 * Math.sin(5.3 * seconds)
+  const flooding = Math.max(0, seconds - (hard ? .72 - .36 * severity : 1.35 - severity))
+  const dragTime = hard ? 1.6 : 1.25
+  const terminal = hard ? 1.64 + .16 * severity : 2.35
+  // Integral of v = terminal * (1 - exp(-time / dragTime)).
+  const fall = terminal * (flooding + dragTime * Math.expm1(-flooding / dragTime))
+  position.y = trim + (hit.origin.y - trim) * envelope * heave - fall
+
+  // Let the low wing take water before the nose settles. A steep entry
+  // gradually flattens under drag. Never right an overturned wreck by force.
   const clearance = smooth(hit.depth, 2, 15)
-  const pitch = hard ? -.78 - .2 * sink : -.05 - .68 * smooth(sink, 0, 1)
-  const attitude = hit.level.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), pitch * clearance))
-    .multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), (.24 + sink * .42) * hit.bank * clearance))
-  const orientation = hit.initial.clone().slerp(attitude, smooth(t, 0, hard ? .58 : .38))
+  const settle = smooth(flooding, 0, 3.35)
+  const pitch = hard ? MathUtils.lerp(Math.min(hit.entryPitch, -.12 - .57 * severity), -.26 - .18 * severity, settle)
+    : -.025 - .42 * settle - .14 * envelope * Math.sin(5.3 * seconds)
+  const roll = (hard ? .18 : .055) + .29 * smooth(flooding, 0, 3.8)
+  const attitude = hit.level.clone().multiply(new Quaternion().setFromAxisAngle(lateral, pitch * clearance))
+    .multiply(new Quaternion().setFromAxisAngle(longitudinal, (hit.inverted ? Math.PI : 0) + roll * heel * clearance))
+  const orientation = hit.initial.clone().slerp(attitude, smooth(seconds, 0, hard ? 2.35 : 1.25))
+  if (deep) position.addScaledVector(hit.side, heel * hit.bank * 1.2 * settle)
   const point = new Vector3()
   for (const local of contactPoints) {
     point.copy(local).applyQuaternion(orientation)
     const ground = bedHeight(hit.terrain, position.x + point.x, position.z + point.z)
     position.y = Math.max(position.y, ground - point.y + .12)
   }
-  const velocity = hit.forward.clone().multiplyScalar(hit.travel * (hard ? 17 : 10) * (1 - slide) / hit.duration)
+  const velocity = hit.forward.clone().multiplyScalar(hit.travel * hit.slideRate * travelLeft)
   return { position, orientation, velocity, t, submerged: deep && position.y < 0 }
 }
 
@@ -104,7 +132,7 @@ export function frameImpact(camera: PerspectiveCamera, hit: WaterImpact, clock: 
   const orbit = entry?.orbit ?? { yaw: 0, pitch: 0, radius: 0, manual: false }
   const rise = smooth(t, 0, hard ? .1 : .16)
   const lower = smooth(t, hard ? .1 : .16, hard ? .43 : .50)
-  const follow = smooth(t, .73, .94)
+  const follow = smooth(t, .73, .94) * smooth(hit.duration, 4, 6)
   // A steep plunge leaves much less time to lift the camera. Limit its
   // initial climb to keep the splash in view and avoid a rapid swing.
   if (!orbit.manual) {
@@ -115,20 +143,24 @@ export function frameImpact(camera: PerspectiveCamera, hit: WaterImpact, clock: 
     const wide = MathUtils.lerp(entry?.distance ?? 28, hard || reduced ? 30 : 36, rise)
     orbit.radius = MathUtils.lerp(wide, 26, lower)
   }
-  const radius = orbit.radius * Math.cos(orbit.pitch)
   const target = position.clone()
   target.y -= .8 * smooth(t, hard ? .08 : .30, hard ? .21 : .50)
   if (!deep) target.y = Math.max(1 + bedHeight(hit.terrain, target.x, target.z), target.y)
+  // A fast entry can take the hull deep very early. Follow it with pitch
+  // while the automatic camera eases through the surface near the end.
+  if (!orbit.manual && deep) {
+    const height = .45 + 3.25 * smooth(t, .06, .25) - 1.35 * smooth(t, .25, .5) - 6.95 * smooth(t, .5, 1)
+    const minPitch = Math.asin(MathUtils.clamp((height - target.y) / Math.max(1, orbit.radius), -1, 1))
+    orbit.pitch = Math.max(orbit.pitch, minPitch)
+  }
+  const radius = orbit.radius * Math.cos(orbit.pitch)
   camera.position.copy(target).addScaledVector(forward, -radius * Math.cos(orbit.yaw))
     .addScaledVector(side, radius * Math.sin(orbit.yaw))
   const kick = reduced ? 0 : (hard ? .44 : .12) * Math.sin(elapsed * 33) * Math.exp(-elapsed * 6)
   camera.position.y += orbit.radius * Math.sin(orbit.pitch) + kick
   // The surface hold belongs to the automatic shot. The player can orbit
   // below it immediately, including in shallows with room above the bed.
-  if (!orbit.manual) {
-    const floor = deep ? .45 - 14 * Math.max(0, t - hit.diveStart) * hit.duration : .85
-    camera.position.y = Math.max(floor, camera.position.y)
-  }
+  if (!orbit.manual && !deep) camera.position.y = Math.max(.85, camera.position.y)
   const bed = bedHeight(hit.terrain, camera.position.x, camera.position.z)
   camera.position.y = Math.max(bed + 1.1, camera.position.y)
   camera.up.copy(up)
