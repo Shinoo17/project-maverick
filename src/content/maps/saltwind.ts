@@ -1,4 +1,4 @@
-import { CANYON, centreZ, floorRadius, hitsRock, mesaTop, ROCK_MARGIN, terrainHeight, tunnelAt } from './canyon'
+import { CANYON, centreZ, floorRadius, hitsRock, mesaTop, mouthArc, mouthDistance, ROCK_MARGIN, terrainHeight, tunnelAt } from './canyon'
 import { fbm, noise } from './terrainNoise'
 import type { AirfieldSurface } from '../../game/arcadeCore/landing'
 
@@ -29,7 +29,7 @@ function ramp(a: number, b: number, x: number) {
   return t * t * (3 - 2 * t)
 }
 
-export const mouthArc = { x: 3980, radius: 1970 }
+export { mouthArc }
 
 // A signed distance proxy in metres. The shore shader adds small-scale breakup.
 // The central lake drains to the west, the gorge opens into a delta to the east.
@@ -50,7 +50,7 @@ function sample(x: number, z: number) {
   // A quarter circle gives a wide bank into the lake, including the
   // near-vertical tangent where the river can't be described by z(x).
   const mouth = Math.max(1520 - x, x - 3710, -2220 - z,
-    Math.abs(Math.hypot(x - mouthArc.x, z + mouthArc.radius) - mouthArc.radius)
+    mouthDistance(x, z)
       - 132 - 69 * ramp(0, 1250, -z) + 67 * (detail - .5))
   const shore = Math.min(Math.max(coast, islands), edge - 700, Math.max(lake, isle), inlet, delta, basin, mouth)
   const wet = ramp(600, 4000, Math.abs(z)) + ramp(0, 4800, -x)

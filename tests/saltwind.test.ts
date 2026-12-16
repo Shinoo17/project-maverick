@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { neutralCommand } from '../src/game/runtime/commands'
 import { CELL, hitsRange, landscape, mouthArc, rangeElevation, region, riverCentre, riverWidth, solar, turbines } from '../src/content/maps/saltwind'
-import { bridgeSolids, centreZ, gorgePoint } from '../src/content/maps/canyon'
+import { bridgeSolids, canyonBounds, CANYON, centreZ, gorgePoint, terrainHeight } from '../src/content/maps/canyon'
 import { courses } from '../src/game/playground/course'
 import { flatRange } from '../src/content/maps/flatRange'
 
@@ -51,13 +51,22 @@ describe('Saltwind Range', () => {
       }
     }
   })
-  it('joins the lake around the solar island and leaves the inside bank clear', () => {
+  it('joins the lake around the solar island', () => {
     for (let i = 0; i <= 100; i++) {
       const a = i * Math.PI / 200
       const x = mouthArc.x - Math.sin(a) * mouthArc.radius, z = (Math.cos(a) - 1) * mouthArc.radius
       const channel = Math.abs(z - riverCentre(x)) - riverWidth(x)
       expect(Math.min(landscape(x, z).shore, channel)).toBeLessThan(-30)
       expect(hitsRange(x, 100, z)).toBe(false)
+    }
+  })
+
+  it('keeps the inside bank clear of rock where the river turns into the canyon', () => {
+    // The ground shader can shift the sampled shoreline by up to 28.5 m.
+    for (let x = canyonBounds.minX; x <= CANYON.start; x += 25) {
+      for (let z = -mouthArc.radius; z <= 0; z += 25) {
+        if (landscape(x, z).shore <= 30) expect(terrainHeight(x, z), `rock at ${x}, ${z}`).toBe(0)
+      }
     }
   })
 

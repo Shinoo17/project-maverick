@@ -10,6 +10,12 @@ export const CANYON = {
   ceiling: 200,
 } as const
 
+// The river turns around the solar island before joining the straight approach.
+export const mouthArc = { x: 3980, radius: 1970 }
+export function mouthDistance(x: number, z: number) {
+  return Math.abs(Math.hypot(x - mouthArc.x, z + mouthArc.radius) - mouthArc.radius)
+}
+
 export interface Bridge {
   x: number
   deck: number
@@ -121,7 +127,14 @@ export function terrainHeight(x: number, z: number) {
   if (x <= b.minX || x >= b.maxX || z <= b.minZ || z >= b.maxZ) return 0
   if (Math.abs(z - centreZ(x)) * .86 > MESA_REACH) return 0
   const nearest = toCentreline(x, z)
-  const inset = nearest.distance - floorRadius(nearest.x)
+  // Let the inside wall follow the lake bend, blending back to the straight
+  // course before the first bridge. Keep the outer mesa and flight line fixed.
+  let distance = nearest.distance
+  if (x < CANYON.start && z < 0) {
+    const bend = Math.min(distance, mouthDistance(x, z))
+    distance = bend + (distance - bend) * smooth(CANYON.start - 300, CANYON.start, x)
+  }
+  const inset = distance - floorRadius(nearest.x)
   if (inset < -80) return 0
   const fractures = fbm(x / 212, z / 192) - .5
   const flutes = noise(x / 72, z / 75) - .5
