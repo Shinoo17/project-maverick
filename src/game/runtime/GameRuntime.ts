@@ -378,6 +378,7 @@ export class GameRuntime {
     const fly = (round: Projectile, offset: number) => {
       const { hit, done } = stepRound(round, getWeapon(round.weaponId).gun!, offset, WORLD_STEP, live)
       if (this.mapWorld.crimson && hitsCrimson(round.position.x,round.position.y,round.position.z)) return false
+      if (this.mapWorld.islands && hitsIsland(round.position.x,round.position.y,round.position.z)) return false
       if (hit) hits.push({ tick: world.tick, projectileId: round.id, ownerId: round.ownerId, weaponId: round.weaponId, hit })
       return !done
     }
@@ -423,7 +424,7 @@ export class GameRuntime {
     world.missiles = world.missiles.filter(missile => {
       const weapon = getWeapon(missile.weaponId)
       const followed = missile.seeker.decoyId
-      const burst = stepMissile(missile, weapon.missile!, weapon.kind === 'radar', world.aircraft, live, WORLD_STEP, world.decoys)
+      const burst = stepMissile(missile, weapon.missile!, weapon.kind === 'radar', world.aircraft, live, WORLD_STEP, world.decoys, this.mapWorld.islands ? { islands: true } : undefined)
       // A seeker that lost its track entirely is not decoyed back onto its target.
       if (missile.seeker.decoyId !== followed && (missile.seeker.decoyId !== null || missile.seeker.tracking)) this.emit({ type: 'missile-decoyed', missileId: missile.id, ownerId: missile.ownerId, targetId: missile.targetId, decoyId: missile.seeker.decoyId })
       if (this.mapWorld.crimson && hitsCrimson(missile.position.x,missile.position.y,missile.position.z)) return false

@@ -7,6 +7,7 @@ import { boundingRadius } from '../src/game/combat/collision'
 import { launchMissile, stepMissile, type Missile, type MissileBurst, type MissileMount } from '../src/game/combat/missiles'
 import { stepDecoy, type Decoy } from '../src/game/combat/countermeasures'
 import type { CombatBody } from '../src/game/combat/projectiles'
+import type { SightMap } from '../src/game/combat/sight'
 import type { AircraftState, Vec3 } from '../src/game/state/WorldState'
 import { WORLD_STEP } from '../src/game/runtime/clock'
 
@@ -42,6 +43,8 @@ function move(entity: AircraftState, course: Course, dt: number) {
  * `prepare` may set up the two aircraft before launch; `onTick` may add flares and chaff to `decoys`, which fly like the runtime's. */
 export function flyMissile(weaponId: string, shooter: Course, target: Course, options: {
   seconds?: number; mount?: MissileMount; profile?: Partial<MissileProfile>
+  /** The map's terrain, as the runtime passes it on Sea & Islands. */
+  map?: SightMap
   prepare?: (shooter: AircraftState, target: AircraftState) => void
   onTick?: (missile: Missile, aircraft: AircraftState[], tick: number, decoys: Decoy[]) => void
 } = {}) {
@@ -60,7 +63,7 @@ export function flyMissile(weaponId: string, shooter: Course, target: Course, op
     const before = [me, them].map(entity => ({ position: { ...entity.position }, orientation: { ...entity.orientation }, velocity: { ...entity.velocity } }))
     move(me, shooter, WORLD_STEP); move(them, target, WORLD_STEP)
     decoys.splice(0, decoys.length, ...decoys.filter(decoy => stepDecoy(decoy, WORLD_STEP)))
-    burst = stepMissile(missile, { ...weapon.missile!, ...options.profile }, weapon.kind === 'radar', [me, them], [body(me, before[0]), body(them, before[1])], WORLD_STEP, decoys)
+    burst = stepMissile(missile, { ...weapon.missile!, ...options.profile }, weapon.kind === 'radar', [me, them], [body(me, before[0]), body(them, before[1])], WORLD_STEP, decoys, options.map)
     options.onTick?.(missile, [me, them], tick, decoys)
   }
   return { burst, seconds: tick * WORLD_STEP, missile, shooter: me, target: them }

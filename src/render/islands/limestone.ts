@@ -6,18 +6,33 @@ import {
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { outcrops, type Karst } from '../../content/maps/karsts'
+import { adaptiveCrown, crownBudget, type Crown } from './crown'
+import { offerRock, withdrawRocks } from './submergedKarsts'
 
+/*
+Andaman karsts (public/andaman, imported by scripts/prepare-andaman.mjs):
+- overview.glb: every shape untextured, the far level and the source of the placements' bounds;
+- detail/: LOD2 rock with its own baked normal and AO maps, plus a light canopy;
+- lod1/: LOD1 rock with its own baked normal and AO maps, plus the Monsoon canopy the 3D crowns
+  (crown.ts) are built from.
+Both rock levels share the calcite colour and porosity (roughness) textures in textures/.
+*/
 const base = import.meta.env.BASE_URL + 'andaman/'
 export const overviewUrl = base + 'overview.glb'
 export const configureKarsts = (loader: GLTFLoader) => loader.setMeshoptDecoder(MeshoptDecoder)
 
-// Both directories refer to the same three WebPs. Share the source even
-// across simultaneous requests and the texture clones for KHR_texture_transform.
+// Every file refers to the same calcite, porosity and monsoon WebPs. Share the source even
+// across simultaneous requests and the texture clones for KHR_texture_transform. Each shape's
+// own normal and AO maps (<shape>_Normal.webp, _AO.webp) are used once and load directly.
 class SharedImages extends Loader<Texture> {
   private images = new Map<string, Promise<Texture>>()
   private loader = new TextureLoader()
   override load(url: string, done: (texture: Texture) => void, _: unknown, fail?: (e: unknown) => void) {
     const key = new URL(url, document.baseURI).href
+    if (/_(Normal|AO)\.webp$/.test(key)) {
+      this.loader.loadAsync(key).then(done, fail)
+      return
+    }
     let image = this.images.get(key)
     if (!image) {
       image = this.loader.loadAsync(key).catch(error => { this.images.delete(key); throw error })
@@ -31,7 +46,7 @@ class SharedImages extends Loader<Texture> {
   }
 }
 
-type Level = 'overview' | 'detail-lite' | 'lod1' | 'canopy'
+type Level = 'overview' | 'detail' | 'lod1' | 'canopy'
 type Part = Mesh<BufferGeometry, MeshStandardMaterial>
 function parts(root: Object3D) {
   const result: Part[] = []
@@ -45,8 +60,31 @@ function release(source: Part[]) {
     geometry.dispose()
     material.map?.dispose()
     material.normalMap?.dispose()
+    material.aoMap?.dispose()
+    material.roughnessMap?.dispose()
+    if (material.metalnessMap !== material.roughnessMap) material.metalnessMap?.dispose()
     material.dispose()
   }
+}
+
+// The LOD1 canopy's cards become adaptive 3D crowns (crown.ts). The source vertex order is
+// what the crowns are sculpted from, so the geometry is swapped once, before batching.
+function createCrown(canopy: Part) {
+  const crown = adaptiveCrown(canopy.geometry)
+  canopy.geometry.dispose()
+  canopy.geometry = crown.geometry
+  return crown
+}
+
+// Keep diffuse canopy light continuous across intersecting two-sided cards and crowns.
+function canopyShading(material: MeshLambertMaterial) {
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\n normal = normalize(vNormal + 0.32 * mat3(viewMatrix) * vec3(0., 1., 0.));')
+  }
+  material.customProgramCacheKey = () => 'monsoon-canopy-v1'
+  if (material.map) material.map.anisotropy = 4
+  return material
 }
 
 // One draw per visible model/material/level, independent of copy count.
@@ -55,9 +93,11 @@ function batch(group: Group, part: Part, level: Level, capacity: number) {
   const m = part.material
   // Use matching cliff shading at both distances. The canopy is a separate
   // batch, so changing cliff detail never swaps or rescales a single tree.
-  const material = level === 'overview' || level === 'canopy' ? new MeshLambertMaterial({
+  const lambert = level === 'overview' || level === 'canopy' ? new MeshLambertMaterial({
     color: m.color, map: m.map, vertexColors: true, alphaTest: m.alphaTest, side: m.side,
-  }) : m
+  }) : null
+  if (lambert && level === 'canopy') canopyShading(lambert)
+  const material = lambert ?? m
   const mesh = new InstancedMesh(part.geometry, material, capacity)
   mesh.name = level
   mesh.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -66,6 +106,7 @@ function batch(group: Group, part: Part, level: Level, capacity: number) {
   const last: Matrix4[] = [], transform = new Matrix4()
   let count = 0, dirty = false, first = true
   return {
+    mesh,
     add(matrix: Matrix4) {
       if (last[count] !== matrix) {
         last[count] = matrix
@@ -101,7 +142,9 @@ interface Shape {
   far: Batch
   mid?: Batch
   near?: Batch
+  /** The detail file's light canopy until LOD1 arrives, then the LOD1 canopy for both rock levels. */
   canopy?: Batch
+  crown?: Crown
   priority: number
   loading: boolean
   retryAt: number
@@ -110,8 +153,8 @@ interface Shape {
 // Fractions of the viewport height. Only the slot and tiny-object budgets
 // change with quality. A resize alone never moves the LOD boundaries.
 const lod1Height = .18, lod2Height = .08
-const normalBudget = { minHeight: .002, detailSlots: 8, nearSlots: 2 }
-const lowBudget = { minHeight: .006, detailSlots: 4, nearSlots: 1 }
+const normalBudget = { minHeight: .002, detailSlots: 12, nearSlots: 2, crowns: crownBudget }
+const lowBudget = { minHeight: .006, detailSlots: 6, nearSlots: 1, crowns: 4500 }
 const foliageMargin = 1.12
 
 // Bound the projected diameter by both the sphere and the oriented box.
@@ -141,9 +184,13 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
   const loader = configureKarsts(new GLTFLoader(manager))
   const shapes: Shape[] = []
   const scale = new Vector3()
+  // Rocks lent to the underwater view (submergedKarsts.ts), taken back on dispose.
+  const offered: Part[] = []
   const instances = overview.children.flatMap(root => {
     const placements = outcrops.filter(p => p.asset === root.name)
     const [part] = parts(root)
+    offerRock(root.name, part, 0)
+    offered.push(part)
     part.geometry.computeBoundingSphere()
     const bounds = part.geometry.boundingSphere!.clone().applyMatrix4(part.matrixWorld)
     bounds.radius *= foliageMargin
@@ -162,7 +209,7 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
       return { matrix, sphere, half, placement: p, shape, active: shape.far, coverage: 0, rank: 0, hidden: 0 }
     })
   })
-  const frustum = new Frustum(), viewProjection = new Matrix4()
+  const frustum = new Frustum(), viewProjection = new Matrix4(), transform = new Matrix4()
   const previous = new Vector3(), ahead = new Vector3(), motion = new Vector3()
   const candidates: typeof instances = []
   let disposed = false, loading = 0, ready = 0, hasPrevious = false
@@ -170,21 +217,30 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
   async function stream(shape: Shape) {
     loading++
     shape.loading = true
-    const level = shape.mid ? 'lod1' : 'detail-lite'
+    const level = shape.mid ? 'lod1' : 'detail'
     try {
       const gltf = await loader.loadAsync(base + level + '/' + shape.name + '.glb')
       const source = parts(gltf.scene)
       if (disposed) return release(source)
       const [rock, canopy] = source
-      if (!rock?.material.map || (level === 'detail-lite' && !canopy?.material.map)) {
+      const m = rock?.material
+      if (!m?.map || !m.normalMap || !m.aoMap || !m.roughnessMap || !canopy?.material.map) {
         release(source)
         throw new Error('Missing Andaman textures')
       }
-      if (level === 'detail-lite') {
+      offerRock(shape.name, rock, level === 'detail' ? 1 : 2)
+      offered.push(rock)
+      if (level === 'detail') {
         shape.mid = batch(group, rock, level, shape.capacity)
         shape.canopy = batch(group, canopy, 'canopy', shape.capacity)
       } else {
         shape.near = batch(group, rock, level, shape.capacity)
+        // From now on both rock levels share the LOD1 canopy, so changing cliff detail never
+        // swaps a tree. Its crowns turn into 3D bushes close up.
+        const crown = createCrown(canopy)
+        shape.canopy?.dispose()
+        shape.canopy = batch(group, canopy, 'canopy', shape.capacity)
+        shape.crown = crown
         ready++
       }
     } catch (error) {
@@ -213,7 +269,8 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
     }
   }
 
-  function update(camera: Camera, low: boolean, dt = 1/60) {
+  /** `height`: the viewport height in pixels, for the crowns' on-screen size. */
+  function update(camera: Camera, low: boolean, dt = 1/60, height = 1080) {
     const budget = low ? lowBudget : normalBudget
     camera.updateWorldMatrix(true, false)
     frustum.setFromProjectionMatrix(viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -277,9 +334,32 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
       shape.near?.flush()
       shape.canopy?.flush()
     }
+    growCrowns(camera, height, budget.crowns)
+  }
+
+  // One budget across every canopy drawn, nearest island first.
+  const crowned: { crown: Crown, mesh: InstancedMesh, range: number }[] = []
+  const at = new Vector3()
+  function growCrowns(camera: Camera, height: number, budget: number) {
+    crowned.length = 0
+    for (const { crown, canopy } of shapes) {
+      if (!crown || !canopy) continue
+      const mesh = canopy.mesh
+      let range = Infinity
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, transform)
+        range = Math.min(range, at.setFromMatrixPosition(transform).distanceToSquared(camera.position))
+      }
+      crowned.push({ crown, mesh, range })
+    }
+    crowned.sort((a, b) => a.range - b.range)
+    let used = 0
+    for (const { crown, mesh } of crowned) used += crown.update(mesh, camera, height, Math.max(0, budget - used))
+    return used
   }
   return { group, update, dispose() {
     disposed = true
+    withdrawRocks(offered)
     for (const shape of shapes) {
       shape.far.dispose()
       shape.mid?.dispose()

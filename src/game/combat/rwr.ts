@@ -6,7 +6,8 @@ same answer. User decisions 2026-10-25: it gives bearing and threat level only, 
 an IR seeker never sets it off (IR is passive); only MAWS sees an IR missile, close in.
 
 Threats, lowest first (`threatRank`):
-- search: another aircraft's radar paints us (inside its cone and range, radar.ts).
+- search: another aircraft's radar paints us (inside its cone and range, radar.ts, with no
+  terrain in between, sight.ts).
 - lock: it has us as its radar target with a radar missile selected (seeker.ts slot). An IR
   missile selected leaves it at search: the seeker on that missile is passive.
 - launch: a radar missile it fired at us is flying on its datalink. Shown on the launcher's
@@ -30,6 +31,7 @@ import type { AircraftState, Vec3 } from '../state/WorldState'
 import { motorBurning, type Missile } from './missiles'
 import { bearing, insideRadar, radarOf } from './radar'
 import { selectedMissile } from './seeker'
+import { clearSight } from './sight'
 import { isHostile } from './teams'
 
 /** Provisional values, waiting on playtest. */
@@ -76,7 +78,7 @@ export function rwrPicture(self: AircraftState, world: { aircraft: readonly Airc
   for (const other of world.aircraft) {
     if (other.id === self.id || !other.alive || !isHostile(self, other)) continue
     const { angle, range } = bearing(other, self)
-    if (!insideRadar(radarOf(other.aircraftId), angle, range)) continue
+    if (!insideRadar(radarOf(other.aircraftId), angle, range) || !clearSight(self, other.position, self.position)) continue
     raise(other.id, 'search')
     if (other.targeting.targetId === self.id && selectedMissile(other.aircraftId, other.targeting.seeker.slot)?.weapon.kind === 'radar') raise(other.id, 'lock')
   }

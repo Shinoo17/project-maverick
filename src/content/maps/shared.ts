@@ -3,7 +3,7 @@ import type { PveModeId } from '../pve/modes'
 
 export const allPveModes: PveModeId[] = ['tdm', 'control-point', 'ctf', 'priority-target', 'flyover']
 
-/** Match spawns for the survey grid and islands (above all peaks), five a side for 5v5: a line of three 6 km apart,
+/** Match spawns for the survey grid (above all peaks), five a side for 5v5: a line of three 6 km apart,
  * facing across the middle, and two more 500 m nearer it. Every point is well inside the edge and
  * the combat bot's edge guard (5 km). */
 export const sharedMatch: NonNullable<MapDefinition['match']> = {

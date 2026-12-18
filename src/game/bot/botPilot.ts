@@ -41,7 +41,7 @@ own plain-data state, with a seeded random stream and no clock.
   chaff only works on an active seeker. Defence lasts while the warning does, plus
   `threatMemorySeconds` (a coasting missile drops off MAWS).
 */
-import { avoidCliffs } from './crimsonFlight'
+import { avoidCliffs, crimsonTerrain, islandTerrain } from './crimsonFlight'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { neutralCommand, type PilotCommand } from '../runtime/commands'
@@ -58,6 +58,7 @@ import { rwrPicture, type RwrThreat } from '../combat/rwr'
 import { botHasGun, botHasMissiles, type BotDifficulty, type BotLoadout } from './botSetup'
 import { isHostile } from '../combat/teams'
 import { teammatesOf } from '../combat/datalink'
+import { clearSight } from '../combat/sight'
 
 export type BotTactic = 'patrol' | 'engage' | 'evade' | 'extend' | 'defend'
 
@@ -292,8 +293,11 @@ function perceive(bot: BotState, self: AircraftState, aircraft: readonly Aircraf
     // The one already tracked wins ties within 20%, so the bot does not swap targets every decision
     // (and holds it out to 1.25 × the sensor range).
     const held = range * (entity.id === bot.contact?.id ? 0.8 : 1)
-    const linked = mates.some(mate => Math.hypot(entity.position.x - mate.position.x, entity.position.y - mate.position.y, entity.position.z - mate.position.z) < botRules.sensorRange)
-    if (held >= botRules.sensorRange && !linked) continue
+    // Terrain hides it (sight.ts): from the bot, and from each teammate on the datalink.
+    const seen = held < botRules.sensorRange && clearSight(self, self.position, entity.position)
+    const linked = !seen && mates.some(mate => Math.hypot(entity.position.x - mate.position.x, entity.position.y - mate.position.y, entity.position.z - mate.position.z) < botRules.sensorRange
+      && clearSight(mate, mate.position, entity.position))
+    if (!seen && !linked) continue
     let crowd = 0
     for (const [id, on] of engagements) if (on === entity.id && teammate(id)) crowd++
     const score = held * (1 + botRules.crowdWeight * crowd) * (teammate(engagements.get(entity.id)) ? botRules.helpWeight : 1)
@@ -588,7 +592,9 @@ export function botCommand(bot: BotState, steering: MouseAim, self: AircraftStat
     switchTo(bot, bot.pending.tactic, tick)
   }
   const plan = steer(bot, self, tick)
-  const guarded = self.crimson ? avoidCliffs(self, plan.direction) : guard(bot, self, plan.direction)
+  // Over solid terrain look ahead through a fan of turns (crimsonFlight.ts); over open ground the simple floor.
+  const guarded = self.crimson ? avoidCliffs(self, plan.direction, crimsonTerrain)
+    : self.islands ? avoidCliffs(self, plan.direction, islandTerrain) : guard(bot, self, plan.direction)
   if (self.crimson) {
     const speed = speedOf(self.velocity)
     if (speed > 190) { plan.afterburner = false; plan.speedAdjust = Math.min(0,plan.speedAdjust) }

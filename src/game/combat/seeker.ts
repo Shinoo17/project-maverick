@@ -5,7 +5,8 @@ is `progress`, 0 to 1, and everything the pilot sees and hears of the lock is dr
 the HUD frame shrinking onto the target, the progress ring, the tone. Nothing runs on a fixed
 timeline, so a target that slips out of the cone halfway loosens the lock instead of finishing it.
 
-- The seeker looks only at the radar's target, inside its cone and range (`SeekerProfile`, per
+- The seeker looks only at the radar's target, inside its cone and range and not behind terrain
+  (sight.ts) (`SeekerProfile`, per
   missile). IR seekers have their own narrow, short cone; a radar missile locks through the
   aircraft's radar, so its cone is the radar's. No minimum range (user decision 25 Oct 2026): a
   lock holds however close the target comes.
@@ -29,6 +30,7 @@ import { getAircraft } from '../../content/aircraft'
 import { missileStations, type SeekerProfile } from '../../content/weapons'
 import type { AircraftState } from '../state/WorldState'
 import { bearing, radarOf } from './radar'
+import { clearSight } from './sight'
 
 /** Provisional values, waiting on playtest. */
 export const seekerRules = {
@@ -94,7 +96,7 @@ export function stepSeeker(shooter: AircraftState, aircraft: readonly AircraftSt
   // The last missile gone from the station: the lock ends quietly, it was not lost.
   if (!loaded) { Object.assign(state, createSeekerState(state.slot), { targetId: target.id }); return }
   const { angle, range } = bearing(shooter, target)
-  state.tracking = missile !== null && insideSeeker(missile.seeker, angle, range, state.locked)
+  state.tracking = missile !== null && insideSeeker(missile.seeker, angle, range, state.locked) && clearSight(shooter, shooter.position, target.position)
   if (missile && state.tracking) state.progress = Math.min(1, state.progress + dt / missile.seeker.lockSeconds)
   else state.progress = Math.max(0, state.progress - dt / (missile?.seeker.releaseSeconds ?? 1))
   if (state.lost !== null) state.lost = state.lost + dt >= seekerRules.lostSeconds ? null : state.lost + dt

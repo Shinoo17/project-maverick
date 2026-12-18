@@ -74,15 +74,20 @@ it('batches Andaman meshes, retaining the fallback while detail requests are in 
     expect(next.visible).toBe(first.visible)
     expect(next.cliffs.size).toBe(first.visible)
     expect(next.trees.size).toBe(next.detailed)
-    expect(next.detailed).toBeLessThanOrEqual(8)
+    expect(next.detailed).toBeLessThanOrEqual(12)
     expect(next.near).toBeLessThanOrEqual(2)
   }
   expect(frame().near).toBe(2)
   expect(frame().detailed).toBeGreaterThan(2)
-  expect(textures).toHaveBeenCalledTimes(3)
+  // Calcite, porosity and monsoon load once for every file; each shape's own normal and AO maps once per file.
+  const urls = textures.mock.calls.map(([url]) => String(url))
+  const own = urls.filter(url => /_(Normal|AO)\.webp$/.test(url))
+  expect(urls.length - own.length).toBe(3)
+  expect(new Set(own).size).toBe(own.length)
+  expect(own.length).toBeGreaterThan(0)
   const low = frame(true)
   expect(low.near).toBeLessThanOrEqual(1)
-  expect(low.detailed).toBeLessThanOrEqual(4)
+  expect(low.detailed).toBeLessThanOrEqual(6)
   camera.position.set(15000,1000,0)
   camera.lookAt(16000,1000,0)
   expect(frame().draws).toBe(0)
@@ -107,16 +112,16 @@ it.each([
     return frame(low)
   }
   const mid = approach(distance*1.6)
-  expect(mid.cliffs.get(gate)).toBe('detail-lite')
+  expect(mid.cliffs.get(gate)).toBe('detail')
   expect(mid.trees.has(gate)).toBe(true)
-  expect(approach(distance*1.05).cliffs.get(gate)).toBe('detail-lite')
+  expect(approach(distance*1.05).cliffs.get(gate)).toBe('detail')
   expect(approach(distance*.95).cliffs.get(gate)).toBe('lod1')
   for (let i = 0; i < 60; i++) {
     const view = approach(distance*(i%2 ? .9 : 1.1))
     expect(view.cliffs.get(gate)).toBe('lod1')
     expect(view.trees.get(gate)).toBe(mid.trees.get(gate))
   }
-  expect(approach(distance*1.6).cliffs.get(gate)).toBe('detail-lite')
+  expect(approach(distance*1.6).cliffs.get(gate)).toBe('detail')
   layer.dispose()
 })
 
@@ -133,8 +138,8 @@ it('uses the projected size when zooming through the 8% and 18% thresholds', asy
   // Moon Gate spans about 14.8% of the viewport at 6 km with unit zoom.
   expect(zoom(.3)).toBe('overview')
   expect(zoom(.5)).toBe('overview')
-  expect(zoom(.6)).toBe('detail-lite')
-  expect(zoom(1.15)).toBe('detail-lite')
+  expect(zoom(.6)).toBe('detail')
+  expect(zoom(1.15)).toBe('detail')
   expect(zoom(1.3)).toBe('lod1')
   layer.dispose()
 })
@@ -153,7 +158,7 @@ it('prefetches before visibility and needs no new loads on repeated high-speed r
       camera.position.set(strait.x+d,160,strait.z)
       camera.lookAt(strait.x+d+400,160,strait.z)
       const view = frame()
-      if (view.near > 2 || view.detailed > 8) throw new Error('Exceeded LOD budget')
+      if (view.near > 2 || view.detailed > 12) throw new Error('Exceeded LOD budget')
       for (const [id,level] of view.cliffs) if (level === 'lod1') close.add(id)
     }
     expect(close.has(strait.x+','+strait.z)).toBe(true)

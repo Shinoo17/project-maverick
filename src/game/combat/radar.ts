@@ -12,7 +12,8 @@ so nothing on the map is out of reach of the lock and nothing lockable is missin
 - Missiles (the scope only, `seesPoint`): its own always, as the fire control tracks them; any
   other aircraft's by the same radar and visual rules as an aircraft.
 
-No line of sight yet: the flat range has nothing to hide behind. This reads one aircraft's own
+Terrain masks both (sight.ts): an aircraft behind an island is neither painted nor seen, so it
+cannot be locked. Only the lock already held stays a contact, through its grace time. This reads one aircraft's own
 sensors only, teammates included; readers leave friends out (teams.ts), and what the rest of the
 team sees comes over the datalink (datalink.ts), for the scope and the bots, never for the lock.
 */
@@ -20,6 +21,7 @@ import { Quaternion, Vector3 } from 'three'
 import { getAircraft } from '../../content/aircraft'
 import type { RadarSpec } from '../../content/schemas'
 import type { AircraftState, Vec3 } from '../state/WorldState'
+import { clearSight } from './sight'
 
 /** Provisional values, waiting on playtest. */
 export const radarRules = {
@@ -60,8 +62,13 @@ export function radarContacts(self: AircraftState, aircraft: readonly AircraftSt
   for (const entity of aircraft) {
     if (entity.id === self.id || !entity.alive) continue
     const { angle, range } = bearing(self, entity)
-    const painted = insideRadar(spec, angle, range), locked = entity.id === lockId
-    if (painted || locked || range <= radarRules.visualRange) contacts.push({ entity, angle, range, painted, locked })
+    const locked = entity.id === lockId
+    const inside = insideRadar(spec, angle, range)
+    if (!inside && !locked && range > radarRules.visualRange) continue
+    // Terrain between them hides it from the radar and the eye alike.
+    const seen = clearSight(self, self.position, entity.position)
+    const painted = inside && seen
+    if (painted || locked || (seen && range <= radarRules.visualRange)) contacts.push({ entity, angle, range, painted, locked })
   }
   return contacts.sort((a, b) => a.angle - b.angle || (a.entity.id < b.entity.id ? -1 : 1))
 }
@@ -72,5 +79,11 @@ export function seesPoint(self: AircraftState, position: Vec3) {
   nose.set(1, 0, 0).applyQuaternion(turn.set(x, y, z, w))
   toTarget.set(position.x - self.position.x, position.y - self.position.y, position.z - self.position.z)
   const range = toTarget.length(), angle = range > 1e-6 ? nose.angleTo(toTarget) * 180 / Math.PI : 0
-  return insideRadar(radarOf(self.aircraftId), angle, range) || range <= radarRules.visualRange
+  return (insideRadar(radarOf(self.aircraftId), angle, range) || range <= radarRules.visualRange) && clearSight(self, self.position, position)
+}
+
+/** Inside `self`'s radar cone and range, with no terrain in between: what its radar paints. */
+export function paints(self: AircraftState, target: AircraftState) {
+  const { angle, range } = bearing(self, target)
+  return insideRadar(radarOf(self.aircraftId), angle, range) && clearSight(self, self.position, target.position)
 }

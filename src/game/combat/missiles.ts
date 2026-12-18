@@ -67,6 +67,7 @@ import { readFlight } from '../flight/readout'
 import { castSegment, type CollisionTarget } from './collision'
 import { GRAVITY, GROUND_Y, poseAt, type CombatBody } from './projectiles'
 import { radarContacts } from './radar'
+import { clearSight, solidGround, type SightMap } from './sight'
 import { chaffReturn, flareHeat, unitHash, type Decoy } from './countermeasures'
 
 /** Provisional values, waiting on playtest. */
@@ -209,7 +210,7 @@ export function chaffPull(missile: Missile, profile: MissileProfile, decoy: Deco
  * (flares for IR, chaff for radar; see the header). Returns what it follows, or null once nothing
  * it could follow is left in view.
  */
-function followStrongest(missile: Missile, profile: MissileProfile, radarGuided: boolean, target: AircraftState | undefined, decoys: readonly Decoy[]): AircraftState | Decoy | null {
+function followStrongest(missile: Missile, profile: MissileProfile, radarGuided: boolean, target: AircraftState | undefined, decoys: readonly Decoy[], map?: SightMap): AircraftState | Decoy | null {
   const seeker = missile.seeker
   const followed = seeker.decoyId === null ? target : decoys.find(decoy => decoy.id === seeker.decoyId)
   if (!followed) return null
@@ -221,7 +222,8 @@ function followStrongest(missile: Missile, profile: MissileProfile, radarGuided:
     if (candidate === followed) current = heat
     if (heat > bestHeat) { best = candidate; bestHeat = heat }
   }
-  if (target && inField(target.position)) weigh(target, radarGuided ? 1 : aircraftHeat(target, missile.position))
+  // Terrain between them hides the target from the seeker (sight.ts); decoys fly too close to it to matter.
+  if (target && inField(target.position) && clearSight(map, missile.position, target.position)) weigh(target, radarGuided ? 1 : aircraftHeat(target, missile.position))
   const kind = radarGuided ? 'chaff' : 'flare'
   for (const decoy of decoys) if (decoy.kind === kind && inField(decoy.position)) weigh(decoy, radarGuided ? chaffPull(missile, profile, decoy, target) : flarePull(missile, profile, decoy))
   if (!best || bestHeat <= 0) return null
@@ -231,7 +233,7 @@ function followStrongest(missile: Missile, profile: MissileProfile, radarGuided:
 }
 
 /** What the missile knows of its target this tick (updates `seeker`, `guidance` and `known`). */
-function sense(missile: Missile, profile: MissileProfile, radarGuided: boolean, owner: AircraftState | undefined, target: AircraftState | undefined, aircraft: readonly AircraftState[], decoys: readonly Decoy[], dt: number) {
+function sense(missile: Missile, profile: MissileProfile, radarGuided: boolean, owner: AircraftState | undefined, target: AircraftState | undefined, aircraft: readonly AircraftState[], decoys: readonly Decoy[], dt: number, map?: SightMap) {
   const seeker = missile.seeker
   const see = (entity: { position: Vec3; velocity: Vec3 }) => { missile.known = { position: { ...entity.position }, velocity: { ...entity.velocity }, age: missile.age } }
   const linked = radarGuided && !!target && !!owner?.alive && radarContacts(owner, aircraft, null).some(contact => contact.entity.id === target.id && contact.painted)
@@ -241,8 +243,9 @@ function sense(missile: Missile, profile: MissileProfile, radarGuided: boolean, 
   // The seeker looks where it expects the target, not at the target itself.
   const inView = !!target && distance(target.position, missile.position) <= profile.activeRangeM && offNose(missile, target.position) <= profile.gimbalDeg
     && v(target.position).sub(v(missile.position)).angleTo(v(guess).sub(v(missile.position))) * 180 / Math.PI <= profile.searchDeg
+    && clearSight(map, missile.position, target.position)
   if (seeker.tracking) {
-    const followed = followStrongest(missile, profile, radarGuided, target, decoys)
+    const followed = followStrongest(missile, profile, radarGuided, target, decoys, map)
     if (followed) see(followed)
     else { seeker.tracking = false; seeker.seen = 0; seeker.searching = 0; seeker.decoyId = null }
   } else if (target && !seeker.gaveUp && (seeker.searching !== null || distance(guess, missile.position) <= profile.activeRangeM)) {
@@ -291,14 +294,15 @@ function closest(ax: number, ay: number, az: number, bx: number, by: number, bz:
 /**
  * Moves a missile through one world tick of `dt` and tests its path against `bodies` (live
  * aircraft posed at the start and end of the tick) and the ground. Returns the burst, or null
- * while it flies on. `decoys` are the flares and chaff in the air, for its seeker. Mutates the missile.
+ * while it flies on. `decoys` are the flares and chaff in the air, for its seeker. `map` is the
+ * map's terrain (sight.ts): it hides the target from the seeker and stops the missile. Mutates the missile.
  */
-export function stepMissile(missile: Missile, profile: MissileProfile, radarGuided: boolean, aircraft: readonly AircraftState[], bodies: readonly CombatBody[], dt: number, decoys: readonly Decoy[] = []): MissileBurst | null {
+export function stepMissile(missile: Missile, profile: MissileProfile, radarGuided: boolean, aircraft: readonly AircraftState[], bodies: readonly CombatBody[], dt: number, decoys: readonly Decoy[] = [], map?: SightMap): MissileBurst | null {
   const owner = aircraft.find(entity => entity.id === missile.ownerId)
   const target = aircraft.find(entity => entity.id === missile.targetId && entity.alive)
   // Its target is gone for good: a respawned drone takes the same id, and is not this missile's.
   if (!target) missile.targetId = ''
-  sense(missile, profile, radarGuided, owner, target, aircraft, decoys, dt)
+  sense(missile, profile, radarGuided, owner, target, aircraft, decoys, dt, map)
   const launcher = bodies.find(body => body.id === missile.ownerId)
   const others = bodies.filter(body => body.id !== missile.ownerId)
   const h = dt / missileRules.substeps
@@ -343,6 +347,8 @@ export function stepMissile(missile: Missile, profile: MissileProfile, radarGuid
       return entityId ? { cause: 'impact', point: hit.point, entityId } : { cause: 'ground', point: hit.point, entityId: null }
     }
     if (fuse) return { cause: 'proximity', point: at(fuse.t), entityId: fuse.body.id }
+    // Into an island or a karst: it bursts on the rock (a dud breaks up).
+    if (solidGround(map, end)) return { cause: armed ? 'ground' : 'dud', point: end, entityId: null }
     missile.position = end
     missile.velocity = next
     missile.age += h

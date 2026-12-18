@@ -7,9 +7,10 @@ screen; aim assist and bots use the same rules. Only what the radar paints can b
 - With no lock, the painted aircraft nearest the nose inside ACQUIRE_CONE is locked on its own.
 - The next-target action (T) steps to the next painted aircraft by angle off the nose, wrapping.
   Locking another drops the old lock at once.
-- A lock is kept while the target stays inside the radar cone and range. Outside them a timer
-  runs, and the lock drops once it reaches `lockGraceSeconds`: turn the nose back before then
-  and the lock holds. It drops at once when the target dies.
+- A lock is kept while the radar paints the target: inside the cone and range, and not behind
+  terrain (sight.ts). Otherwise a timer runs, and the lock drops once it reaches
+  `lockGraceSeconds`: turn the nose back, or clear the ridge, before then and the lock holds.
+  It drops at once when the target dies.
 
 The radar cone stands in for "off screen": the lock lives in the simulation (replays, aim assist,
 bots), and the screen belongs to the camera, which the simulation never sees.
@@ -18,7 +19,7 @@ The selected missile's seeker then locks on to the same target over time (seeker
 */
 import { isHostile } from './teams'
 import type { AircraftState } from '../state/WorldState'
-import { bearing, insideRadar, radarContacts, radarOf } from './radar'
+import { paints, radarContacts } from './radar'
 import { createSeekerState, type SeekerState } from './seeker'
 
 export { bearing } from './radar'
@@ -48,8 +49,7 @@ export function stepTargeting(shooter: AircraftState, aircraft: readonly Aircraf
   const state = shooter.targeting
   const current = aircraft.find(entity => entity.id === state.targetId && entity.alive)
   if (current) {
-    const { angle, range } = bearing(shooter, current)
-    state.outside = insideRadar(radarOf(shooter.aircraftId), angle, range) ? 0 : state.outside + dt
+    state.outside = paints(shooter, current) ? 0 : state.outside + dt
     // A hair under the grace: 180 ticks of 1/60 s sum to just below 3 s in floating point.
     if (state.outside >= targetingRules.lockGraceSeconds - 1e-9) drop(state)
   } else drop(state)

@@ -200,7 +200,8 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     for (const event of frame.events) {
       if (event.type === 'missile-detonated') {
         if (event.cause === 'dud') hitSpark(layers, clock, event.position, { x: 0, y: 0, z: 0 }, random)
-        else if (event.cause === 'ground') groundHit(layers, clock, event.position, random)
+        // On the ground or a cliff the warhead still goes off: the burst, then rock dust.
+        else if (event.cause === 'ground') { missileBurst(layers, clock, event.position, random, scaleAt(event.position)); groundHit(layers, clock, event.position, random) }
         else missileBurst(layers, clock, event.position, random, scaleAt(event.position))
         continue
       }

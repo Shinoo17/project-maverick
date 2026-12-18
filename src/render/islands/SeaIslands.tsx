@@ -138,6 +138,6 @@ function KarstLayer({ low }: { low: boolean }) {
     }
   }, [scene, invalidate])
   // After the chase camera moves, before FlightEffects draws at priority 1.
-  useFrame(({camera}, dt) => layer.current?.update(camera,low,dt), .5)
+  useFrame(({camera, size}, dt) => layer.current?.update(camera,low,dt,size.height), .5)
   return <group ref={root} dispose={null} />
 }

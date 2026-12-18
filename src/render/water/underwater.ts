@@ -6,6 +6,7 @@ import {
 import { randomStream } from '../vfx/effects'
 import type { transmissionUniforms } from './transmission'
 import { createSeabed } from './seabed'
+import { submergedKarsts } from '../islands/submergedKarsts'
 import type { WaterImpact } from './impact'
 
 // The flight maps stop at y=0. A separate, enclosed underwater
@@ -172,7 +173,9 @@ export function createUnderwater(model: Group) {
   backdrop.frustumCulled = false
   backdrop.renderOrder = -1
   const bed = createSeabed(clock, model.position)
-  scene.add(backdrop, bed.mesh)
+  // Nearby karsts continue below the surface down to the bed.
+  const rocks = submergedKarsts(surface)
+  scene.add(backdrop, bed.mesh, rocks.group)
 
   const random = randomStream(381)
   const seeds = new Float32Array(1150 * 3)
@@ -238,6 +241,7 @@ export function createUnderwater(model: Group) {
       model.quaternion.copy(aircraft.quaternion)
       scene.position.copy(hit.end)
       bed.update(hit)
+      rocks.update(hit.terrain, hit.end)
       sun.position.copy(hit.side).multiplyScalar(-15).setY(18)
       sun.intensity = 3.2 * Math.exp(.045 * Math.min(0, model.position.y))
       backdrop.visible = bubbles.visible = this.coverage > 0
@@ -285,6 +289,7 @@ export function createUnderwater(model: Group) {
     },
     dispose() {
       bed.dispose()
+      rocks.dispose()
       target.dispose()
       line.material.dispose()
       materials.forEach(m => m.dispose())

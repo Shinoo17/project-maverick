@@ -27,17 +27,19 @@ const gates = [
   along('L03',0,1140), along('M05',-18,1510,8),
 ]
 
-// Several broken chains leave a wide slalom west of the narrower gate run.
+// Several broken chains leave a wide slalom west of the narrower gate run. The tallest towers
+// (L06 and L02 scaled up, 480–550 m) flank the middle of the winding passage, where the match
+// centre is (islands.ts): cover to break a lock behind, close to where the fight starts.
 const banks = [
   place('M06',-1490,1320,2.4), place('M02',-1120,1920,2.9),
-  place('M01',-335,1350,2.4), place('L06',-170,2240,1.5),
-  place('M07',390,1570,2), place('L02',710,2360,1.36),
+  place('M01',-335,1350,2.4), place('L06',-170,2240,1.95,.35),
+  place('M07',390,1570,2), place('L02',710,2360,1.6),
   place('M01',1120,1990,2), place('M08',1650,1600,2.75),
   place('M06',1970,2120,2.15), place('M04',2430,1040,2.6),
-  place('M03',2730,1620,2.3), place('L06',3390,1200,1.65),
+  place('M03',2730,1620,2.3), place('L06',3390,1200,1.8),
   place('M07',3960,470,2.1), place('M02',4090,1570,2.65),
-  place('M01',4570,1090,1.36), place('L02',2370,3090,1.4),
-  place('M08',2990,2820,2.2), place('L06',3490,3490,1.63),
+  place('M01',4570,1090,1.36), place('L02',2370,3090,1.55),
+  place('M08',2990,2820,2.2), place('L06',3490,3490,1.75),
   place('M03',4040,3070,2.4), place('M04',4310,3910,2.9),
   place('M06',3760,4380,1.9), place('M07',2790,4460,2.6),
   place('M01',1390,3370,1.9), place('M02',1590,4620,2.1),
@@ -45,6 +47,11 @@ const banks = [
   place('M08',-3870,4580,2.52), place('L02',-3790,2150,1.75),
   place('M06',-3290,2460,2.1), place('M03',-2750,1580,2.65),
   place('M01',-4190,1640,2.1), place('M02',-1890,740,2.35),
+]
+// Lone needles in the open water between the chains: tall, narrow and easy to read from afar.
+const needles = [
+  place('M06',-2240,2980,3.1,.4), place('M01',560,760,3), place('M06',2280,4020,2.9,2.6),
+  place('M01',-1060,3580,2.7,1.2), place('M06',3300,2380,2.6,5.1),
 ]
 // A few capes on the main island and at the ends of the sand islands.
 const capes = [
@@ -55,24 +62,45 @@ const capes = [
   place('M03',-3160,-3500,1.41), place('S07',-3260,-3430,2.36),
   place('S05',-3810,-2050,3.1), place('S03',-3860,-2110,2.3),
 ]
-const small: Model[] = ['S01','S03','S04','S05','S06','S07','S08']
+// Karst towers stand on fracture lines. Every bank trails its stacks along one, both ways, at a
+// slight angle to the north-north-east trend of the whole field: the largest close in, the
+// smaller ones farther out and a little off the line.
+const fault = 20*Math.PI/180
+const tall: Model[] = ['S03','S01','S05','S06']
+const low: Model[] = ['S04','S07','S08','S06','S01']
+// Keep the winding passage, the runway's eastern approach and the strait clear, and stay inside the square.
+function blocked(rock: Karst, stacks: Karst[], spacing: number) {
+  const { x: u, z: v } = rock, r = Math.max(rock.dx,rock.dz)
+  if (Math.abs(v-passageEast(u)) < 260 + 1.55*r || Math.max(Math.abs(u),Math.abs(v))+r > 4950) return true
+  if (Math.abs(u+720) < 210+r && v < 2100) return true
+  if (v > 3670-r && u < 2270 && u > -4000) return true
+  return stacks.some(p => Math.hypot(p.x-u,p.z-v) < (Math.max(p.dx,p.dz)+r)*spacing)
+}
 function clusters() {
-  const stacks = [...gates, ...banks, ...capes]
-  for (const { x,z,dx,dz } of [...banks, ...capes]) {
+  const stacks = [...gates, ...banks, ...needles, ...capes]
+  for (const { x,z,dx,dz } of [...banks, ...needles, ...capes]) {
     const radius = Math.max(dx,dz)
-    for (let i = 0; i < (z < 0 ? 3 : 6); i++) {
-      const angle = hash(x,z)*Math.PI + i*2.4 + hash(z+i,x)
-      const d = radius*(.78 + .61*hash(x+i,z)) + (i < 2 ? 0 : 305*hash(z,x+i))
-      const u = Math.round(x + d*Math.cos(angle)), v = Math.round(z + d*Math.sin(angle))
-      const id = small[Math.floor(hash(x+i,z+21)*small.length)]
-      const rock = place(id,u,v,1.6 + hash(z+i,x+2)*(i < 2 ? 3.4 : 1.95))
-      const r = Math.max(rock.dx,rock.dz)
-      if (Math.abs(v-passageEast(u)) < 260 + 1.55*r || Math.max(Math.abs(u),Math.abs(v))+r > 4950) continue
-      if (Math.abs(u+720) < 210+r && v < 2100) continue
-      if (v > 3670-r && u < 2270 && u > -4000) continue
-      if (stacks.some(p => Math.hypot(p.x-u,p.z-v) < (Math.max(p.dx,p.dz)+r)*(i < 2 ? .61 : .93))) continue
-      stacks.push(rock)
+    const axis = fault + (hash(z,x)-.5)*.42
+    const c = Math.cos(axis), s = Math.sin(axis)
+    for (let i = 0; i < (z < 0 ? 3 : 8); i++) {
+      const end = i % 2 ? 1 : -1, rank = i >> 1
+      const along = radius*(.62 + .3*hash(x+i,z)) + rank*(80 + 150*hash(z,x+i))
+      const aside = (hash(x,z+i)-.5)*radius*.7*(1 + .6*rank)
+      const u = Math.round(x + end*along*c - aside*s), v = Math.round(z + end*along*s + aside*c)
+      const pick = hash(x+i,z+21)
+      const id = rank < 2 ? tall[Math.floor(pick*tall.length)] : low[Math.floor(pick*low.length)]
+      const size = rank === 0 ? 2.7 + 2.1*hash(z+i,x+2) : rank === 1 ? 2.1 + 1.5*hash(z+i,x+2) : 1.5 + 1.1*hash(z+i,x+2)
+      const rock = place(id,u,v,size)
+      if (!blocked(rock, stacks, rank < 1 ? .61 : .93)) stacks.push(rock)
     }
+  }
+  // Stragglers: odd small stacks across the open water of the karst field, thinner to the south.
+  for (let u = -4500; u <= 4500; u += 560) for (let v = 300; v <= 4700; v += 560) {
+    const chance = .3 + .25*(u+4500)/9000
+    if (hash(u+7,v) > chance) continue
+    const x = Math.round(u + 420*(hash(u,v+3)-.5)), z = Math.round(v + 420*(hash(v,u+5)-.5))
+    const rock = place(low[Math.floor(hash(x,z+9)*low.length)],x,z,1.3 + 1.5*hash(z,x+4))
+    if (!blocked(rock, stacks, 1.6)) stacks.push(rock)
   }
   return stacks
 }
