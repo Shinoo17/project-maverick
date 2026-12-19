@@ -13,6 +13,14 @@ npm run dev
 
 Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
 
+### Ground impacts
+
+Falling wrecks and flying aircraft check the route between physics steps against the map’s terrain and solid structures. A crash at 30 m/s or more into the surface triggers an explosion at the point of contact. A lighter impact leaves the aircraft skidding along the surface under its remaining momentum. It can slide off a ledge, hit another obstacle or enter the water. A crash still ends the flight. Normal runway landings and the PvE respawn timer keep their existing rules.
+
+### Weapon impacts
+
+Cannon rounds kick up a short jet and a foam ring on water, or dust, debris and smoke on solid surfaces. Missiles burst on contact with land or water, throwing up a taller plume on water. These environmental bursts do no aircraft damage. Rounds and missiles can pass under bridges and through arch openings. The deck or roof blocks a missile’s proximity fuse.
+
 ### Skimming and water landings
 
 Fly low over open water in Sea & Islands, Saltwind or Crimson Canyon. Keep the wings near level and ease the descent below 5 m/s. The wake widens behind the jet, and dipping a wingtip throws spray from that side. A gentle touch costs speed. Pull up to fly clear.

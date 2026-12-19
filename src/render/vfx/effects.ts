@@ -65,6 +65,27 @@ export function groundHit(layers: EffectLayers, now: number, point: Vec3Like, ra
     life: random.between(0.8, 1.3), size: [1.5, 6], color: [DUST, DUST_FADED], alpha: 0.55, rotation: random.between(0, 6.3), minPx: 3 }, now)
 }
 
+/** Eject dust and fragments away from the face that was struck. A darker
+ * puff drifts up behind the first burst so a strafing run leaves a visible line. */
+export function terrainHit(layers: EffectLayers, now: number, point: Vec3Like, normal: Vec3Like, random: Random, missile: boolean) {
+  const origin = add(point, normal, .24)
+  const scale = missile ? 3 : 1
+  for (let i = 0; i < (missile ? 12 : 3); i++) {
+    const velocity = add(random.scatter(1, 4 * scale), normal, random.between(5, 11) * scale)
+    layers.smoke.spawn({ sprite: Sprite.smoke, position: origin, velocity, drag: 2.5, lift: 1,
+      life: random.between(.55, 1) * scale, size: [1.1 * scale, 5 * scale], color: [DUST, DUST_FADED],
+      alpha: .72, fadeIn: 0, rotation: random.between(0, 6.28), spin: random.between(-1, 1), minPx: 4 }, now)
+  }
+  layers.smoke.spawn({ sprite: Sprite.puff, position: origin, velocity: add({ x: 0, y: 2, z: 0 }, normal, 4),
+    drag: 1.6, lift: 2, life: 1.5, size: [1.5, 6], color: [CHAR, SMOKE_FADED], alpha: .65,
+    rotation: random.between(0, 6.28), minPx: 4 }, now)
+  for (let i = 0; i < (missile ? 18 : 4); i++) {
+    layers.smoke.spawn({ sprite: Sprite.streak, position: origin, velocity: add(random.scatter(3, 11), normal, random.between(12, 25)),
+      drag: 2, lift: -9.81, life: random.between(.2, .48), size: [.19 * scale, .08], color: [DUST, CHAR],
+      alpha: .9, fadeIn: 0, stretch: .028, minPx: 1 }, now)
+  }
+}
+
 /** `scale` grows the whole burst (1 = a fighter in the air). */
 export function airExplosion(layers: EffectLayers, now: number, point: Vec3Like, carry: Vec3Like, random: Random, scale = 1) {
   const drift = (share: number) => ({ x: carry.x * share, y: carry.y * share, z: carry.z * share })

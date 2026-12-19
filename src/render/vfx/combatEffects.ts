@@ -4,20 +4,16 @@ Turns what the simulation reports into combat effects (effects.ts) and falling w
 latest world snapshot, and changes nothing in the simulation.
 
 - Gun hits on an aircraft spark on it, moved onto the model as drawn (it is drawn larger with
-  distance, targetVisibility.ts); hits on the ground kick up dust. At most
+  distance, targetVisibility.ts). Land hits throw dust and smoke, water hits throw spray. At most
   MAX_HITS_PER_FRAME are shown per frame: the gun fires ~100 rounds a second.
-- An aircraft without a pilot (the target drone) shot down explodes where it died and its
-  wreck falls, trailing fire and smoke, until it hits the ground and explodes again. It
-  crashing into terrain itself explodes on the ground.
-- The player shot down explodes the same way and its wreck falls the same way, but it is the
-  player's own model that is drawn on it (ownWreck(), called before the camera is placed so the
-  camera follows the fall). On the ground it explodes again and stays there, hidden. The player
-  crashing into terrain explodes on the ground. Water contact starts a slide or plunge instead.
+- Shot-down aircraft trail smoke and fire until contact. Both falling wrecks and direct
+  crashes can explode, skid to a halt, or splash into water. The player's model follows
+  ownWreck(), sampled before the camera is placed.
 - A missile trails its motor's plume (a short yellow-orange tongue of fire) while the motor burns,
   and white smoke from ignition until it is gone, burnt out or not, so it is easy to follow (none
   while it drops out of a bay), and bursts in a yellow-orange fireball where its warhead goes off
-  (missile-detonated), grown with distance like the aircraft; on the ground it
-  kicks up dust instead. A dud (struck before it armed) only sparks where it broke up.
+  (missile-detonated), grown with distance like the aircraft; surface impacts also
+  throw debris or a column of spray. A dud (struck before it armed) only sparks where it broke up.
 - A flare is a round orange ball trailing thick white smoke; each shrinks and dims on its own
   as it burns out (flareHeat). Chaff scatters faint specks where it bursts, over a thin haze.
 - Up to WRECK_SLOTS wrecks fall at once. Another death then blows up the oldest in the air.
@@ -36,18 +32,19 @@ import { createSurface } from '../water/surface'
 import { sampleImpact, waterImpact, type WaterImpact } from '../water/impact'
 import { Group, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import type { ProjectileHit } from '../../game/combat/projectiles'
-import { GROUND_Y } from '../../game/combat/projectiles'
+import { surfaceNormal } from '../../game/flight/terrain'
+import { gearClearance } from '../../game/arcadeCore/landing'
 import type { GameEvent } from '../../game/runtime/events'
-import type { WorldState } from '../../game/state/WorldState'
+import type { Vec3, WorldState } from '../../game/state/WorldState'
 import { distanceScale } from '../targetVisibility'
 import { loadParticleAtlas, type ParticleAtlas, type SpriteSet } from './atlas'
-import { airExplosion, chaffBloom, createFlareTrail, createMissileTrail, createTrail, groundExplosion, groundHit, hitSpark, missileBurst, randomStream, type EffectLayers } from './effects'
+import { airExplosion, chaffBloom, createFlareTrail, createMissileTrail, createTrail, groundExplosion, groundHit, hitSpark, missileBurst, randomStream, terrainHit, type EffectLayers } from './effects'
 import { getWeapon } from '../../content/weapons'
 import { WORLD_STEP } from '../../game/runtime/clock'
 import { motorBurning, motorLit } from '../../game/combat/missiles'
 import { flareHeat } from '../../game/combat/countermeasures'
 import { createParticleLayer } from './particles'
-import { advanceWreck, createWreck, type Wreck } from './wreck'
+import { advanceWreck, createWreck, wreckFall, type Wreck } from './wreck'
 
 /** A wreck falls 14–35 s, longer than a respawn, so several fall at once. Six cover a 2v2 and
  * most of a 5v5; past that the oldest blows up in the air. Each slot costs one scorched model per
@@ -65,7 +62,9 @@ export interface OwnWreck {
   orientation: Quaternion
   velocity: Vector3
   landed: boolean
-  /** True on the one frame it reaches the ground. */
+  skid: boolean
+  skidNow: boolean
+  /** True on the frame it explodes, splashes or comes to rest. */
   landedNow: boolean
   water?: WaterImpact
 }
@@ -94,9 +93,9 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
   // Smoke first, then the glow over it.
   const surface = createSurface(layers, ripples)
   const mesh = new Group().add(layers.smoke.mesh, layers.glow.mesh, surface.mesh, surface.sprayMesh)
-  let worldMap: WorldState | null = null
+  let match = false
   const random = randomStream(7)
-  type Falling = Wreck & { water?: WaterImpact }
+  type Falling = Wreck & { water?: WaterImpact; dustAt?: number; gear?: number }
   type Slot = { wreck: Falling; trail: ReturnType<typeof createTrail>; started: number; aircraftId: string }
   const slots: (Slot | null)[] = Array(WRECK_SLOTS).fill(null)
   // The player's own wreck, apart from the slots: it never blows up early to make room.
@@ -128,14 +127,12 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     if (index < 0) {
       index = slots.reduce((oldest, slot, i) => slot!.started < slots[oldest]!.started ? i : oldest, 0)
       const old = slots[index]!.wreck
-      if (!old.water) airExplosion(layers, clock, old.position, old.velocity, random, scaleAt(old.position))
+      if (!old.water && !old.normal) airExplosion(layers, clock, old.position, old.velocity, random, scaleAt(old.position))
     }
     return index
   }
   function splash(wreck: Falling, clock: number, shotDown = true, fallSeconds = 0) {
-    const map = worldMap?.aircraft[0]
-    if (!map) return
-    const hit = waterImpact(map, wreck, clock, !!worldMap?.match, shotDown, fallSeconds)
+    const hit = waterImpact(wreck.map, wreck, clock, match, shotDown, fallSeconds)
     if (!hit) return
     wreck.water = hit
     surface.splash(hit)
@@ -146,23 +143,39 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     own = null
   }
 
+  // The collision margin is larger than the belly. Set the visible model
+  // down onto the supporting surface and leave a dust trail as it skids.
+  function drawPosition(out: Vector3, wreck: Falling, aircraftId: string, clock: number) {
+    out.copy(wreck.position)
+    if (wreck.normal) {
+      const { belly, wheels } = gearClearance(aircraftId)
+      const height = belly + (wheels - belly) * (wreck.gear ?? 0)
+      out.addScaledVector(wreck.normal, height - wreckFall.landing * wreck.normal.y)
+      if (!wreck.landed && clock >= (wreck.dustAt ?? 0)) {
+        groundHit(layers, clock, out, random)
+        wreck.dustAt = clock + .045
+      }
+    } else if (!wreck.landed) out.addScaledVector(wreck.velocity, clock - wreck.time)
+  }
+
   /** Steps the player's wreck to `clock` and returns where to draw it, or null while there is none. */
   function ownWreck(clock: number): OwnWreck | null {
     if (!own) return null
     const { wreck, view } = own
-    view.landedNow = !wreck.landed && advanceWreck(wreck, clock)
-    if (view.landedNow) splash(wreck, clock, true, clock - own.started)
+    if (advanceWreck(wreck, clock) && wreck.waterContact) splash(wreck, clock, true, clock - own.started)
+    view.landedNow = wreck.landed && !view.landed
+    view.landed = wreck.landed
+    view.skidNow = !!wreck.normal && !view.skid
+    view.skid = !!wreck.normal
     if (wreck.water) {
       const sample = sampleImpact(wreck.water, clock)
       surface.trail('ownSlide', sample.position, clock, Math.max(0, 1 - 3 * sample.t))
-      const landedNow = !view.water
-      view.water = wreck.water
-      return { ...sample, landed: true, landedNow, water: wreck.water }
+      return { ...view, ...sample, water: wreck.water }
     }
-    if (view.landedNow) groundExplosion(layers, clock, { x: wreck.position.x, y: GROUND_Y + 2, z: wreck.position.z }, random)
-    // Drawn ahead of its last fixed step by the time since, so it moves smoothly between steps.
-    view.position.copy(wreck.position).addScaledVector(wreck.velocity, wreck.landed ? 0 : clock - wreck.time)
-    view.orientation.copy(wreck.orientation); view.velocity.copy(wreck.velocity); view.landed = wreck.landed
+    if (view.landedNow && !view.skid) groundExplosion(layers, clock, wreck.position, random)
+    drawPosition(view.position, wreck, own.aircraftId, clock)
+    view.orientation.copy(wreck.orientation)
+    view.velocity.copy(wreck.velocity)
     return view
   }
 
@@ -172,12 +185,16 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     // hidden for good (every combat effect was missing in development builds).
     if (disposed) { disposed = false; useSprites(wanted) }
     const { clock, world } = frame
-    worldMap = world
+    match = !!world?.match
     eye.copy(frame.camera.position)
     for (const jet of world?.aircraft ?? []) {
       if (water === 'off' || jet.control === 'pilot' || !jet.alive || jet.position.y >= 40) continue
       const distance = eye.distanceTo(jet.position)
       if (distance < (water === 'high' ? 1800 : 550)) surface.flyby(jet, at.copy(jet.position), clock, undefined, distance)
+    }
+    const landHit = (point: Vec3, missile: boolean) => {
+      const normal = surfaceNormal(world?.aircraft[0] ?? {}, point, { x: 0, y: -1, z: 0 }, 0)
+      terrainHit(layers, clock, point, normal, random, missile)
     }
     let shown = 0
     for (const record of frame.hits) {
@@ -194,35 +211,31 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
         }
         at.addScaledVector(nose.copy(eye).sub(at).normalize(), HIT_LIFT)
         hitSpark(layers, clock, { x: at.x, y: at.y, z: at.z }, target?.velocity ?? { x: 0, y: 0, z: 0 }, random)
-      } else groundHit(layers, clock, hit.point, random)
+      } else if (hit.kind === 'water') surface.weaponSplash(hit.point, clock, false)
+      else landHit(hit.point, false)
       shown++
     }
     for (const event of frame.events) {
       if (event.type === 'missile-detonated') {
         if (event.cause === 'dud') hitSpark(layers, clock, event.position, { x: 0, y: 0, z: 0 }, random)
-        // On the ground or a cliff the warhead still goes off: the burst, then rock dust.
-        else if (event.cause === 'ground') { missileBurst(layers, clock, event.position, random, scaleAt(event.position)); groundHit(layers, clock, event.position, random) }
-        else missileBurst(layers, clock, event.position, random, scaleAt(event.position))
+        else {
+          missileBurst(layers, clock, event.position, random, scaleAt(event.position))
+          if (event.cause === 'ground') landHit(event.position, true)
+          if (event.cause === 'water') surface.weaponSplash(event.position, clock, true)
+        }
         continue
       }
       if (event.type !== 'aircraft-destroyed') continue
       const entity = world?.aircraft.find(candidate => candidate.id === event.entityId)
       if (!entity) continue
-      if (event.cause === 'terrain') {
-        groundExplosion(layers, clock, { ...entity.position, y: Math.max(GROUND_Y + 2, entity.position.y) }, random)
-        continue
-      }
       if (event.cause === 'boundary') continue
-      const wreck = createWreck(entity, clock, deaths++)
-      if (event.cause === 'water') {
-        // Direct contact already has an impact velocity. Only airborne wrecks get the kick.
-        wreck.velocity.copy(entity.velocity)
-        wreck.landed = true
-        splash(wreck, clock, false)
-      } else airExplosion(layers, clock, entity.position, entity.velocity, random, scaleAt(entity.position))
+      const wreck: Falling = createWreck(entity, clock, deaths++, event.cause)
+      if (entity.control === 'pilot') wreck.gear = entity.landing?.gear
+      if (event.cause === 'water') splash(wreck, clock, false)
+      if (event.cause === 'weapon') airExplosion(layers, clock, entity.position, entity.velocity, random, scaleAt(entity.position))
       const slot = { wreck, trail: createTrail(), aircraftId: entity.aircraftId, started: clock }
       if (entity.control === 'pilot') {
-        own = { ...slot, view: { position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone(), landed: false, landedNow: false } }
+        own = { ...slot, view: { position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone(), landed: false, landedNow: false, skid: false, skidNow: false } }
       } else slots[freeSlot(clock)] = slot
     }
     const dt = lastClock === null ? 0 : Math.max(0, clock - lastClock)
@@ -263,7 +276,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
       if (!slot) return
       const model = frame.wreckModels[slot.aircraftId]?.[index] ?? null
       const { wreck } = slot
-      if (advanceWreck(wreck, clock)) splash(wreck, clock, true, clock - slot.started)
+      if (advanceWreck(wreck, clock) && wreck.waterContact) splash(wreck, clock, true, clock - slot.started)
       if (wreck.water) {
         const sample = sampleImpact(wreck.water, clock)
         if (model) {
@@ -275,24 +288,24 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
         if (sample.t >= 1) slots[index] = null
         return
       }
-      if (wreck.landed) {
-        groundExplosion(layers, clock, { x: wreck.position.x, y: GROUND_Y + 2, z: wreck.position.z }, random)
+      if (wreck.landed && (!wreck.normal || clock - wreck.time >= 1.5)) {
+        if (!wreck.normal) groundExplosion(layers, clock, wreck.position, random)
         slots[index] = null
         if (model) model.visible = false
         return
       }
-      // Drawn ahead of its last fixed step by the time since, so it moves smoothly between steps.
-      const ahead = clock - wreck.time
-      at.copy(wreck.position).addScaledVector(wreck.velocity, ahead)
-      nose.set(1, 0, 0).applyQuaternion(wreck.orientation)
-      slot.trail.emit(layers, clock, dt, { x: at.x - nose.x * TAIL, y: at.y - nose.y * TAIL, z: at.z - nose.z * TAIL }, wreck.velocity, random)
+      drawPosition(at, wreck, slot.aircraftId, clock)
+      if (!wreck.normal) {
+        nose.set(1, 0, 0).applyQuaternion(wreck.orientation)
+        slot.trail.emit(layers, clock, dt, { x: at.x - nose.x * TAIL, y: at.y - nose.y * TAIL, z: at.z - nose.z * TAIL }, wreck.velocity, random)
+      }
       if (model) {
         model.visible = true
         model.position.copy(at); model.quaternion.copy(wreck.orientation)
-        model.scale.setScalar(distanceScale(eye.distanceTo(at)))
+        model.scale.setScalar(wreck.normal ? 1 : distanceScale(eye.distanceTo(at)))
       }
     })
-    if (own && !own.wreck.landed) {
+    if (own && !own.wreck.landed && !own.wreck.normal) {
       const { view } = own
       nose.set(1, 0, 0).applyQuaternion(view.orientation)
       own.trail.emit(layers, clock, dt, { x: view.position.x - nose.x * TAIL, y: view.position.y - nose.y * TAIL, z: view.position.z - nose.z * TAIL }, view.velocity, random)
@@ -303,7 +316,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
   }
 
   function reset() {
-    surface.reset(); worldMap = null
+    surface.reset(); match = false
     layers.smoke.clear(); layers.glow.clear()
     slots.fill(null); own = null
     trails.clear(); flares.clear(); bloomed.clear()

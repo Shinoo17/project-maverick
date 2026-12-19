@@ -98,6 +98,7 @@ export interface SoundFrame {
   warning: ThreatLevel | null
   /** Where the player's wreck struck the ground, on that one frame. */
   crash?: Vec3 | null
+  skid?: boolean
   spray?: number
   splash?: boolean
   underwater?: boolean
@@ -499,11 +500,12 @@ export function createFlightSound(mixer: AudioMixer) {
     } else lastFlare ??= -1
 
     // Explosions.
+    if (frame.skid) play(ctx, 'hit', impacts, MIX.hitTaken, .65)
     if (frame.crash) detonation(ctx, impacts, frame.crash, camera)
     for (const event of frame.events) {
       if (event.type === 'missile-detonated' && event.cause !== 'dud') detonation(ctx, impacts, event.position, camera)
       // Only the player's own loss has a sound of its own; another jet's is heard through the missile burst.
-      if (event.type === 'aircraft-destroyed' && event.cause !== 'boundary' && event.cause !== 'water' && event.entityId === self.id) play(ctx, 'explosionNear', impacts, MIX.explosion)
+      if (event.type === 'aircraft-destroyed' && event.cause === 'weapon' && event.entityId === self.id) play(ctx, 'explosionNear', impacts, MIX.explosion)
     }
 
     // Gun hits: rounds striking the player, and the player's rounds striking someone.

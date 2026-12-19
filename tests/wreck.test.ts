@@ -1,3 +1,6 @@
+import { islandElevation } from '../src/content/maps/archipelago'
+import { crimsonElevation, vaults } from '../src/content/maps/crimson'
+import { bridgeSolids } from '../src/content/maps/canyon'
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { GROUND_Y } from '../src/game/combat/projectiles'
@@ -36,5 +39,113 @@ describe('falling wreck', () => {
     expect(Math.sign(up(wreck.orientation).z)).not.toBe(Math.sign(up(other.orientation).z))
     const nose = new Vector3(1, 0, 0).applyQuaternion(wreck.orientation)
     expect(nose.y).toBeLessThan(-0.2)
+  })
+})
+
+describe('terrain impacts', () => {
+  it('explodes on an elevated mountain instead of falling through to sea level', () => {
+    const x = 1980, z = -1830
+    const height = islandElevation(x, z)
+    expect(height).toBeGreaterThan(800)
+    const wreck = createWreck({ ...level, islands: true, position: { x, y: height + 90, z }, velocity: { x: 0, y: -110, z: 0 } }, 0, 0)
+    expect(advanceWreck(wreck, 1)).toBe(true)
+    expect(wreck.position.y).toBeCloseTo(height + wreckFall.landing, 2)
+    expect(wreck.normal).toBeNull()
+    expect(wreck.waterContact).toBe(false)
+    expect(advanceWreck(wreck, 3)).toBe(false)
+  })
+
+  it('hits a narrow tower even when a single step would cross both walls', () => {
+    const wreck = createWreck({ ...level, islands: true, position: { x: -450, y: 24, z: -1410 },
+      velocity: { x: 3000, y: 25, z: 0 } }, 0, 0)
+    expect(advanceWreck(wreck, 1/120)).toBe(true)
+    expect(wreck.position.x).toBeCloseTo(-445, 2)
+    expect(wreck.normal).toBeNull()
+  })
+
+  it('can pass under an arch but hits the top when falling onto it', () => {
+    const { x, z } = vaults[0]
+    const top = crimsonElevation(x, z)
+    const wreck = createWreck({ ...level, crimson: 'free', position: { x, y: top + 12, z },
+      velocity: { x: 0, y: -65, z: 0 } }, 0, 0)
+    expect(advanceWreck(wreck, 1)).toBe(true)
+    expect(wreck.position.y).toBeCloseTo(top + wreckFall.landing, 2)
+    const under = createWreck({ ...level, crimson: 'free', position: { x, y: 160, z: z - 200 },
+      velocity: { x: 0, y: 25, z: 240 } }, 0, 0)
+    expect(advanceWreck(under, 2)).toBe(false)
+    expect(under.position.z).toBeGreaterThan(z + 200)
+  })
+
+  it('hits a bridge above a river without starting a splash', () => {
+    const deck = bridgeSolids[1].deck
+    const wreck = createWreck({ ...level, canyon: true, position: { x: deck.x, y: 210, z: deck.z },
+      velocity: { x: 0, y: -80, z: 0 } }, 0, 0)
+    expect(advanceWreck(wreck, 1)).toBe(true)
+    expect(wreck.position.y).toBeCloseTo(deck.y + deck.height / 2 + wreckFall.landing, 2)
+    expect(wreck.waterContact).toBe(false)
+  })
+
+  it('skids in the direction of momentum and stops without exploding at any frame rate', () => {
+    const direct = () => createWreck({ ...level, canyon: true, position: { x: 0, y: 3, z: 0 },
+      velocity: { x: 60, y: -6, z: -80 } }, 0, 0, 'terrain')
+    const a = direct(), b = direct()
+    expect(a.velocity.toArray()).toEqual([60, 0, -80])
+    expect(advanceWreck(a, .5)).toBe(false)
+    expect(a.velocity.length()).toBeLessThan(100)
+    expect(a.position.x).toBeGreaterThan(20)
+    expect(a.position.z / a.position.x).toBeCloseTo(-4/3, 5)
+    expect(advanceWreck(a, 5)).toBe(true)
+    for (let i = 0; i < 720; i++) advanceWreck(b, i/144)
+    expect(a.position.distanceTo(b.position)).toBeLessThan(1e-6)
+    expect(a.position.y).toBe(3)
+    expect(a.normal?.y).toBe(1)
+    expect(a.velocity.length()).toBe(0)
+  })
+
+  it('can skid after a shallow fall and explode against the next hangar', () => {
+    const wreck = createWreck({ ...level, canyon: true, position: { x: 300, y: 5, z: 178 },
+      velocity: { x: 110, y: 0, z: 0 } }, 0, 1)
+    advanceWreck(wreck, .2)
+    expect(wreck.normal?.y).toBe(1)
+    expect(advanceWreck(wreck, 2)).toBe(true)
+    expect(wreck.position.x).toBeCloseTo(341, 2)
+    expect(wreck.normal).toBeNull()
+  })
+
+  it('uses the speed into the slope and follows the incline on a glancing hit', () => {
+    const x = 1354, z = -2636
+    const y = islandElevation(x, z) + wreckFall.landing
+    const slope = islandElevation(x + .5, z) - islandElevation(x - .5, z)
+    expect(Math.abs(slope)).toBeGreaterThan(.05)
+    const wreck = createWreck({ ...level, islands: true, position: { x, y, z },
+      velocity: { x: 35, y: 35 * slope - 3, z: 0 } }, 0, 0, 'terrain')
+    expect(wreck.velocity.dot(wreck.normal!)).toBeCloseTo(0)
+    advanceWreck(wreck, .1)
+    expect(wreck.position.x).toBeGreaterThan(x + 2)
+    expect(wreck.position.y).toBeCloseTo(islandElevation(wreck.position.x, wreck.position.z) + wreckFall.landing, 2)
+  })
+
+  it('falls off the edge of a roof and continues checking for a second impact', () => {
+    const wreck = createWreck({ ...level, islands: true, position: { x: -416, y: 27, z: -1980 },
+      velocity: { x: -80, y: -4, z: 0 } }, 0, 0, 'terrain')
+    expect(wreck.normal?.y).toBe(1)
+    advanceWreck(wreck, .7)
+    expect(wreck.normal).toBeNull()
+    expect(wreck.position.y).toBeLessThan(27)
+    expect(advanceWreck(wreck, 8)).toBe(true)
+    expect(wreck.position.y).toBeCloseTo(11, 2)
+    expect(wreck.normal?.y).toBe(1)
+  })
+
+  it('drops away after a gentle strike on the underside of a bridge', () => {
+    const deck = bridgeSolids[1].deck
+    const wreck = createWreck({ ...level, canyon: true,
+      position: { x: deck.x, y: deck.y - deck.height / 2 - 4, z: deck.z },
+      velocity: { x: 0, y: 34, z: 0 } }, 0, 0)
+    advanceWreck(wreck, 1)
+    expect(wreck.velocity.y).toBeLessThan(0)
+    expect(wreck.position.y).toBeLessThan(deck.y - deck.height / 2 - 4)
+    expect(advanceWreck(wreck, 10)).toBe(true)
+    expect(wreck.waterContact).toBe(true)
   })
 })

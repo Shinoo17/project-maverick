@@ -299,9 +299,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       input.aimHeld = steered && gunLock.locked
       if (session.running) assisting.current = gunLock.locked
     } else { releaseGunLock(gunLock); session.input.aimHeld = false }
-    // Burst on the ground, the jet is gone: its wreck once down, or itself crashed into terrain.
+    // Keep a skidding airframe visible even after it comes to rest.
     const hit = wreck?.water
-    group.current.visible = !!hit || !wreck?.landed && (state.alive || state.stopReason !== 'terrain')
+    group.current.visible = !wreck?.landed || wreck.skid || !!hit
     rig.baseFov = session.cameraFov; rig.snapFov = !session.running
     rig.gunZoom = session.running && firing.current && state.alive ? zoomOn(camera, world.current, state.targeting.targetId) : 0
     const aiming = session.preset === 'mouse' && session.input.aim.synced && state.alive
@@ -429,10 +429,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // Each queue is drained once a frame and shared: a second drain would come back empty.
     // Damage is applied inside the simulation; the HUD shows the player's confirmed hits, the effects show every hit and kill.
     effects.update({ clock: simClock, events, hits, world: world.current, camera: camera as PerspectiveCamera, viewportHeight: size.height, wreckModels: wreckModels.current })
-    // The menu comes up once the player's wreck has burned a moment on the ground; a crash into the
-    // ground waits the same, a flight off the map stops at once.
+    // Wait for the wreck to explode, sink or finish sliding. A boundary exit stops at once.
     // In a match there is no menu: the player flies again on the match's own respawn clock.
-    if (!match) for (const event of events) if (event.type === 'aircraft-destroyed' && event.entityId === state.id && event.cause !== 'weapon' && event.cause !== 'water') downAt.current = simClock + (event.cause === 'terrain' ? DOWN_SETTLE : 0)
+    if (!match) for (const event of events) if (event.type === 'aircraft-destroyed' && event.entityId === state.id && event.cause === 'boundary') downAt.current = simClock
     if (!match && wreck?.landedNow) downAt.current = hit ? hit.start + hit.duration : simClock + DOWN_SETTLE
     // The menu reads the stop from telemetry, which may not have caught up with the death yet.
     if (session.running && downAt.current !== null && simClock >= downAt.current) { downAt.current = null; downed.current = true; onTelemetry(state, tick, world.current?.match ?? null, !!hit); onDown() }
@@ -452,7 +451,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     matchTones.update(events, world.current?.match, world.current?.tick ?? 0, state.id, session.running && !document.hidden)
     // The recorded sounds: engines, guns, missiles, explosions and the lock warning.
     flightSound.update({ active: session.running && !document.hidden, world: world.current, player: state, velocity: pose.velocity, camera, events, hits, warning: warning.top, spray, splash: !!hit && !!wreck?.landedNow, underwater: submerged,
-      crash: wreck?.landedNow && !hit ? wreck.position : null, falling: !!wreck && !wreck.landed })
+      crash: wreck?.landedNow && !hit && !wreck.skid ? wreck.position : null, skid: wreck?.skidNow, falling: !!wreck && !wreck.landed && !wreck.skid })
     session.input.setViewport(size.width, size.height)
     // The PSM virtual stick: the cursor's place on the screen is the stick, centre = neutral.
     const marker = indicators.stick.current, stick = session.input.virtualStick

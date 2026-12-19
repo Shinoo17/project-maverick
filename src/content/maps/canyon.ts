@@ -200,18 +200,18 @@ function archMembers(bridge: Bridge) {
   return beams
 }
 
-function hitsArch(x: number, y: number, z: number) {
+function hitsArch(x: number, y: number, z: number, margin: number) {
   for (const { deck, beams } of bridgeSolids) {
     if (!beams.length || Math.abs(x - deck.x) > BRIDGE.deckHalfSpan || y > deck.y) continue
     const rx = x - deck.x, rz = z - deck.z
     const along = Math.abs(rx * deck.dx + rz * deck.dz)
-    if (along > BRIDGE.deckDepth / 2 + ROCK_MARGIN) continue
+    if (along > BRIDGE.deckDepth / 2 + margin) continue
     const u = -rx * deck.dz + rz * deck.dx
     for (const b of beams) {
-      if (along > b.depth / 2 + ROCK_MARGIN) continue
+      if (along > b.depth / 2 + margin) continue
       const du = b.u1 - b.u0, dy = b.y1 - b.y0
       const t = Math.max(0, Math.min(1, ((u - b.u0) * du + (y - b.y0) * dy) / (du * du + dy * dy)))
-      if ((u - b.u0 - du * t) ** 2 + (y - b.y0 - dy * t) ** 2 <= (b.width / 2 + ROCK_MARGIN) ** 2) return true
+      if ((u - b.u0 - du * t) ** 2 + (y - b.y0 - dy * t) ** 2 <= (b.width / 2 + margin) ** 2) return true
     }
   }
   return false
@@ -234,19 +234,19 @@ function insideSolid(solid: Solid, x: number, y: number, z: number, margin: numb
 }
 
 /** Whether a point is inside rock or structure: the ground or mesa, a tunnel's roof, a bridge or a spire. */
-export function hitsRock(x: number, y: number, z: number) {
-  if (y > CANYON.top + CANYON.topNoise + 4 + ROCK_MARGIN) return false
-  if (y <= terrainHeight(x, z) + ROCK_MARGIN) return true
+export function hitsRock(x: number, y: number, z: number, margin = ROCK_MARGIN) {
+  if (y > CANYON.top + CANYON.topNoise + 4 + margin) return false
+  if (y <= terrainHeight(x, z) + margin) return true
   if (x < canyonBounds.minX || x > canyonBounds.maxX) return false
-  if (tunnelAt(x, z) !== null && y <= mesaTop(x, z) + 4 + ROCK_MARGIN) {
+  if (tunnelAt(x, z) !== null && y <= mesaTop(x, z) + 4 + margin) {
     const p = toCentreline(x, z)
-    if (y >= vaultHeight(p.x, Math.sign(z - centreZ(x)) * p.distance) - ROCK_MARGIN) return true
+    if (y >= vaultHeight(p.x, Math.sign(z - centreZ(x)) * p.distance) - margin) return true
   }
-  if (hitsArch(x, y, z)) return true
+  if (hitsArch(x, y, z, margin)) return true
   for (const s of spireSolids) {
-    if (y > s.top + ROCK_MARGIN || Math.abs(x - s.x) > s.radius * 1.39 + ROCK_MARGIN) continue
+    if (y > s.top + margin || Math.abs(x - s.x) > s.radius * 1.39 + margin) continue
     const radius = stackRadius(s.radius, (y - s.bottom) / (s.top - s.bottom))
-    if (Math.hypot(x - s.x, z - s.z) <= radius + ROCK_MARGIN) return true
+    if (Math.hypot(x - s.x, z - s.z) <= radius + margin) return true
   }
-  return solids.some(solid => insideSolid(solid, x, y, z, ROCK_MARGIN))
+  return solids.some(solid => insideSolid(solid, x, y, z, margin))
 }

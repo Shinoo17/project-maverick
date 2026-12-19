@@ -178,11 +178,11 @@ export const buildings = [
   ...[90, 160, 230].map(x => ({ kind: 'warehouse', x, z: -3690, y: harbour.height, dx: 23, dz: 33, h: 12 })),
 ]
 
-export function hitsIsland(x: number, y: number, z: number) {
-  if (y <= islandElevation(x, z, y + 3) + 3) return true
-  return hitsBuilding(x, y, z)
+export function hitsIsland(x: number, y: number, z: number, margin = 3) {
+  if (y <= islandElevation(x, z, y + margin) + margin) return true
+  return hitsBuilding(x, y, z, margin)
 }
 /** The base's buildings alone: over the airfield the ground itself is the landing gear's (landing.ts). */
-export function hitsBuilding(x: number, y: number, z: number) {
-  return buildings.some(b => y <= b.y + b.h + 3 && Math.abs(x - b.x) <= b.dx && Math.abs(z - b.z) <= b.dz)
+export function hitsBuilding(x: number, y: number, z: number, margin = 3) {
+  return buildings.some(b => y <= b.y + b.h + margin && Math.abs(x - b.x) <= b.dx && Math.abs(z - b.z) <= b.dz)
 }

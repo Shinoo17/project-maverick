@@ -238,4 +238,4 @@ export function crimsonElevation(x: number, z: number, y = Infinity) {
   }
   return h
 }
-export const hitsCrimson = (x: number, y: number, z: number) => y <= crimsonElevation(x,z,y+3)+3
+export const hitsCrimson = (x: number, y: number, z: number, margin = 3) => y <= crimsonElevation(x, z, y + margin) + margin

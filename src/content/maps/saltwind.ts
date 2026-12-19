@@ -101,17 +101,17 @@ export function rangeElevation(x: number, y: number, z: number) {
   return Math.max(terrainHeight(x, z), landscape(x, z).height)
 }
 
-export function hitsRange(x: number, y: number, z: number) {
+export function hitsRange(x: number, y: number, z: number, margin = ROCK_MARGIN) {
   if (y > 2600) return false // upper bound on relief, including the 3 m margin
-  if (hitsRock(x, y, z)) return true
-  if (y - ROCK_MARGIN <= landscape(x, z).height) return true
-  return hitsRangeStructure(x, y, z)
+  if (hitsRock(x, y, z, margin)) return true
+  if (y - margin <= landscape(x, z).height) return true
+  return hitsRangeStructure(x, y, z, margin)
 }
 
 /** What stands on the range: the solar tower, the tower, the hangars, the wind turbines. Over the
  * airfield this alone is tested: there the ground is the landing gear's (arcadeCore/landing.ts). */
-export function hitsRangeStructure(x: number, y: number, z: number) {
-  const h = y - ROCK_MARGIN
+export function hitsRangeStructure(x: number, y: number, z: number, margin = ROCK_MARGIN) {
+  const h = y - margin
   if (h <= solar.height && Math.hypot(x - solar.x, z - solar.z) <= 12) return true
   if (h <= 37 && Math.hypot(x - 960, z - 130) <= 10) return true
   if (h <= 24 && Math.abs(z - 178) <= 26 && hangars.some(at => Math.abs(x - at) <= 39)) return true

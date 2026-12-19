@@ -1,19 +1,18 @@
-import { hitsIsland } from '../../content/maps/archipelago'
-import { hitsCrimson } from '../../content/maps/crimson'
-import { hitsRange, landscape, riverCentre, riverWidth } from '../../content/maps/saltwind'
+import { hitsTerrain, terrainClearance, type TerrainMap } from './terrain'
+import { landscape, riverCentre, riverWidth } from '../../content/maps/saltwind'
 import { gearClearance } from '../arcadeCore/landing'
 import type { AircraftState, Quat } from '../state/WorldState'
 
-export type WaterMap = Pick<AircraftState, 'islands' | 'crimson' | 'canyon'>
+export type WaterMap = TerrainMap
 export type Water = 'sea' | 'shallow'
 
 /** Probe just above the static 3 m collision margin. This excludes rocks, bridge
  * supports and buildings even where the shoreline shader paints water. */
 export function waterAt(map: WaterMap, x: number, z: number): Water | null {
-  const probe = 3.001
-  if (map.islands) return hitsIsland(x, probe, z) ? null : 'sea'
-  if (map.crimson) return hitsCrimson(x, probe, z) ? null : 'shallow'
-  if (!map.canyon || hitsRange(x, probe, z)) return null
+  if (hitsTerrain(map, x, terrainClearance + .001, z)) return null
+  if (map.islands) return 'sea'
+  if (map.crimson) return 'shallow'
+  if (!map.canyon) return null
   const shore = landscape(x, z).shore
   if (shore < -180) return 'sea'
   if (shore < 0 || Math.abs(z - riverCentre(x)) < riverWidth(x)) return 'shallow'
@@ -32,9 +31,9 @@ export function hardImpact(q: Quat, verticalSpeed: number) {
  * simulation m/s. Preserve upward velocity so the pilot can pull away at once. */
 export function stepSurface(state: AircraftState, dt: number) {
   const p = state.position
-  if (p.y > 3 || !state.alive) return
+  if (p.y > terrainClearance || !state.alive) return
   if (!waterAt(state, p.x, p.z)) {
-    p.y = 3
+    p.y = terrainClearance
     state.alive = false
     state.stopReason = 'terrain'
     return

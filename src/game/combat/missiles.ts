@@ -54,8 +54,8 @@ and stays out of view, escapes.
 
 The burst: once armed (`arm`: a time or a distance from the launcher, whichever first), the
 proximity fuse sets it off within `fuseM` of any aircraft's centre but the launcher's, or the path
-strikes an airframe or the ground. It takes `damage` from the aircraft that set it off. Unarmed,
-a strike is a dud: the missile breaks up and does no damage. A missile past its `lifetime`, or
+strikes an airframe. It takes `damage` from the aircraft that set it off. An unarmed airframe
+strike is a dud. Land and water impacts always produce a harmless burst. A missile past its `lifetime`, or
 slower than `minSpeed` after burnout, destroys itself harmlessly. Launching close in is allowed
 (user decision 2026-10-25); only arming and the turn the missile can make stop a close shot.
 */
@@ -67,7 +67,8 @@ import { readFlight } from '../flight/readout'
 import { castSegment, type CollisionTarget } from './collision'
 import { GRAVITY, GROUND_Y, poseAt, type CombatBody } from './projectiles'
 import { radarContacts } from './radar'
-import { clearSight, solidGround, type SightMap } from './sight'
+import { terrainEntry, type TerrainMap } from '../flight/terrain'
+import { clearSight, type SightMap } from './sight'
 import { chaffReturn, flareHeat, unitHash, type Decoy } from './countermeasures'
 
 /** Provisional values, waiting on playtest. */
@@ -121,7 +122,7 @@ export interface Missile {
   /** Where the target was and how it moved when last seen, and the missile's age then. */
   known: { position: Vec3; velocity: Vec3; age: number }
 }
-export type MissileBurst = { cause: 'proximity' | 'impact' | 'ground' | 'expired' | 'dud'; point: Vec3; entityId: string | null }
+export type MissileBurst = { cause: 'proximity' | 'impact' | 'ground' | 'water' | 'expired' | 'dud'; point: Vec3; entityId: string | null }
 
 const v = (p: Vec3) => new Vector3(p.x, p.y, p.z)
 const plain = (p: Vector3): Vec3 => ({ x: p.x, y: p.y, z: p.z })
@@ -295,9 +296,9 @@ function closest(ax: number, ay: number, az: number, bx: number, by: number, bz:
  * Moves a missile through one world tick of `dt` and tests its path against `bodies` (live
  * aircraft posed at the start and end of the tick) and the ground. Returns the burst, or null
  * while it flies on. `decoys` are the flares and chaff in the air, for its seeker. `map` is the
- * map's terrain (sight.ts): it hides the target from the seeker and stops the missile. Mutates the missile.
+ * terrain for collision and, on Sea & Islands, seeker masking. Mutates the missile.
  */
-export function stepMissile(missile: Missile, profile: MissileProfile, radarGuided: boolean, aircraft: readonly AircraftState[], bodies: readonly CombatBody[], dt: number, decoys: readonly Decoy[] = [], map?: SightMap): MissileBurst | null {
+export function stepMissile(missile: Missile, profile: MissileProfile, radarGuided: boolean, aircraft: readonly AircraftState[], bodies: readonly CombatBody[], dt: number, decoys: readonly Decoy[] = [], map?: TerrainMap): MissileBurst | null {
   const owner = aircraft.find(entity => entity.id === missile.ownerId)
   const target = aircraft.find(entity => entity.id === missile.targetId && entity.alive)
   // Its target is gone for good: a respawned drone takes the same id, and is not this missile's.
@@ -331,24 +332,25 @@ export function stepMissile(missile: Missile, profile: MissileProfile, radarGuid
     const travelled = missile.travelled + Math.hypot(next.x * h, next.y * h, next.z * h)
     const clear = launcher ? distance(end, poseAt(launcher, f1).position) : travelled
     const armed = missile.armed || missile.age + h >= profile.arm.seconds || clear >= profile.arm.metres
+    const at = (t: number): Vec3 => ({ x: p.x + (end.x - p.x) * t, y: p.y + (end.y - p.y) * t, z: p.z + (end.z - p.z) * t })
     // The fuse: the closest any aircraft's centre comes to this piece of the path, both moving.
-    let fuse: { body: CombatBody; t: number; distance: number } | null = null
+    let fuse: { body: CombatBody; t: number } | null = null
     if (armed) for (const body of others) {
       const a = poseAt(body, f0).position, b = poseAt(body, f1).position
       const near = closest(p.x - a.x, p.y - a.y, p.z - a.z, end.x - b.x, end.y - b.y, end.z - b.z)
-      if (near.distance <= profile.fuseM && (!fuse || near.t < fuse.t)) fuse = { body, t: near.t, distance: near.distance }
+      if (near.distance > profile.fuseM || (fuse && near.t >= fuse.t)) continue
+      // A thin roof or rock between the fuse and the aircraft shields it.
+      if (map && terrainEntry(map, at(near.t), poseAt(body, f0 + (f1 - f0) * near.t).position, 'weapon') !== null) continue
+      fuse = { body, t: near.t }
     }
     const targets: CollisionTarget[] = others.map(body => ({ ...body, from: poseAt(body, f0), to: poseAt(body, f1) }))
-    const hit = castSegment(p, end, { groundY: GROUND_Y, targets })
-    const at = (t: number): Vec3 => ({ x: p.x + (end.x - p.x) * t, y: p.y + (end.y - p.y) * t, z: p.z + (end.z - p.z) * t })
+    const hit = castSegment(p, end, { groundY: GROUND_Y, map, targets })
     if (hit && (!fuse || hit.t <= fuse.t)) {
-      const entityId = hit.kind === 'aircraft' ? hit.entityId : null
-      if (!armed) return { cause: 'dud', point: hit.point, entityId }
-      return entityId ? { cause: 'impact', point: hit.point, entityId } : { cause: 'ground', point: hit.point, entityId: null }
+      // A surface strike always bursts visually and never deals aircraft damage.
+      if (hit.kind !== 'aircraft') return { cause: hit.kind, point: hit.point, entityId: null }
+      return { cause: armed ? 'impact' : 'dud', point: hit.point, entityId: hit.entityId }
     }
     if (fuse) return { cause: 'proximity', point: at(fuse.t), entityId: fuse.body.id }
-    // Into an island or a karst: it bursts on the rock (a dud breaks up).
-    if (solidGround(map, end)) return { cause: armed ? 'ground' : 'dud', point: end, entityId: null }
     missile.position = end
     missile.velocity = next
     missile.age += h

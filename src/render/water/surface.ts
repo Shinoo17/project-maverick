@@ -11,7 +11,7 @@ import { createRipples, rippleUniforms } from './ripples'
 import { createSpray } from './spray'
 import type { WaterImpact } from './impact'
 
-const foam = tint(.89, 1, 1), mist = tint(.6, .84, .93)
+const foam = tint(.89, 1, 1), mistColor = tint(.6, .84, .93)
 const capacity = 4608
 const both = [-1, 1] as const
 const nozzle = () => ({ origin: new Vector3(), axis: new Vector3(), up: new Vector3(), width: 0, height: 0 })
@@ -62,7 +62,10 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
         float width = (ring<0. ? -ring : 1.8) + age*(ring<0. ? 1.3 : 3.4);
         vec2 p = path.xy + d*(detail.y*(.45+14.*age/(1.+.65*age))+point.x*width)
           + vec2(-d.y,d.x)*point.y*(5.+age*2.);
-        if(ring > 0.) p = path.xy + point*(5.+age*10.);
+        if(ring > 0.) {
+          p = path.xy + point*(5.+age*10.)*ring;
+          if(ring < 1.) alpha *= 1.-smoothstep(.1,.85,age);
+        }
         world = p;
         vec4 eye = viewMatrix*vec4(p.x,.13,p.y,1.);
         gl_Position = projectionMatrix*eye;
@@ -100,9 +103,9 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
   let next = 0, last = -Infinity
   const random = randomStream(73)
   const tracks = new Map<string, { at: Vector3; clock: number }>()
-  function stamp(now: number, p: Vec3, dx: number, dz: number, side: number, power: number, width = 0) {
+  function stamp(now: number, p: Vec3, dx: number, dz: number, side: number, power: number, width = 0, ringScale = 1) {
     path.setXYZW(next, p.x, p.z, dx, dz)
-    detail.setXYZW(next, now, side, power, width ? -width : +!side)
+    detail.setXYZW(next, now, side, power, width ? -width : side ? 0 : ringScale)
     geometry.instanceCount = Math.max(geometry.instanceCount, next + 1)
     next = (next + 1) % capacity
     last = now
@@ -111,7 +114,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
   function splashParticle(p: Vec3, velocity: Vector3, now: number, power: number, jet: boolean) {
     layers.smoke.spawn({
       sprite: jet ? Sprite.streak : Sprite.smoke, position: { x: p.x, y: .15, z: p.z }, velocity,
-      drag: .9, lift: -13, life: jet ? .9 : 1.22, color: [foam, mist], alpha: power * (jet ? .92 : .56),
+      drag: .9, lift: -13, life: jet ? .9 : 1.22, color: [foam, mistColor], alpha: power * (jet ? .92 : .56),
       size: jet ? [.24, .09] : [1.4, 5.2], stretch: jet ? .072 : 0,
       fadeIn: 0, rotation: jet ? 0 : random.between(0, 6.28),
     }, now)
@@ -125,6 +128,34 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
       splashParticle(origin, velocity.addScaledVector(hit.forward, hard ? 4 : 13), start + random.between(0, .16), 1, i % 3 !== 0)
     }
   }
+  /** A compact jet for each round, a tall column and a spreading skirt for
+   * a missile. Keep the central spray visible at gun range even on low settings. */
+  function weaponSplash(point: Vec3, now: number, missile: boolean) {
+    const high = quality === 'high'
+    const count = missile ? (high ? 144 : 54) : (high ? 10 : 4)
+    if (quality !== 'off') {
+      stamp(now, point, 1, 0, 0, .95, 0, missile ? 1.25 : .22)
+      if (missile) stamp(now + .21, point, 1, 0, 0, .7)
+    }
+    for (let i = 0; i < count; i++) {
+      const angle = random.between(0, Math.PI * 2)
+      const radial = random.between(.1, 1)
+      const speed = radial * (missile ? 27 : 5)
+      const rise = (1 - .65 * radial) * random.between(.6, 1) * (missile ? 64 : 20)
+      const velocity = new Vector3(Math.cos(angle) * speed, rise, Math.sin(angle) * speed)
+      const birth = now + (i ? random.between(0, missile ? .14 : .035) : 0)
+      const mist = i % 3 === 0
+      layers.smoke.spawn({
+        sprite: mist ? Sprite.smoke : Sprite.streak, position: { x: point.x, y: .15, z: point.z }, velocity,
+        drag: mist ? 1.6 : .8, lift: mist ? -5 : -13, life: missile ? (mist ? 1.9 : 1.35) : (mist ? .64 : .46),
+        color: [foam, mistColor], alpha: mist ? .64 : .94, fadeIn: 0,
+        size: mist ? (missile ? [3, 11] : [.85, 2.8]) : (missile ? [.48, .15] : [.18, .06]),
+        minPx: mist ? 3 : 1, stretch: mist ? 0 : .09, rotation: mist ? angle : 0,
+      }, birth)
+      if (high && !mist) spray.emit(point.x, point.z, birth, velocity.x, rise * .75, velocity.z, .92, false)
+    }
+  }
+
   // Resample by metres, not frames. A discontinuity (reset, crossing a bank,
   // or moving a nozzle sharply) must not draw a line across intervening land.
   function trail(id: string, p: Vector3, now: number, strength: number, options: TrailOptions = {}) {
@@ -257,6 +288,6 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
     light = brightness
     for (const jet of ripples.jets) jet.w = 0
   }
-  return { mesh, sprayMesh: spray.mesh, begin, update, reset, splash, flyby, trail,
+  return { mesh, sprayMesh: spray.mesh, begin, update, reset, splash, weaponSplash, flyby, trail,
     dispose() { geometry.dispose(); material.dispose(); spray.dispose() } }
 }

@@ -1,4 +1,4 @@
-import { crimsonApproach, hitsCrimson } from '../../content/maps/crimson'
+import { crimsonApproach } from '../../content/maps/crimson'
 import type { SessionConfig } from '../../content/schemas'
 import { validateSession } from '../../content/validate'
 import type { WorldState } from '../state/WorldState'
@@ -34,9 +34,9 @@ import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { defaultFlightMapId, getMap } from '../../content/maps'
-import { airfield, hitsBuilding, hitsIsland } from '../../content/maps/archipelago'
-import { createLandingState, groundStart, inRect, toggleGear } from '../arcadeCore/landing'
-import { hitsRange, hitsRangeStructure } from '../../content/maps/saltwind'
+import { airfield } from '../../content/maps/archipelago'
+import { createLandingState, groundStart, toggleGear } from '../arcadeCore/landing'
+import { traceTerrain } from '../flight/terrain'
 import { stepCourse, type CourseLevel } from '../playground/course'
 import { isHostile } from '../combat/teams'
 import { slotId, type MatchSlot } from '../match/config'
@@ -316,16 +316,15 @@ export class GameRuntime {
           const previous = { ...entity.position }
           if (!entity.alive) break
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
-          // Test the rendered surface after each physics substep, on every flight core.
-          const { x, y, z } = entity.position
-          // Over the airfield the flight core's landing gear judges the ground (arcadeCore/landing.ts); buildings still stand.
-          const overField = entity.airfield !== undefined && inRect(entity.airfield.field, x, z)
-          // At sea level stepSurface already tested the water and all solid obstacles.
-          if (entity.alive && (overField || y > 3)) {
-            const range = this.mapWorld.canyon && (overField ? hitsRangeStructure(x, y, z) : hitsRange(x, y, z))
-            const crimson = this.mapWorld.crimson && !overField && hitsCrimson(x, y, z)
-            const island = this.mapWorld.islands && (overField ? hitsBuilding(x, y, z) : hitsIsland(x, y, z))
-            if (range || crimson || island) { entity.alive = false; entity.stopReason = 'terrain' }
+          // Preserve the first contact for the wreck, including a building
+          // reached on the runway. The flight cores judge touchdown and water.
+          if (entity.alive || entity.stopReason === 'terrain') {
+            const hit = traceTerrain(entity, previous, entity.position, 'flight')
+            if (hit) {
+              entity.position = { x: hit.x, y: hit.y, z: hit.z }
+              entity.alive = false
+              entity.stopReason = 'terrain'
+            }
           }
           if (entity.id !== 'aircraft-1' || match) continue
           stepPractice(this.world.practice, entity, safe, previous.x, FLIGHT_STEP)
@@ -376,9 +375,7 @@ export class GameRuntime {
     const live = [...bodies.values()]
     const hits: ProjectileHit[] = []
     const fly = (round: Projectile, offset: number) => {
-      const { hit, done } = stepRound(round, getWeapon(round.weaponId).gun!, offset, WORLD_STEP, live)
-      if (this.mapWorld.crimson && hitsCrimson(round.position.x,round.position.y,round.position.z)) return false
-      if (this.mapWorld.islands && hitsIsland(round.position.x,round.position.y,round.position.z)) return false
+      const { hit, done } = stepRound(round, getWeapon(round.weaponId).gun!, offset, WORLD_STEP, live, world.aircraft[0])
       if (hit) hits.push({ tick: world.tick, projectileId: round.id, ownerId: round.ownerId, weaponId: round.weaponId, hit })
       return !done
     }
@@ -424,10 +421,9 @@ export class GameRuntime {
     world.missiles = world.missiles.filter(missile => {
       const weapon = getWeapon(missile.weaponId)
       const followed = missile.seeker.decoyId
-      const burst = stepMissile(missile, weapon.missile!, weapon.kind === 'radar', world.aircraft, live, WORLD_STEP, world.decoys, this.mapWorld.islands ? { islands: true } : undefined)
+      const burst = stepMissile(missile, weapon.missile!, weapon.kind === 'radar', world.aircraft, live, WORLD_STEP, world.decoys, world.aircraft[0])
       // A seeker that lost its track entirely is not decoyed back onto its target.
       if (missile.seeker.decoyId !== followed && (missile.seeker.decoyId !== null || missile.seeker.tracking)) this.emit({ type: 'missile-decoyed', missileId: missile.id, ownerId: missile.ownerId, targetId: missile.targetId, decoyId: missile.seeker.decoyId })
-      if (this.mapWorld.crimson && hitsCrimson(missile.position.x,missile.position.y,missile.position.z)) return false
       if (!burst) return true
       this.emit({ type: 'missile-detonated', missileId: missile.id, ownerId: missile.ownerId, weaponId: missile.weaponId, position: burst.point, cause: burst.cause, targetId: burst.entityId })
       // A dud breaks up on the airframe it struck and does no damage.

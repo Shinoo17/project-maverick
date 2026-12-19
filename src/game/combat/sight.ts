@@ -14,7 +14,6 @@ what the HUD shows, what can be locked and what a missile's seeker tracks always
 Only Sea & Islands has terrain to hide behind so far (content/maps/islandSight.ts). Every other
 map answers clear, as before.
 */
-import { hitsIsland } from '../../content/maps/archipelago'
 import { islandSightClear } from '../../content/maps/islandSight'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 
@@ -25,9 +24,4 @@ export type SightMap = Pick<AircraftState, 'islands'>
 export function clearSight(map: SightMap | undefined, a: Vec3, b: Vec3) {
   if (map?.islands) return islandSightClear(a.x, a.y, a.z, b.x, b.y, b.z)
   return true
-}
-
-/** True when the point is inside the map's solid ground, as for an aircraft (missiles.ts). */
-export function solidGround(map: SightMap | undefined, p: Vec3) {
-  return !!map?.islands && hitsIsland(p.x, p.y, p.z)
 }

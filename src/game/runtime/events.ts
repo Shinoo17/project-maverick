@@ -1,3 +1,4 @@
+import type { MissileBurst } from '../combat/missiles'
 import type { StopReason } from '../state/WorldState'
 import type { MatchPhase } from '../match/match'
 import type { Team } from '../match/config'
@@ -18,4 +19,4 @@ export type GameEvent =
   /** A missile's seeker changed what it follows: to flare or chaff `decoyId`, or back to its target (null). */
   | { id: string; tick: number; type: 'missile-decoyed'; missileId: number; ownerId: string; targetId: string; decoyId: number | null }
   /** `targetId`: the aircraft that set the burst off and took its damage; null for the ground or a self-destruct. */
-  | { id: string; tick: number; type: 'missile-detonated'; missileId: number; ownerId: string; weaponId: string; position: { x: number; y: number; z: number }; cause: 'proximity' | 'impact' | 'ground' | 'expired' | 'dud'; targetId: string | null }
+  | { id: string; tick: number; type: 'missile-detonated'; missileId: number; ownerId: string; weaponId: string; position: { x: number; y: number; z: number }; cause: MissileBurst['cause']; targetId: string | null }

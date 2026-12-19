@@ -14,6 +14,7 @@ The shooter's own hitboxes are ignored only while the round leaves the muzzle
 */
 import { Quaternion, Vector3 } from 'three'
 import type { GunProfile } from '../../content/weapons'
+import type { TerrainMap } from '../flight/terrain'
 import type { HitShape } from '../../content/hitboxes'
 import type { Quat, Vec3 } from '../state/WorldState'
 import { castSegment, type CollisionTarget, type Pose, type SegmentHit } from './collision'
@@ -83,7 +84,7 @@ export function spawnRound(id: number, tick: number, shooter: CombatBody, f: num
  * Moves a round through the part of the tick from `offset` to `dt` seconds and tests its path.
  * Returns the hit, or whether the round is spent. Mutates the round when it flies on.
  */
-export function stepRound(round: Projectile, profile: GunProfile, offset: number, dt: number, bodies: readonly CombatBody[]): { hit: SegmentHit | null; done: boolean } {
+export function stepRound(round: Projectile, profile: GunProfile, offset: number, dt: number, bodies: readonly CombatBody[], map?: TerrainMap): { hit: SegmentHit | null; done: boolean } {
   let time = Math.min(dt - offset, profile.lifetime - round.age)
   if (time <= 0) return { hit: null, done: true }
   const { position: p, velocity: v } = round
@@ -98,7 +99,7 @@ export function stepRound(round: Projectile, profile: GunProfile, offset: number
   const f0 = offset / dt, f1 = (offset + time) / dt
   const whole = f0 <= 0 && f1 >= 1
   const targets: CollisionTarget[] = bodies.map(body => whole ? body : { ...body, from: poseAt(body, f0), to: poseAt(body, f1) })
-  const hit = castSegment(p, end, { groundY: GROUND_Y, targets, ignoreId: round.age < OWNER_IGNORE_SECONDS ? round.ownerId : undefined })
+  const hit = castSegment(p, end, { groundY: GROUND_Y, map, targets, ignoreId: round.age < OWNER_IGNORE_SECONDS ? round.ownerId : undefined })
   if (hit) return { hit, done: true }
   round.position = end
   round.velocity = { x: v.x, y: v.y - GRAVITY * time, z: v.z }

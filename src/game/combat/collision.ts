@@ -15,6 +15,8 @@ Pure functions, no renderer: the runtime passes poses it took at the start and
 end of its tick.
 */
 import { Quaternion, Vector3 } from 'three'
+import { terrainEntry, type TerrainMap } from '../flight/terrain'
+import { waterAt } from '../flight/water'
 import type { HitShape } from '../../content/hitboxes'
 import type { Quat, Vec3 } from '../state/WorldState'
 
@@ -32,7 +34,7 @@ export interface CollisionTarget {
 }
 export type SegmentHit =
   | { kind: 'aircraft'; entityId: string; t: number; point: Vec3 }
-  | { kind: 'ground'; t: number; point: Vec3 }
+  | { kind: 'ground' | 'water'; t: number; point: Vec3 }
 
 const EPSILON = 1e-9
 
@@ -137,16 +139,26 @@ export function targetEntry(start: Vec3, end: Vec3, target: CollisionTarget) {
 }
 
 /**
- * Earliest impact of the segment start→end with the ground plane or any target.
+ * Earliest impact of the segment start→end with terrain, water, the ground plane or any target.
  * `ignoreId` skips the shooter (its own aircraft), so a round leaving the muzzle does not hit it.
  */
-export function castSegment(start: Vec3, end: Vec3, world: { groundY: number; targets: readonly CollisionTarget[]; ignoreId?: string }): SegmentHit | null {
+export function castSegment(start: Vec3, end: Vec3, world: { groundY: number; map?: TerrainMap; targets: readonly CollisionTarget[]; ignoreId?: string }): SegmentHit | null {
   const at = (t: number): Vec3 => ({ x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t, z: start.z + (end.z - start.z) * t })
   let best: SegmentHit | null = null
   if (start.y <= world.groundY) best = { kind: 'ground', t: 0, point: at(0) }
-  else if (end.y < world.groundY) {
+  else if (end.y <= world.groundY) {
     const t = (start.y - world.groundY) / (start.y - end.y)
     best = { kind: 'ground', t, point: at(t) }
+  }
+  // Keep the exact plane intersection over water. A deck, cliff or other
+  // solid earlier on the segment wins even when both endpoints are clear.
+  if (world.map) {
+    const t = terrainEntry(world.map, start, end, 'weapon')
+    if (t !== null && (!best || t < best.t)) best = { kind: 'ground', t, point: at(t) }
+    if (best && best.point.y <= 1e-8 && waterAt(world.map, best.point.x, best.point.z)) {
+      best.kind = 'water'
+      best.point.y = 0
+    }
   }
   for (const target of world.targets) {
     if (target.id === world.ignoreId) continue
