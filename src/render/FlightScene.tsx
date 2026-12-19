@@ -340,6 +340,20 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
         camera.position.y = Math.max(.85, camera.position.y)
       }
     }
+    const lab = session.vaporLab
+    if (lab) {
+      // Orbit the displayed aircraft while the runtime stays paused.
+      const horizon = Math.cos(lab.elevation), lens = camera as PerspectiveCamera
+      camera.position.set(-Math.cos(lab.yaw) * horizon, Math.sin(lab.elevation), Math.sin(lab.yaw) * horizon)
+      camera.position.multiplyScalar(lab.distance).applyQuaternion(group.current.quaternion).add(group.current.position)
+      camera.up.set(0, 1, 0).applyQuaternion(group.current.quaternion)
+      camera.lookAt(group.current.position)
+      camera.up.set(0, 1, 0)
+      const halfHeight = lab.distance * Math.tan(lens.fov * Math.PI / 360)
+      if (size.width > 740) camera.translateX(halfHeight * Math.min(360, size.width * .46) / size.height)
+      else camera.translateY(-halfHeight * .43)
+      if (!lab.paused) invalidate()
+    }
     camera.updateMatrixWorld()
     atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,

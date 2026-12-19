@@ -3,20 +3,21 @@ Graphics choices, as plain data (no three.js), so the save file and the Settings
 read them without loading the renderer.
 
 The quality preset is not stored. It is worked out from the individual values: a match
-with Low, Medium or High shows that name, anything else shows Custom. Picking a preset
+with Low, Medium, High or Ultra shows that name, anything else shows Custom. Picking a preset
 writes its values, so the two can never drift apart.
 */
 
 export type RenderScale = 'auto' | 0.6 | 0.8 | 1 | 1.2 | 1.5 | 2
 export type EffectQuality = 'off' | 'low' | 'high'
 export type FrameRateLimit = 30 | 60 | 120 | 'unlimited'
-export type QualityPreset = 'low' | 'medium' | 'high'
+export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra'
+export type VaporQuality = 'off' | QualityPreset
 
 export interface GraphicsSettings {
   renderScale: RenderScale
   antialias: boolean
   exhaust: EffectQuality
-  vapor: EffectQuality
+  vapor: VaporQuality
   /** Other aircraft's vapor (bots, allies), drawn for the few nearest at Low; needs Vapor on. */
   botVapor: boolean
   waterEffects: EffectQuality
@@ -30,13 +31,15 @@ export interface GraphicsSettings {
 export const renderScales: readonly RenderScale[] = ['auto', 0.6, 0.8, 1, 1.2, 1.5, 2]
 export const effectQualities: readonly EffectQuality[] = ['off', 'low', 'high']
 export const frameRateLimits: readonly FrameRateLimit[] = [30, 60, 120, 'unlimited']
-export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high']
+export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra']
+export const vaporQualities: readonly VaporQuality[] = ['off', ...qualityPresets]
 
 /** Values each preset writes. Show FPS is a readout, not a cost, so no preset touches it. */
 export const presetValues: Record<QualityPreset, Omit<GraphicsSettings, 'showFps'>> = {
-  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'off', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
-  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'low', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
+  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'low', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
+  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'medium', botVapor: false, waterEffects: 'low', rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
   high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, waterEffects: 'high', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
+  ultra: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'ultra', botVapor: true, waterEffects: 'high', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
 }
 
 export const defaultGraphicsSettings: Readonly<GraphicsSettings> = { ...presetValues.high, showFps: false }
@@ -62,7 +65,7 @@ export function parseGraphicsSettings(value: unknown): GraphicsSettings {
     renderScale: pick(renderScales, data.renderScale, d.renderScale),
     antialias: typeof data.antialias === 'boolean' ? data.antialias : d.antialias,
     exhaust: pick(effectQualities, data.exhaust, d.exhaust),
-    vapor: pick(effectQualities, data.vapor, d.vapor),
+    vapor: pick(vaporQualities, data.vapor, d.vapor),
     frameRate: pick(frameRateLimits, data.frameRate, d.frameRate),
     showFps: data.showFps === true,
   }
@@ -70,7 +73,8 @@ export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   const matched = qualityPresets.find(name => {
     const preset = presetValues[name]
     return (['renderScale', 'antialias', 'exhaust', 'vapor', 'frameRate'] as const)
-      .every(key => preset[key] === base[key])
+      .every(key => preset[key] === base[key] || (key === 'vapor' &&
+        ((name === 'low' && base.vapor === 'off') || (name === 'medium' && base.vapor === 'low'))))
   })
   const fallback = matched ? presetValues[matched] : d
   return {

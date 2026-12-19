@@ -67,7 +67,7 @@ export class VaporBody {
   private shotSweep = 0
   private flicker = 0
   private readonly coneTrigger = new ConeTrigger()
-  private readonly conditions: VaporConditions = { speed: 0, aoa: 0, g: 1, sideslip: 0, mach: 0, dynamicPressure: 0, temperatureC: 15, depression: 10, water: .5 }
+  private readonly conditions: VaporConditions = { altitude: 0, humidity: 0, speed: 0, aoa: 0, g: 1, sideslip: 0, mach: 0, dynamicPressure: 0, temperatureC: 15, depression: 10, water: .5 }
 
   /** `settings` is shared (the volume's), so every jet takes the same density, fade and flow. */
   constructor(private readonly settings: VaporSettings) {}

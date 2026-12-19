@@ -1,3 +1,4 @@
+import type { VaporLabState } from '../../render/vapor/config'
 import type { GameRuntime } from '../../game/runtime/GameRuntime'
 import type { FlightInput, InputPreset } from '../../game/input/FlightInput'
 import type { CameraSettings } from '../../game/camera/cameraSettings'
@@ -23,6 +24,7 @@ export interface FlightSession {
   cameraFov: number
   /** Mirrors the saved graphics settings; effects read it every frame. */
   graphics: GraphicsSettings
+  vaporLab?: VaporLabState
   running: boolean
   /** Playground modifier, null for none; read when the scene creates its runtime. */
   targetDrone: TargetDroneMode | null

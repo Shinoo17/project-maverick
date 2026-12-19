@@ -25,6 +25,7 @@ import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { CameraRigId, FlightSession } from './session'
+import { VaporLab } from './VaporLab'
 import { PlaygroundHud } from './PlaygroundHud'
 import { CourseHud } from './CourseHud'
 import type { CourseLevel } from '../../game/playground/course'
@@ -101,7 +102,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const [flightCore, setFlightCore] = useState<FlightCoreId>('arcade'), [tracing, setTracing] = useState(false)
   const [cameraRig, setCameraRig] = useState<CameraRigId>('arcade')
   const [coreTuning, setTuning] = useState<CoreTuning>({})
-  const [view, setView] = useState<'pause' | 'settings' | 'results'>('pause')
+  const [view, setView] = useState<'pause' | 'settings' | 'results' | 'vapor'>('pause')
   // Presses the aircraft refuses, by weapon slot (weaponSlots.ts): each plays on the card it was
   // made on, whatever is selected after, with a tone: a wait or no lock (the card shakes, a low
   // knock) or empty (EMPTY flashes red, two flat beeps). Read from the live world, not the 10 Hz
@@ -294,7 +295,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const stopped = !match && telemetry && !telemetry.alive
   heldWarning.current = holdWarning(heldWarning.current, flightWarning(telemetry), performance.now())
   const warning = heldWarning.current.warning
-  const inSettings = view === 'settings'
+  const inSettings = view === 'settings', inVapor = view === 'vapor'
   // The title's tone: a stopped or failed flight reads as failure.
   const briefState = !webgl || failed || stopped ? 'stopped' : hasStarted ? 'paused' : 'ready'
   const mapName = getMap(mapId).name[locale]
@@ -302,7 +303,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const opponentLabel = bot !== 'off' ? `${t('combatBot')} · ${t(`botLevel_${bot}`)} · ${t(`botLoadout_${loadout}`)}` : drone !== 'off' ? `${t('targetDrone')} · ${t(`drone_${drone}`)}` : null
   // Names the keys actually bound, so the hint stays right after a rebind.
   const controlsHint = t('controlsHint', bindingNames(keyboard.bindings))
-  return <main className="flight-root" data-settings={inSettings || undefined} style={{ '--ui-scale': uiScale } as CSSProperties}>
+  return <main className="flight-root" data-settings={inSettings || inVapor || undefined} style={{ '--ui-scale': uiScale } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t('flightTitle')}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
         <FlightScene weather={forecast} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
@@ -330,9 +331,10 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
       {!match && (timeScale !== 1 || opponentLabel) && <p className="flight-timescale">{[timeScale !== 1 && `${t('practiceSpeed')} ×${timeScale}`, opponentLabel].filter(Boolean).join(' · ')}</p>}
       <p className="flight-controls">{controlsHint}</p>
     </div>
-    <dialog ref={dialog} className={inSettings ? 'flight-settings' : 'flight-menu'} aria-labelledby={inSettings ? 'settings-title' : 'flight-menu-title'} onCancel={e => e.preventDefault()}
+    <dialog ref={dialog} className={inSettings ? 'flight-settings' : inVapor ? 'flight-menu is-vapor' : 'flight-menu'} aria-labelledby={inSettings ? 'settings-title' : 'flight-menu-title'} onCancel={e => { e.preventDefault(); if (inVapor) setView('pause') }}
       onClose={() => { if (closingDialog.current) closingDialog.current = false; else if (!session.running) dialog.current?.showModal() }}>
-      {inSettings ? <div className="settings-scope"><SettingsPanel backLabel={t('pauseFlight')} onBack={() => setView('pause')} /></div>
+      {inVapor ? <VaporLab session={session} close={() => setView('pause')} />
+      : inSettings ? <div className="settings-scope"><SettingsPanel backLabel={t('pauseFlight')} onBack={() => setView('pause')} /></div>
       : view === 'results' && match && matchState?.result ? <MatchResults match={matchState} config={match} mapName={mapName} locale={locale} rematchRef={launch}
         onRematch={() => { resetFlight(); setView('pause'); void begin() }} setupHref={routes.pve} homeHref={routes.home} />
       : <PauseMenu
@@ -362,6 +364,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
           })}>
         {/* Developer tools: the LAB drawer, not part of the sortie setup. */}
         <>
+          <div className="flight-lab-actions"><button disabled={!ready || !!stopped} onClick={() => setView('vapor')}>Vapor Lab</button></div>
           <div className="flight-lab-grid">
             <label htmlFor="validation-aircraft">{t('labAircraft')}</label><select id="validation-aircraft" value={aircraftId} onChange={e => chooseAircraft(e.target.value)}>{playgroundAircraft.map(entry => <option key={entry.id} value={entry.id}>{entry.designation} · {entry.name}</option>)}</select>
             <label htmlFor="flight-core">{t('labFlightCore')}</label><select id="flight-core" value={flightCore} onChange={e => { rebuild(); session.flightCore = e.target.value as FlightCoreId; setFlightCore(session.flightCore) }}>{flightCoreIds.map(id => <option key={id} value={id} disabled={!flightCoreAvailable(id)}>{t(`flightCore_${id}`)}</option>)}</select>

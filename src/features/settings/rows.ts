@@ -19,7 +19,7 @@ import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssis
 import type { Translation } from '../../locales/en'
 import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platform/storage'
 import {
-  defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales,
+  defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
 } from '../../render/graphicsSettings'
 
 export type TextKey = keyof Translation
@@ -182,7 +182,8 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             value: g.exhaust, modified: g.exhaust !== dg.exhaust, set: exhaust => selectGraphics({ exhaust: exhaust as typeof g.exhaust }), reset: () => selectGraphics({ exhaust: dg.exhaust }) }),
           choice({ id: 'waterEffects', label: t('settingsWaterEffects'), detail: t('settingsWaterEffectsDetail'), disabled: noReason, options: effectOptions,
             value: g.waterEffects, modified: g.waterEffects !== dg.waterEffects, set: value => selectGraphics({ waterEffects: value as typeof g.waterEffects }), reset: () => selectGraphics({ waterEffects: dg.waterEffects }) }),
-          choice({ id: 'vapor', label: t('settingsVapor'), detail: t('settingsVaporDetail'), disabled: noReason, options: effectOptions,
+          choice({ id: 'vapor', label: t('settingsVapor'), detail: t('settingsVaporDetail'), disabled: noReason,
+            options: vaporQualities.map(value => ({ value, label: t(`settingsQuality_${value}` as const) })),
             value: g.vapor, modified: g.vapor !== dg.vapor, set: vapor => selectGraphics({ vapor: vapor as typeof g.vapor }), reset: () => selectGraphics({ vapor: dg.vapor }) }),
           choice({ id: 'botVapor', label: t('settingsBotVapor'), detail: t('settingsBotVaporDetail'), disabled: g.vapor === 'off' ? t('settingsNeedsVapor') : noReason, options: onOff(t),
             value: g.botVapor, modified: g.botVapor !== dg.botVapor, set: on => selectGraphics({ botVapor: on as boolean }), reset: () => selectGraphics({ botVapor: dg.botVapor }) }),

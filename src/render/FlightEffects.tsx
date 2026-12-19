@@ -8,6 +8,7 @@ import type { AircraftId } from '../content/schemas'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { CondensationVolume } from './vapor/CondensationVolume'
 import type { VaporAircraft } from './vapor/BotVaporPass'
+import { labConditions } from './vapor/mistModel'
 import { flightVaporConditions } from './vapor/conditions'
 import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
@@ -41,16 +42,18 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     const now = world!.tick
     const dt = session.running ? Math.min(delta, .1) * session.timeScale : tick.current >= 0 ? Math.max(0, now - tick.current) * WORLD_STEP : 0
     tick.current = now
-    const graphics = session.graphics
-    volume.current.quality = { vapor: graphics.vapor, exhaust: graphics.exhaust }
+    const graphics = session.graphics, lab = session.vaporLab
+    volume.current.quality = { vapor: lab?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
     volume.current.setAntialias(gl, graphics.antialias)
     flame.setQuality(graphics.exhaust)
     volume.current.exhaustPlume = flame.activeStyle.volumePlume
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
     const conditions = { ...flightExhaustConditions(state), nozzles }
-    volume.current.update(flightVaporConditions(state, atmosphere.air), dt, session.reducedMotion, state.aircraftId)
+    const vaporDt = lab ? lab.paused ? 0 : Math.min(delta, .1) * lab.rate : dt
+    const vapor = lab ? labConditions(lab.inputs) : flightVaporConditions(state, atmosphere.air)
+    volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
-    volume.current.updateOthers(graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
+    volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
     volume.current.updateExhaust(conditions, dt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)

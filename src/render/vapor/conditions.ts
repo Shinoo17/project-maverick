@@ -1,7 +1,7 @@
 import { readFlight } from '../../game/flight/readout'
 import { arcadeSpeed, simulationSpeed } from '../../game/flight/speedLimits'
 import type { AircraftState } from '../../game/state/WorldState'
-import { airDensity, flatRangeAtmosphere, machNumber, sampleAir, type VaporAtmosphere } from './atmosphere'
+import { airDensity, flatRangeAtmosphere, machNumber, relativeHumidity, sampleAir, type VaporAtmosphere } from './atmosphere'
 
 export interface VaporConditions {
   /** Simulation airspeed, m/s. */
@@ -11,9 +11,13 @@ export interface VaporConditions {
   g: number
   /** Radians. */
   sideslip: number
+  rollRate?: number
+  yawRate?: number
   mach: number
   /** ½ρV² from HUD speed, Pa. */
   dynamicPressure: number
+  altitude: number
+  humidity: number
   temperatureC: number
   /** Dew-point depression, K. */
   depression: number
@@ -24,7 +28,7 @@ export interface VaporSettings { density: number; noise: number; turbulence: num
 /** Fade is the release time constant: real vapor clears in a fraction of a second. */
 export const defaultVaporSettings: VaporSettings = { density: 1, noise: 1, turbulence: 1, fade: 0.12, airflow: 1 }
 
-export interface VaporFlightSample { speed: number; aoa: number; g: number; sideslip: number }
+export type VaporFlightSample = Pick<VaporConditions, 'speed' | 'aoa' | 'g' | 'sideslip' | 'rollRate' | 'yawRate'>
 
 /*
 Mach and dynamic pressure use the HUD's arcade speed, not simulation m/s. The simulation tops out
@@ -34,7 +38,7 @@ arcade scale puts afterburner top speed at about M 1.1.
 export function vaporConditions(flight: VaporFlightSample, altitude: number, atmosphere: VaporAtmosphere = flatRangeAtmosphere): VaporConditions {
   const air = sampleAir(atmosphere, altitude), speed = arcadeSpeed(flight.speed) / 3.6
   return {
-    ...flight,
+    ...flight, altitude, humidity: relativeHumidity(atmosphere, altitude),
     mach: machNumber(speed, altitude, atmosphere),
     dynamicPressure: .5 * airDensity(altitude) * speed * speed,
     temperatureC: air.temperatureC, depression: air.depression, water: air.water,
@@ -50,6 +54,6 @@ export function flightVaporConditions(state: AircraftState, atmosphere: VaporAtm
     speed: Math.abs(flight.hudSpeed - arcadeSpeed(flight.airspeed)) < 1e-6 ? flight.airspeed : simulationSpeed(flight.hudSpeed),
     aoa: flight.alphaDeg,
     sideslip: flight.betaDeg * Math.PI / 180,
-    g: flight.g,
+    g: flight.g, rollRate: state.rates.roll, yawRate: state.rates.yaw,
   }, state.position.y, atmosphere)
 }

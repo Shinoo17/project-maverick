@@ -6,13 +6,15 @@ import {
 } from 'three'
 import type { AircraftId } from '../../content/schemas'
 import { defaultVaporSettings, type VaporConditions, type VaporSettings } from './conditions'
-import { cloudFragment, vaporFragment, vaporVertex } from './shaders'
+import { vaporFragment, vaporVertex } from './shaders'
 import { VaporBody, VAPOR_VISIBLE } from './VaporBody'
 import { BotVaporPass, type VaporAircraft } from './BotVaporPass'
 import { ExhaustResponse, getExhaustProfile, nozzleShapes, type ExhaustConditions } from '../exhaust/profile'
 import { HeatHazePass } from '../exhaust/heatHaze'
 import type { JetExhaust } from '../exhaust/JetExhaust'
-import type { EffectQuality } from '../graphicsSettings'
+import { AircraftMist } from './AircraftMist'
+import type { VaporLabState } from './config'
+import type { EffectQuality, VaporQuality } from '../graphicsSettings'
 
 const EXHAUST_SAMPLE_SCALE: Record<EffectQuality, number> = { off: 0, low: 0.5, high: 1 }
 const MSAA_SAMPLES = 4
@@ -21,7 +23,7 @@ const MSAA_SAMPLES = 4
 export class CondensationVolume {
   readonly settings: VaporSettings = { ...defaultVaporSettings }
   /** Graphics settings. The studio keeps the defaults (High, antialiased). */
-  quality: { vapor: EffectQuality; exhaust: EffectQuality } = { vapor: 'high', exhaust: 'high' }
+  quality: { vapor: VaporQuality; exhaust: EffectQuality } = { vapor: 'high', exhaust: 'high' }
   /** Ray-marched plume (ExhaustStyle.volumePlume). Off: only the hot nozzle cavity; JetExhaust draws the flame. */
   exhaustPlume = false
   /** Ray-marched nozzle cavity glow, 0–1 (ExhaustStyle.volumeCavity). */
@@ -33,10 +35,8 @@ export class CondensationVolume {
   private readonly material: ShaderMaterial
   private readonly quad: Mesh<PlaneGeometry, ShaderMaterial>
   private readonly scene = new Scene()
-  // The pressure cloud's half-resolution pass (null without float targets: then the composite marches it).
-  private readonly cloudTarget: WebGLRenderTarget | null
-  private readonly cloudMaterial: ShaderMaterial
-  private readonly cloudScene = new Scene()
+  private mist: AircraftMist | null = null
+  private readonly floatTargets: boolean
   private readonly camera = new Camera()
   private readonly size = new Vector2()
   private readonly exhaust = new ExhaustResponse()
@@ -44,8 +44,9 @@ export class CondensationVolume {
   private othersPass: BotVaporPass | null = null
   // The flown aircraft's own condensation state; its uniforms are the composite's.
   private readonly body = new VaporBody(this.settings)
-  /** Smoothed intensity of each effect, 0–1 (vaporModel.ts). */
-  readonly levels = this.body.levels
+  get mistLevels() { return this.mist?.levels }
+  get coneLevel() { return this.body.levels.cone }
+  private coneEnabled = false
 
   constructor(renderer: WebGLRenderer, lens = lensUniforms()) {
     const data = new Uint8Array(32 ** 3)
@@ -53,8 +54,9 @@ export class CondensationVolume {
     for (let i = 0; i < data.length; i++) { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; data[i] = seed >>> 24 }
     this.noise = new Data3DTexture(data, 32, 32, 32)
     Object.assign(this.noise, { format: RedFormat, type: UnsignedByteType, minFilter: LinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, wrapR: RepeatWrapping, unpackAlignment: 1, needsUpdate: true })
+    this.floatTargets = renderer.extensions.has('EXT_color_buffer_float')
     this.target = new WebGLRenderTarget(1, 1, {
-      type: renderer.extensions.has('EXT_color_buffer_float') ? HalfFloatType : UnsignedByteType,
+      type: this.floatTargets ? HalfFloatType : UnsignedByteType,
       // Resolve depth as well as color so thin fins cleanly occlude the volume.
       samples: Math.min(MSAA_SAMPLES, renderer.capabilities.maxSamples), depthBuffer: true,
     })
@@ -74,7 +76,7 @@ export class CondensationVolume {
         heatDistort: { value: null }, heatOn: { value: false }, exhaustSampleScale: { value: 1 },
         solidBackground: { value: false }, passThrough: { value: false }, sceneColor: { value: this.target.texture }, sceneDepth: { value: this.target.depthTexture }, noiseTex: { value: this.noise },
         inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() },
-        cloudMode: { value: -1 }, cloudTex: { value: null }, cloudTexel: { value: new Vector2(1, 1) },
+        mistOn: { value: false }, mistTex: { value: null },
         othersOn: { value: false }, othersTex: { value: null }, othersTexel: { value: new Vector2(1, 1) },
         // The same { value } objects the body writes: one update reaches both passes.
         ...this.body.uniforms, ...lens,
@@ -84,12 +86,6 @@ export class CondensationVolume {
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.material)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
-    this.cloudTarget = renderer.extensions.has('EXT_color_buffer_float') ? new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false }) : null
-    // Shares the composite's uniforms, so both read the same frame's state.
-    this.cloudMaterial = new ShaderMaterial({ vertexShader: vaporVertex, fragmentShader: cloudFragment, depthTest: false, depthWrite: false, blending: NoBlending, uniforms: this.material.uniforms })
-    const cloudQuad = new Mesh(this.quad.geometry, this.cloudMaterial)
-    cloudQuad.frustumCulled = false
-    this.cloudScene.add(cloudQuad)
   }
 
   /** Graphics › Anti-aliasing. The multisampled target is rebuilt on its next use. */
@@ -101,6 +97,7 @@ export class CondensationVolume {
   }
 
   reset() {
+    this.mist?.reset()
     this.body.reset()
     this.othersPass?.reset()
     this.exhaust.reset()
@@ -126,8 +123,21 @@ export class CondensationVolume {
     u.exhaustTime.value = this.exhaust.time
   }
 
-  update(next: VaporConditions, dt: number, reducedMotion = false, aircraft: AircraftId = 'f22', freezeFlow = false) {
-    this.body.update(next, dt, reducedMotion, aircraft, freezeFlow)
+  update(next: VaporConditions, dt: number, reducedMotion = false, aircraft: AircraftId = 'f22', freezeFlow = false, lab?: VaporLabState) {
+    const quality = this.quality.vapor
+    if (this.mist && this.mist.quality !== quality) {
+      this.mist.dispose()
+      this.mist = null
+    }
+    if (quality !== 'off') {
+      this.mist ??= new AircraftMist(quality, this.noise, this.floatTargets)
+      this.mist.update(next, dt, reducedMotion || freezeFlow, aircraft, this.settings, lab)
+    }
+    // Keep the game's one-shot Mach collar separate from the ten tunable layers.
+    const cone = !lab && (quality === 'high' || quality === 'ultra')
+    if (cone) this.body.update(next, dt, reducedMotion, aircraft, freezeFlow)
+    else if (this.coneEnabled) this.body.reset()
+    this.coneEnabled = cone
   }
 
   /**
@@ -136,7 +146,7 @@ export class CondensationVolume {
   */
   updateOthers(others: readonly VaporAircraft[], dt: number, reducedMotion: boolean, camera: Camera) {
     if (!others.length) { this.othersPass?.reset(); return }
-    if (!this.othersPass && this.cloudTarget) this.othersPass = new BotVaporPass(this.settings, this.quad.geometry, this.camera, this.noise)
+    if (!this.othersPass && this.floatTargets) this.othersPass = new BotVaporPass(this.settings, this.quad.geometry, this.camera, this.noise)
     this.othersPass?.update(others, dt, reducedMotion, camera)
   }
 
@@ -154,32 +164,25 @@ export class CondensationVolume {
     u.exhaustResolution.value.copy(this.size)
     u.solidBackground.value = scene.background instanceof Color
     const exhaust = this.quality.exhaust !== 'off' ? this.exhaust.power : 0
-    this.body.applyView(this.quality.vapor, camera, aircraftMatrix, this.size.y)
+    const coneQuality = this.coneEnabled ? (this.quality.vapor === 'ultra' ? 'high' : 'low') : 'off'
+    this.body.applyView(coneQuality, camera, aircraftMatrix, this.size.y)
     u.exhaustPower.value = exhaust
     u.exhaustSampleScale.value = EXHAUST_SAMPLE_SCALE[this.quality.exhaust]
     u.exhaustPlume.value = this.exhaustPlume ? 1 : 0
     u.exhaustCavity.value = this.exhaustCavity
-    const ownQuiet = !this.body.visible(this.quality.vapor) && exhaust < VAPOR_VISIBLE
+    const ownQuiet = u.coneStrength.value * u.densityGain.value < VAPOR_VISIBLE && exhaust < VAPOR_VISIBLE
     u.passThrough.value = ownQuiet
     u.cameraWorld.value.copy(camera.matrixWorld)
     u.inverseProjection.value.copy(camera.projectionMatrixInverse)
     try {
       renderer.setRenderTarget(this.target)
       renderer.render(scene, camera)
+      const mist = this.mist?.render(renderer, camera, aircraftMatrix, this.size, this.target.depthTexture!)
+      u.mistOn.value = !!mist
+      u.mistTex.value = mist ?? null
       // Needs the resolved opaque depth, so it runs between the scene and the composite.
       const distortion = this.haze.render(renderer, camera, this.target.depthTexture!, exhausts)
       u.heatDistort.value = distortion; u.heatOn.value = !!distortion
-      // The pressure cloud, at half resolution when it shows at all; the composite filters it up.
-      const cloud = !ownQuiet && u.fogStrength.value * u.densityGain.value >= VAPOR_VISIBLE
-      u.cloudMode.value = !cloud ? -1 : this.cloudTarget ? 1 : 0
-      if (cloud && this.cloudTarget) {
-        const width = Math.max(1, Math.ceil(this.size.x / 2)), height = Math.max(1, Math.ceil(this.size.y / 2))
-        if (this.cloudTarget.width !== width || this.cloudTarget.height !== height) this.cloudTarget.setSize(width, height)
-        renderer.setRenderTarget(this.cloudTarget)
-        renderer.render(this.cloudScene, this.camera)
-        u.cloudTex.value = this.cloudTarget.texture
-        u.cloudTexel.value.set(1 / width, 1 / height)
-      }
       // Other aircraft's vapor; with any drawn the composite runs even when the flown jet shows none.
       const others = this.quality.vapor !== 'off' ? this.othersPass?.render(renderer, camera, this.size, this.target.depthTexture!) ?? null : null
       u.othersOn.value = !!others
@@ -192,6 +195,6 @@ export class CondensationVolume {
 
   dispose() {
     this.target.dispose(); this.haze.dispose(); this.noise.dispose(); this.material.dispose(); this.quad.geometry.dispose()
-    this.cloudTarget?.dispose(); this.cloudMaterial.dispose(); this.othersPass?.dispose()
+    this.mist?.dispose(); this.othersPass?.dispose()
   }
 }

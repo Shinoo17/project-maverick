@@ -10,8 +10,8 @@ import { prepareAnimations } from '../aircraft/animationStages'
 import { CondensationVolume } from './CondensationVolume'
 import { vaporConditions, type VaporSettings } from './conditions'
 import { arcadeSpeed } from '../../game/flight/speedLimits'
-import { getVaporProfile } from './profile'
-import { vaporCooling, vaporTargets, vortexIncidence } from './vaporModel'
+import { vaporQualities, type VaporQuality } from '../graphicsSettings'
+import { moistAir } from './mistModel'
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 const renderer = new WebGLRenderer({ antialias: true })
@@ -29,6 +29,10 @@ const controls = new OrbitControls(camera, renderer.domElement)
 controls.target.set(0, .4, 0); controls.minDistance = 13; controls.maxDistance = 70; controls.enableDamping = true
 const jet = new Group(); scene.add(jet)
 const volume = new CondensationVolume(renderer)
+const quality = element<HTMLSelectElement>('vaporQuality')
+quality.replaceChildren(...vaporQualities.map(value => new Option(value, value)))
+quality.value = volume.quality.vapor
+quality.onchange = () => { volume.quality.vapor = quality.value as VaporQuality }
 // Flight plus the air it flies in. Altitude feeds temperature, humidity and Mach.
 const values = { speed: 130, aoa: 14, g: 6, sideslip: 0, temperatureC: 26, humidity: .82, altitude: 400 }
 type Slider = 'speed' | 'aoa' | 'g' | 'sideslip' | 'temperatureC' | 'humidity' | 'altitude'
@@ -63,17 +67,17 @@ const sliderText: Record<Slider, (value: number) => string> = {
   speed: value => `${Math.round(arcadeSpeed(value))} km/h`, aoa: value => `${value.toFixed(1)}°`, sideslip: value => `${value.toFixed(0)}°`, g: value => `${value.toFixed(1)} G`,
   temperatureC: value => `${value.toFixed(0)} °C`, humidity: value => `${Math.round(value * 100)}%`, altitude: value => `${Math.round(value)} m`,
 }
-// The physics readout: D against each effect's ΔT, then the target intensity.
+// Read the actual layer intensities, including release and transient pulses.
 function readout() {
-  const c = conditions(), rig = getVaporProfile(aircraft).rig, cooling = vaporCooling(c, rig, c), target = vaporTargets(c, rig, c)
-  const row = (name: string, key: 'lex' | 'fog' | 'tip' | 'cone') => `${name.padEnd(5)} ΔT ${cooling[key].toFixed(1).padStart(5)} K → ${target[key].toFixed(2)}`
+  const c = conditions(), air = moistAir(c), levels = volume.mistLevels
+  const row = (name: string, k: number) => `${name.padEnd(10)} ${(levels?.[k] ?? 0).toFixed(2)} / ${(levels?.[10 + k] ?? 0).toFixed(2)}`
   element('model').textContent = [
     `M ${c.mach.toFixed(2)} · T ${c.temperatureC.toFixed(1)} °C`,
-    `vortex α ${vortexIncidence(c, rig).toFixed(1)}° (lift + AoA)`,
-    `D ${c.depression.toFixed(1)} K · W ${c.water.toFixed(2)}`,
-    row('LEX', 'lex'), row('Fog', 'fog'), row('Tip', 'tip'), row('Cone', 'cone'),
-    `burst L ${target.burstLeft.toFixed(2)} R ${target.burstRight.toFixed(2)} · shock ${target.shock.toFixed(2)}`,
-    `LEX side L ${target.lexLeft.toFixed(2)} R ${target.lexRight.toFixed(2)}`,
+    `${(air.pressure / 1000).toFixed(1)} kPa · ${(c.humidity * 100).toFixed(0)}% RH`,
+    'Layer      Left / Right',
+    row('Edge', 0), row('LEX', 1), row('Wing', 2), row('Tip', 3), row('Stab', 4),
+    row('Fin', 5), row('Breakdown', 6), row('Separated', 7), row('Transient', 8), row('Wake', 9),
+    `Mach cone  ${volume.coneLevel.toFixed(2)}`,
   ].join('\n')
 }
 function refresh() {
@@ -118,7 +122,7 @@ function frame(now: number) {
   if (modelReady) volume.render(renderer, scene, camera, jet.matrixWorld)
   else renderer.render(scene, camera)
   frames++; duration += rawDelta
-  if (duration > 1 && modelReady) { element('status').textContent = `${Math.round(frames / duration)} FPS · ${paused ? 'หยุดการไหล' : 'ไอน้ำไหลตามลมสัมพัทธ์'}`; frames = 0; duration = 0 }
+  if (duration > 1 && modelReady) { readout(); element('status').textContent = `${Math.round(frames / duration)} FPS · ${paused ? 'หยุดการไหล' : 'ไอน้ำไหลตามลมสัมพัทธ์'}`; frames = 0; duration = 0 }
 }
 requestAnimationFrame(frame)
 addEventListener('pagehide', event => { if (event.persisted) return; volume.dispose(); controls.dispose(); ktx2.dispose(); disposeModel(jet); renderer.dispose() }, { once: true })

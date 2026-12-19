@@ -134,15 +134,22 @@ Rain uses the original `example/rainny` simulation and drop sprites. [rainConfig
 
 ## Wing condensation
 
-Flight renders both the original broad condensation cloud above the wings / shoulders and two narrow, straight volumetric wingtip trails. The pressure cloud retains its swept-wing shape, skin-attached layer, billowing 3D noise, short inboard shear rolls and light attenuation. The straight trails attach to measured outboard trailing-edge vertices of the F-22 and Su-57 GLBs; their common direction follows downstream air-relative velocity, including signed AoA and sideslip. AoA, airspeed, measured G and humidity drive both effects; unloading or dry air fades both out. The fields are combined through optical depth in one composite pass, so they coexist without additive glow. Cloud billows do not displace the straight trail centerlines.
+Open **Playground → DEV LAB → Vapor Lab** before takeoff or from the pause menu. The simulation stays paused while you inspect the current aircraft. Drag to orbit, scroll to zoom, and use Pause to freeze the flow. Choose one of seven scenarios or edit the eight Atmosphere controls. Temperature and relative humidity here are local readings at the selected altitude. Effects switches each available layer on or off and sets its strength from 0 to 200%. Debug shows the flow, emission points, vectors, intensity and projected wake. Esc returns to the briefing and discards inspection overrides.
 
-Signed AoA reversals crossfade cloud density between fixed upper/lower wing surfaces, with a smooth ±3° neutral band and a frame-rate-independent response (about 0.9 s to complete 95% of a reversal at the default Fade setting). The old cloud dissipates as the opposite side forms, instead of flipping at an angle threshold. This transition freezes on simulation pause, follows slow motion / single-step, and resets with the aircraft.
+**Settings → Graphics → Vapor effects** saves a quality level independently of exhaust, water and other effects. Off skips the player's vapor and disables vapor on other aircraft. High is the default.
 
-This is a local aerodynamic visual approximation, not CFD or a persistent world-space wake: the straight trails follow the displayed aircraft pose. Flight humidity follows weather and altitude. Preview humidity is adjustable. Engine exhaust uses a separate density/emission field in the shared compositor (see below).
+| Quality | Layers | Samples | Width and height | Trails |
+| --- | ---: | ---: | ---: | --- |
+| Low | 5 | 952 | 50% | Current airflow |
+| Medium | 8 | 2,476 | 65% | Recorded wingtip paths |
+| High | 10 | 5,060 | 80% | Recorded paths and wake |
+| Ultra | 10 | 7,240 | 100% | Full sampling and finer noise |
 
-Open `/vapor-preview.html` on the dev or preview server to inspect the same renderer on either aircraft. It opens in a side reference view; the **Cloud + wingtip vortex** preset shows both effects in a three-quarter view at 21° AoA / 6.8 G. Cruise, High-G and High AoA presets, orbit views, pause, humidity, and density/noise/turbulence/fade/airflow sliders are also available. Preview speed is real km/h; the flight HUD keeps its existing arcade scale. Activation defaults live in `src/render/vapor/conditions.ts`; measured attachment points and length/width tuning live in `src/render/vapor/profile.ts`; the restored pressure cloud lives in `src/render/vapor/cloudShader.ts`.
+Low keeps chine vortices, wing condensation, wingtip vortices and both kinds of stabilizer vapor. Medium adds the leading edge, vortex breakdown and transient cloud. High and Ultra add separated flow and the longer aerodynamic wake. The one-shot transonic collar remains separate in flight on High and Ultra. Nearby bots retain their own limited volume pass.
 
-The volume follows the interpolated aircraft pose, freezes with pause, follows slow motion and single-step, and clears on reset. Reduced motion freezes internal flow for both effects. The renderer uses 72 samples inside the wing-cloud bounds and 24 per intersected straight core, clips both fields against scene depth, filters subpixel trail widths, skips inactive condensation fields at cruise and the entire extra pass when exhaust is also off, and disposes its textures and render target on unmount.
+The [configuration](src/render/vapor/config.ts) defines the presets, controls, layer lengths and sample budgets. [Local cooling](src/render/vapor/mistModel.ts) uses humidity, temperature, altitude, HUD speed, load, signed incidence and sideslip. [Aircraft stations](src/render/vapor/profile.ts) place the emitters on each model. Overlapping soft kernels fade against scene depth. A distance-sampled history follows each wingtip through turns. The effect is visual only and resets with the aircraft.
+
+Open `/vapor-preview.html` for a standalone view with adjustable G, weather and a left/right intensity readout.
 
 ## Engine exhaust
 

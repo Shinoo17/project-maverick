@@ -74,3 +74,9 @@ export function vortexAirflow(c: VaporConditions, out: Vector3) {
   const a = c.aoa * MathUtils.DEG2RAD, s = c.sideslip
   return out.set(-Math.cos(a) * Math.cos(s), Math.sin(a) * Math.cos(s), -Math.sin(s)).normalize()
 }
+
+// Right-side stations in the flight model (+X forward, +Z starboard).
+export const mistStations = {
+  f22: { leading: [1.1, -1, 2.1], outer: [-3.25, -1.15, 6.72], stabilizer: [-5.35, -1, 2.1], fin: [-5.85, 1.96, 3] },
+  su57: { leading: [1.85, -.59, 2.35], outer: [-4.17, -.66, 6.7], stabilizer: [-5.7, -.69, 2.16], fin: [-6.86, 1.49, 3.26] },
+} satisfies Record<AircraftId, Record<string, Point>>

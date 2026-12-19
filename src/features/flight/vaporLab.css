@@ -1,0 +1,32 @@
+.flight-menu.is-vapor::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.vapor-lab { --ice: #a5ddec; --line: #39494f; position: absolute; inset: 0; font: 14px var(--font-body, "Barlow", sans-serif); color: #e1edf2; }
+.vapor-orbit { position: absolute; inset: 0; cursor: grab; touch-action: none; }
+.vapor-orbit:active { cursor: grabbing; }
+.vapor-lab section, .vapor-camera { position: absolute; right: 16px; bottom: 16px; display: flex; background: rgba(9, 17, 22, .94); border: 1px solid var(--line); border-radius: 5px; }
+.vapor-lab section { top: 16px; width: min(344px, 46vw); flex-direction: column; overflow: hidden; }
+.vapor-lab h1 { margin: 0; font: 600 23px var(--font-display); text-transform: uppercase; letter-spacing: .04em; }
+.vapor-lab header, .vapor-lab footer, .vapor-buttons, .vapor-camera { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.vapor-lab header, .vapor-lab footer { padding: 12px 16px; }
+.vapor-lab footer { border-top: 1px solid var(--line); }
+.vapor-lab button, .vapor-lab select { color: inherit; background: #162329; border: 1px solid var(--line); border-radius: 3px; padding: 6px 9px; min-height: 34px; font: 500 13px var(--font-body); cursor: pointer; transition: none; }
+.vapor-lab button:hover { border-color: var(--ice); }
+.vapor-lab button[aria-pressed=true] { color: #101c20; background: var(--ice); border-color: var(--ice); }
+.vapor-lab footer > *, .vapor-buttons button { flex: 1; text-transform: capitalize; }
+.vapor-options { display: grid; gap: 10px; padding: 0 16px 14px; border-bottom: 1px solid var(--line); }
+.vapor-options select { width: 100%; min-width: 0; }
+.vapor-readings { font: 11px var(--font-mono, monospace); color: var(--ice); }
+.vapor-fields { flex: 1; display: grid; align-content: start; gap: 13px; overflow: auto; padding: 16px; scrollbar-width: thin; }
+.vapor-fields label, .vapor-fields span { display: flex; gap: 9px; align-items: center; }
+.vapor-fields > label:has(input[type=range]) { display: block; }
+.vapor-fields output { margin-left: auto; color: var(--ice); font: 12px var(--font-mono, monospace); }
+.vapor-fields input { margin: 0; accent-color: var(--ice); cursor: pointer; transition: none; }
+.vapor-fields input[type=range] { display: block; width: 100%; margin-top: 5px; }
+.vapor-fields [data-available=false] { opacity: .5; }
+.vapor-camera { left: 16px; right: auto; padding: 5px; flex-wrap: wrap; max-width: 45vw; }
+@media (max-width: 740px) {
+  .vapor-lab section { inset: auto 8px 8px; width: auto; height: 48%; }
+  .vapor-camera { top: 6px; bottom: auto; left: 8px; max-width: 100%; gap: 2px; }
+  .vapor-lab header, .vapor-lab footer { padding: 5px 10px; }
+  .vapor-options { padding: 0 10px 6px; gap: 4px; }
+  .vapor-readings { display: none; }
+}

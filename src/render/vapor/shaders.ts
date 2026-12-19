@@ -8,7 +8,7 @@ varying vec2 vUv;
 void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
 `
 
-// What the composite and the half-resolution cloud pass share: the noise, and the view ray
+// What the composite and the bot volume pass share: the noise, and the view ray
 // through a pixel in aircraft units with the distance to the opaque surface along it.
 const viewShader = /* glsl */ `
 precision highp sampler3D;
@@ -135,34 +135,14 @@ void main() {
 }
 `
 
-/**
-The pressure cloud alone, drawn at half resolution (CondensationVolume's cloud pass): it is the
-heaviest march by far, and soft enough that a quarter of the rays read the same once filtered up.
-RGB is density-weighted light, A optical depth, as cloudOpticalDepth returns them.
-*/
-export const cloudFragment = /* glsl */ `
-${viewShader}
-void main() {
-  vec3 worldRay, ray; float surfaceDistance;
-  viewRay(vUv, texture2D(sceneDepth, vUv).r, worldRay, ray, surfaceDistance);
-  gl_FragColor = cloudOpticalDepth(ray, surfaceDistance, forwardLightOf(worldRay));
-}
-`
-
 export const vaporFragment = /* glsl */ `
 ${bodyShader}
 uniform sampler2D sceneColor;
 // JetExhaust heat haze: signed UV offsets at half resolution (exhaust/heatHaze.ts).
 uniform sampler2D heatDistort;
 uniform bool heatOn;
-uniform bool solidBackground, passThrough;
-// The pressure cloud: 1 = read from the half-resolution cloud pass, 0 = marched here at full
-// resolution (no float targets), -1 = none this frame.
-uniform int cloudMode;
-uniform sampler2D cloudTex;
-// One texel of cloudTex. The march jitters its start per texel, and at half resolution that
-// grain is magnified: five filtered taps a texel apart smooth it out (the cloud has no sharp edges).
-uniform vec2 cloudTexel;
+uniform bool solidBackground, passThrough, mistOn;
+uniform sampler2D mistTex;
 // Other aircraft's vapor (BotVaporPass), at half resolution in the same format, when on.
 uniform bool othersOn;
 uniform sampler2D othersTex;
@@ -193,13 +173,19 @@ void main() {
     vec3 worldRay, ray; float surfaceDistance;
     viewRay(vUv, depth, worldRay, ray, surfaceDistance);
     vec3 illuminatedScene = exhaustComposite(base.rgb, ray, surfaceDistance);
-    vec4 vapor = bodyVapor(worldRay, ray, surfaceDistance);
-    vapor += cloudMode == 1 ? filtered(cloudTex, vUv, cloudTexel) : cloudMode == 0 ? cloudOpticalDepth(ray, surfaceDistance, forwardLightOf(worldRay)) : vec4(0.0);
+    float cone = coneOpticalDepth(ray, surfaceDistance);
+    vec4 vapor = vec4((vec3(1.75, 1.85, 1.98) + forwardLightOf(worldRay) * .3) * cone, cone);
     if (othersOn) vapor += filtered(othersTex, vUv, othersTexel);
     float totalOptical = vapor.a;
     transmission = exp(-min(totalOptical, 12.0));
     vec3 combinedLight = vapor.rgb / max(.00001, totalOptical);
     color = illuminatedScene * transmission + combinedLight * (1.0 - transmission);
+  }
+  if (mistOn) {
+    // The transparent mist target already contains premultiplied light.
+    vec4 mist = texture2D(mistTex, vUv);
+    color = color * (1.0 - mist.a) + mist.rgb;
+    transmission *= 1.0 - mist.a;
   }
   gl_FragColor = vec4(color, base.a);
   #include <tonemapping_fragment>
