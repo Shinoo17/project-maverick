@@ -1,0 +1,49 @@
+/* Preview controls sit outside the instrument. */
+[data-study] .flight-hud { isolation: isolate; }
+[data-study] :is(.flight-actions, .flight-identity, .flight-controls) { display: none; }
+.study-scene { position: absolute; inset: 0; z-index: -1; background-size: cover; background-position: center; }
+.study-tools {
+  pointer-events: auto;
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  max-width: min(79%, 820px);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  font: 13px system-ui, sans-serif;
+  color: #eef4f4;
+  text-shadow: none;
+}
+.study-tools button { touch-action: none; user-select: none; display: flex; gap: 6px; align-items: center; background: #071519d9; min-height: 40px; padding: 6px 10px; }
+.study-tools button[aria-pressed="true"] { color: #84ffa5; }
+.study-tools button:hover:enabled { background: #172f39; }
+
+.study-tools kbd {
+  font: 500 12px/16px 'IBM Plex Mono', monospace;
+  color: inherit;
+  border: 1px solid #bfd2d385;
+  background: #08171c40;
+  text-align: center;
+  padding: 0 3px;
+  border-radius: 2px;
+  min-width: 18px;
+}
+@container (width < 760px) {
+  [data-study] .maneuver-instrument, [data-study] .flight-warning { top: 74%; }
+  [data-study] .study-tools { max-width: calc(100% - 172px); left: 8px; top: 8px; }
+  [data-study] .study-tools button { padding-inline: 6px; }
+}
+.wpn-gun i { position: relative; height: 6px; }
+.wpn-gun b {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  background: var(--wpn-caution);
+  outline: 1px solid #0b1d24;
+}
+.wpn-panel[data-layout="strip"] .wpn-cm:has(span) svg { display: none; }
+.wpn-panel[data-layout="strip"] .wpn-cm:has(span) { gap: 2px; }
+.wpn-aux i { grid-column: 1 / -1; background: #ccdbe135; }
+.wpn-aux em { display: block; height: 100%; background: currentColor; transform-origin: left center; transition: transform 60ms linear; }

@@ -2,7 +2,7 @@
 The weapons column as a list of slots, one per card (WeaponPanel.tsx): the gun, every missile
 station in the seeker's selection order (1–4 of them), then the countermeasure dispensers.
 
-Each slot carries its own state: what is left, how full its card is (gun heat, the dispensers'
+Each slot carries its own state: what is left, its current gauge value (gun heat, the dispensers'
 wait), whether a press now would fire it and, if not, why. The panel draws it from telemetry;
 FlightPage reads the same slots from the live world to decide which card a refused press belongs
 to, so what the card shows and what the press does never disagree.
@@ -40,9 +40,9 @@ export interface WeaponSlot {
   select: FlightAction | null
   /** Why a press now would be refused; null when it would fire. Only the selected missile can wait or lack a lock. */
   blocked: Refusal | null
-  /** The share of the card filled: gun heat, or the dispensers' wait still to run. 0 for missiles. */
+  /** Gun heat, or the dispensers' wait still to run. 0 for missiles. */
   fill: number
-  /** Gun only: its heat state, and rounds fired so far (a rising count spins the barrels). */
+  /** Gun only: its heat state, and rounds fired so far (a rising count triggers recoil). */
   heat?: GunHeat
   shots?: number
 }
@@ -84,6 +84,23 @@ export function weaponSlots(aircraftId: string, state: AircraftState | null, tic
     selected: true, select: null, blocked: bursts === 0 ? 'empty' : wait > 0 ? 'wait' : null, fill: wait,
   })
   return slots
+}
+
+/** The corner readout counts down to the active lock's release point.
+ * The sight continues to display heat until the barrel is cold. */
+export function gunReadout(gun: WeaponSlot, firing: boolean) {
+  const heat = Math.round(gun.fill * 100)
+  const profile = gun.weapon?.gun
+  if (!profile) throw new Error('Gun readout requires a gun slot')
+  const locked = gun.blocked === 'wait'
+  const target = gun.heat === 'overheat' ? profile.overheatResumeHeat : profile.resumeHeat
+  // A lock still in effect must never read 0.0s. Ignore floating point noise at exact tenths.
+  const tenths = Math.ceil((gun.fill - target) / profile.coolRate * 10 - 1e-9)
+  const seconds = locked ? Math.max(1, tenths) / 10 : 0
+  const hot = gun.fill >= profile.lockHeat
+  const active = firing && !locked
+  const label = gun.heat === 'overheat' ? 'OVERHEAT' : locked ? 'COOLING' : hot ? 'HEAT HIGH' : active ? 'FIRING' : 'GUN HEAT'
+  return { heat, seconds, locked, hot, active, label }
 }
 
 /** The slot a press of `action` would fire: the gun, the selected missile or the dispensers. */

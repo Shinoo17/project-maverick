@@ -1,0 +1,82 @@
+/* One soft shade at the screen edge. Only the active missile moves in depth. */
+.stack-v2 {
+  width: 232px;
+  right: 36px;
+  bottom: 3.7cqh;
+  perspective-origin: right center;
+  font-weight: 600;
+  line-height: 1;
+  text-shadow: 0 1px 3px #02101499;
+  scale: min(1, calc(100cqh / 740px), calc(100cqw / 1030px));
+}
+.stack-v2::before {
+  content: '';
+  position: absolute;
+  inset: -96px -90px -110px -136px;
+  background: radial-gradient(ellipse 66% 65% at 66% 57%, #021017d9 12%, #03141db3 48%, transparent 100%);
+}
+.v2-plane {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateY(calc(-10deg + var(--bank))) rotateZ(-1deg);
+  transition: transform 240ms ease-out;
+}
+.v2-line {
+  display: grid;
+  grid-template-columns: 58px 1fr auto 48px;
+  align-items: center;
+  height: 46px;
+  gap: 8px;
+  font-size: 20px;
+  transform-style: preserve-3d;
+}
+.v2-line strong {
+  grid-column: 4;
+  font: italic 700 38px/1 'Barlow Condensed', sans-serif;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.v2-hp { grid-template-columns: auto 1fr 0 58px; gap: 6px; }
+.v2-hp [role="meter"] { height: 4px; margin-left: 5px; background: #ebfff942; }
+.v2-hp i { display: block; height: 100%; background: currentColor; transform-origin: left; transition: transform 140ms ease-out; }
+.v2-hp[data-health="damaged"], .v2-flare[data-wait] { color: var(--wpn-caution); }
+.v2-hp[data-health="critical"], .v2-gun[data-locked] { color: #ff9689; }
+.v2-station { position: relative; }
+.v2-station svg { width: 52px; transition: transform 190ms ease-out; }
+.v2-station[aria-current="true"] { color: #89ffa6; }
+.v2-station[aria-current="true"] svg { transform: translateZ(16px); }
+.v2-station[aria-current="true"]::before {
+  content: '';
+  position: absolute;
+  left: -18px;
+  width: 6px;
+  height: 10px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.v2-station[data-empty] { color: #c4cfd1; }
+.v2-plane small { font-size: 12px; letter-spacing: .04em; }
+.v2-foot, .v2-gun, .v2-flare { display: flex; align-items: baseline; gap: 8px; }
+.v2-foot {
+  justify-content: space-between;
+  margin-top: 5px;
+  padding-top: 9px;
+  border-top: 1px solid #e7f5fa45;
+  font-size: 17px;
+  letter-spacing: .035em;
+}
+.v2-gun span { color: #d2dfe1; font-size: 15px; }
+.v2-gun[data-firing] span { color: var(--wpn-caution); }
+.v2-gun[data-locked] span, .v2-flare strong { font: italic 600 24px/1 'Barlow Condensed', sans-serif; color: inherit; }
+.stack-v2[data-many] { scale: min(1, calc(100cqh / 945px), calc(100cqw / 1030px)); }
+.stack-v2[data-many] .v2-line { height: 39px; }
+.stack-v2[data-many] .v2-line strong { font-size: 34px; }
+@container (width < 760px) {
+  .stack-v2, .stack-v2[data-many] { right: 18px; bottom: 18px; scale: .74; }
+}
+.stack-v2[data-still] .v2-plane { --bank: 0deg !important; }
+.stack-v2[data-still] :is(.v2-plane, .v2-hp i, .v2-station svg) { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .v2-plane { --bank: 0deg !important; }
+  .v2-plane, .v2-hp i, .v2-station svg { transition: none; }
+}

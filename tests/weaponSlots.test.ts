@@ -5,7 +5,7 @@ import { startBurst } from '../src/game/combat/countermeasures'
 import { WORLD_STEP } from '../src/game/runtime/clock'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import type { AircraftState } from '../src/game/state/WorldState'
-import { pressedSlot, weaponSlots, type MissileRow } from '../src/features/flight/weaponSlots'
+import { gunReadout, pressedSlot, weaponSlots, type MissileRow } from '../src/features/flight/weaponSlots'
 
 const jet = (): AircraftState => new GameRuntime({ mode: 'playground', aircraftIds: ['f22'] }).snapshot().aircraft[0]
 const byId = (state: AircraftState | null, tick?: number, missiles?: MissileRow[]) => Object.fromEntries(weaponSlots('f22', state, tick, missiles).map(slot => [slot.id, slot]))
@@ -61,6 +61,20 @@ describe('weapon slots', () => {
     expect(byId(state, ready).countermeasures).toMatchObject({ blocked: null, fill: 0 })
     state.countermeasures.bursts = 0
     expect(byId(state, ready).countermeasures.blocked).toBe('empty')
+  })
+
+  it('counts down to the appropriate gun release point while retaining sight heat', () => {
+    const state = jet()
+    const read = () => gunReadout(byId(state, 0)[gunId], true)
+    state.gun.heat = 0.6
+    expect(read()).toMatchObject({ heat: 60, active: true, locked: false, label: 'FIRING' })
+    state.gun.cooling = true
+    expect(read()).toMatchObject({ heat: 60, active: false, seconds: 0.5, label: 'COOLING' })
+    state.gun.cooling = false
+    state.gun.overheated = true
+    expect(read()).toMatchObject({ heat: 60, active: false, seconds: 1.2, label: 'OVERHEAT' })
+    state.gun.heat = 0.001
+    expect(read().seconds).toBe(0.1)
   })
 
   it('carries one to four missile slots, each with its own select key', () => {

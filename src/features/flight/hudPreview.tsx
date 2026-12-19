@@ -12,6 +12,7 @@
 // ?deny=empty|wait|nolock (a refused press each second on the gun, the selected missile and the dispensers;
 // with ?flip the selection steps to the next missile 0.3 s after each refusal, which must stay on the card refused).
 // The settings panel (top right, toggled with `) writes the same query and reloads; ?nopanel hides it for captures.
+// ?layered compares STACK V1 with alternate layouts. ?weather=sunny or storm uses a local flight capture.
 import { createRef, StrictMode, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { useTranslation } from 'react-i18next'
@@ -22,6 +23,7 @@ import type { AircraftState } from '../../game/state/WorldState'
 import { FlightInstruments, FlightSystemStatus, type HudDriver } from './FlightInstruments'
 import { PlaygroundHud, lessonLabels } from './PlaygroundHud'
 import { WeaponPanel, type SlotRefusal } from './WeaponPanel'
+import { WeaponStudy } from './WeaponStudy'
 import type { MissileRow, Refusal } from './weaponSlots'
 import { flightWarning } from './telemetry'
 import { defaultBindings } from '../../game/input/keyBindings'
@@ -46,6 +48,7 @@ import '../../ui/styles.css'
 import './flight.css'
 
 const params = new URLSearchParams(location.search)
+const layered = params.has('layered')
 const frozen = params.has('t') ? Number(params.get('t')) : null
 const lesson = Number(params.get('lesson') ?? 0), lab = params.has('lab')
 if (params.get('lang')) void i18n.changeLanguage(params.get('lang')!)
@@ -163,13 +166,14 @@ const settingGroups: readonly { title: string; fields: readonly Field[] }[] = [
   { title: 'ปืนและล็อกเป้า', fields: [
     { key: 'gun', label: 'เป้าปืน', kind: 'choice', options: [off, ['', '550 m'], ['hit', 'โดนทุกวินาที'], ['assist', 'ASSIST'], ['far', '1,300 m (เกินระยะ)']] },
     { key: 'lock', label: 'ล็อกมิสไซล์', kind: 'choice', options: [off, ['', 'วนทุกขั้น'], ['0.25', 'ค้าง 25%'], ['0.45', 'ค้าง 45%'], ['0.75', 'ค้าง 75%'], ['locked', 'ล็อกแล้ว']] },
-    { key: 'still', label: 'Reduced motion (กรอบล็อก)', kind: 'flag' },
+    { key: 'still', label: 'Reduced motion (กรอบล็อกและอาวุธ)', kind: 'flag' },
   ] },
   { title: 'เรดาร์', fields: [
     { key: 'radar', label: 'เรดาร์', kind: 'choice', options: [off, ['', 'ล็อกหลุดกรวย'], ['held', 'ล็อกในกรวย']] },
     { key: 'rwr', label: 'RWR (ถูกล็อก)', kind: 'flag' },
   ] },
   { title: 'แผงอาวุธ', fields: [
+    { key: 'layered', label: 'เปรียบเทียบแบบ HUD อาวุธ', kind: 'flag' },
     { key: 'heat', label: 'ความร้อนปืน', kind: 'choice', options: [off, ['cycle', 'ยิงจน overheat แล้วเย็น'], ['0.3', '30%'], ['0.6', '60%'], ['0.85', '85%'], ['0.95', '95%']] },
     { key: 'ovht', label: 'Overheat', kind: 'flag' },
     { key: 'cooling', label: 'กำลังเย็น', kind: 'flag' },
@@ -193,7 +197,7 @@ function queryString(values: URLSearchParams) {
 }
 /** Settings that rewrite the query and reload: every fixture reads it once at load. */
 function SettingsPanel() {
-  const [open, setOpen] = useState(readPanelOpen)
+  const [open, setOpen] = useState(() => !layered && readPanelOpen())
   const toggle = (next: boolean) => { setOpen(next); writePanelOpen(next) }
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.code === 'Backquote' && !(event.target instanceof HTMLInputElement)) setOpen(now => { writePanelOpen(!now); return !now }) }
@@ -327,14 +331,16 @@ function Preview() {
     return () => cancelAnimationFrame(request)
   }, [driver, radarDriver, rwrDriver, rwrFrame, state, world, target])
   const warning = params.has('warning') ? 'lowAltitude' : flightWarning(telemetry)
-  return <div className="app-shell is-flight"><main className="flight-root hud-preview-sky" style={frame}><div className="flight-hud">
+  return <div className="app-shell is-flight"><main className="flight-root hud-preview-sky" style={frame} data-study={layered && !lab || undefined}><div className="flight-hud">
     <FlightInstruments driver={driver} />
     <RadarScope driver={radarDriver} />
     <RwrScope driver={rwrDriver} />
     <div className="flight-identity"><strong>F-22</strong><span>{t('training')} / {t('flatRange')}</span></div>
     <div className="flight-actions"><span>{t('cameraRollHorizon')}</span><button>{t('pauseFlight')} · Esc</button></div>
     <FlightSystemStatus state={telemetry} />
-    {!lab && <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={params.has('wait') ? 0 : undefined} refusals={previewRefusals(performance.now() / 1000)} missiles={previewMissiles} preset="mouse" bindings={defaultBindings} reducedMotion={false} />}
+    {!lab && (layered
+      ? <WeaponStudy aircraftId={aircraftId} state={telemetry} missiles={previewMissiles} params={params} />
+      : <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={params.has('wait') ? 0 : undefined} refusals={previewRefusals(performance.now() / 1000)} missiles={previewMissiles} preset="mouse" bindings={defaultBindings} reducedMotion={params.has('still')} previewFiring={params.has('firing') || undefined} />)}
     <PlaygroundHud state={telemetry} lesson={lesson} cameraChanged={false} lab={lab} />
     <p className="flight-warning" role="status">{warning ? t(warning) : ''}</p>
     <p className="flight-controls">{t('controlsHint', bindingNames(defaultBindings))}</p>

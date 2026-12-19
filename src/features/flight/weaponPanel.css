@@ -1,155 +1,298 @@
-/* Weapons column (WeaponPanel.tsx). Off-white symbology over a set-back grid plane; the HUD's
-   green marks only the selected missile with rounds left, amber a wait, red heat, damage and a
-   refused press, grey what is spent. */
+/* STACK V1 keeps HP and missile counts on one plane above the glass. */
+.flight-hud:has(.wpn) { container-type: size; }
 .wpn {
-  --wpn-ink: #f2f4ee; --wpn-dim: rgba(242, 244, 238, 0.66); --wpn-faint: rgba(242, 244, 238, 0.17);
-  --wpn-select: #62ff84; --wpn-caution: #ffd08a; --wpn-alert: #ff5c5c;
-  --wpn-shade: 0 1px 2px rgba(0, 0, 0, 0.6), 0 0 1px rgba(0, 0, 0, 0.5);
-  position: absolute; right: 24px; bottom: 26px; width: 300px;
-  perspective: 1000px; perspective-origin: 0% 40%;
-  color: var(--wpn-ink); text-shadow: var(--wpn-shade);
-  font-family: 'Barlow Condensed', 'IBM Plex Sans Thai', 'Arial Narrow', sans-serif; font-variant-numeric: tabular-nums;
+  --wpn-caution: #ffd08a;
+  --wpn-alert: #ff9187;
+  --wpn-dim: #c7d6d9;
+  position: absolute;
+  perspective: 1000px;
+  color: #f2f4ee;
+  font-family: 'Barlow Condensed', 'IBM Plex Sans Thai', 'Arial Narrow', sans-serif;
+  font-variant-numeric: tabular-nums;
   transform-origin: 100% 100%;
 }
-.wpn-stage {
-  position: relative; display: flex; flex-direction: column; gap: 5px; transform-style: preserve-3d;
-  transform: translateY(var(--wpn-drop, 0px)) rotateX(calc(5deg + var(--wpn-sag, 0deg))) rotateY(calc(-12deg + var(--wpn-sway, 0deg)));
-  transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.wpn-panel {
+  --white: #f4f8f6;
+  --secondary: #c7d6d9;
+  --glass: rgba(6, 21, 30, .78);
+  width: 304px;
+  right: 30px;
+  bottom: 2.4cqh;
+  perspective: 960px;
+  perspective-origin: 95% 50%;
+  text-shadow: none;
+  color: var(--white);
+  text-transform: uppercase;
 }
-.wpn-stage > * { transition: transform 500ms cubic-bezier(0.2, 0.9, 0.2, 1), opacity 300ms ease-out; }
-.wpn-back {
-  position: absolute; inset: -12px -12px -10px; transform: translateZ(-60px); pointer-events: none;
-  background:
-    linear-gradient(rgba(242, 244, 238, 0.055) 1px, transparent 1px) 0 0 / 24px 24px,
-    linear-gradient(90deg, rgba(242, 244, 238, 0.055) 1px, transparent 1px) 0 0 / 24px 24px,
-    rgba(4, 7, 10, 0.4);
-  -webkit-mask: radial-gradient(130% 110% at 70% 60%, #000 40%, transparent 88%); mask: radial-gradient(130% 110% at 70% 60%, #000 40%, transparent 88%);
+.wpn-stack {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  transform-style: preserve-3d;
+  transform: rotateY(calc(-13deg + var(--bank))) rotateX(4deg) rotateZ(-1deg);
+  transition: transform 250ms ease-out;
+}
+.wpn-stack::before {
+  content: '';
+  position: absolute;
+  inset: -7px -3px -8px -6px;
+  background: linear-gradient(90deg, #07161c22, #07161c65 82%, #07161c88);
+  clip-path: polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
+  transform: translateZ(-30px);
+}
+.wpn-row {
+  --depth: 6px;
+  --lift: -5px;
+  --tone: var(--white);
+  --keyline: #ccdee65c;
+  position: relative;
+  transform-style: preserve-3d;
+  display: grid;
+  grid-template-columns: 65px minmax(0, 1fr) 49px;
+  align-items: center;
+  height: 58px;
+  gap: 11px;
+  padding: 0 15px;
+}
+.wpn-row::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(107deg, #bcdeed18, transparent 37%), var(--glass);
+  border-top: 1px solid var(--keyline);
+  border-bottom: 1px solid var(--keyline);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 12px);
+  transform-origin: right center;
+  transform: translateZ(var(--depth)) translateX(var(--lift));
+  transition: transform .23s cubic-bezier(.16,1,.3,1), background-color .18s ease;
+}
+.wpn-row > * { transform: translateZ(33px); }
+.wpn-row strong {
+  justify-self: end;
+  font: italic 700 44px/1 'Barlow Condensed', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.02em;
+  color: var(--tone);
+}
+.wpn-info { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.wpn-title, .wpn-meta, .wpn-aux span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.wpn-title { font-size: 16px; line-height: 21px; font-weight: 600; }
+.wpn-title span { overflow: hidden; text-overflow: ellipsis; }
+.wpn-meta, .wpn-hp .wpn-title span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--secondary);
+  line-height: 14px;
+  letter-spacing: .055em;
+}
+.wpn-meta b { font-weight: 600; }
+.wpn-meta b[data-locked] { color: var(--accent-ink); }
+.wpn-meta span { overflow: hidden; text-overflow: ellipsis; margin-left: auto; letter-spacing: 0; }
+.wpn-panel kbd {
+  font: 500 12px/16px 'IBM Plex Mono', monospace;
+  color: inherit;
+  border: 1px solid #bfd2d385;
+  background: #08171c40;
+  text-align: center;
+  padding: 0 3px;
+  border-radius: 2px;
+  min-width: 18px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wpn-hp {
+  --lift: -6px;
+  --depth: 15px;
+  grid-template-columns: 45px minmax(0, 1fr) 60px;
+  color: var(--tone);
+  margin-bottom: 3px;
+}
+.wpn-hp[data-health="damaged"] { --tone: var(--wpn-caution); --keyline: var(--tone); }
+.wpn-hp[data-health="critical"] { --tone: #ff9187; --keyline: var(--tone); --glass: #2a0e12e6; }
+.wpn-hp svg { width: 43px; justify-self: center; }
+.wpn-hp .wpn-title { font: italic 700 21px/21px 'Barlow Condensed', sans-serif; gap: 10px; }
+.wpn-hp .wpn-title span { font-style: normal; color: inherit; letter-spacing: .12em; }
+.wpn-meter, .wpn-rounds { display: flex; gap: 3px; transform: skewX(-20deg); }
+.wpn-meter i, .wpn-rounds i { flex: 1; height: 10px; background: #ccdbe135; }
+.wpn-meter i[data-lit], .wpn-rounds i[data-lit] { background: currentColor; }
+.wpn-station { --accent-ink: var(--secondary); }
+.wpn-station[aria-current="true"] {
+  --depth: 24px;
+  --lift: -10px;
+  --glass: rgba(5, 39, 32, .92);
+  --accent-ink: #84ffa5;
+  --keyline: #80ffa7b3;
+}
+.wpn-station[data-empty] { --glass: #111e26db; --accent-ink: #c7d6d9; --tone: var(--accent-ink); --keyline: #c7d6d977; }
+.wpn-station[aria-current="true"] kbd { color: #07191a; background: var(--accent-ink); border-color: transparent; }
+.wpn-wing {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  transform: translateZ(20px) translateX(4px);
+  color: var(--accent-ink);
+  transition: transform .23s cubic-bezier(.16,1,.3,1);
+}
+.wpn-station[aria-current="true"] .wpn-wing { transform: translateZ(42px) translateX(-3px); }
+.wpn-profile { width: 94%; }
+.wpn-rounds { width: 90%; gap: 4px; }
+.wpn-rounds i { height: 6px; }
+.wpn-aux {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 89px;
+  gap: 6px;
+  transform-style: preserve-3d;
+}
+.wpn-aux > div {
+  display: grid;
+  align-items: center;
+  background: var(--glass);
+  padding: 4px 10px 9px;
+  clip-path: polygon(9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%, 0 9px);
+}
+.wpn-gun {
+  grid-template-columns: 46px 1fr auto;
+  gap: 3px 8px;
+  transform: translateZ(19px) translateX(-4px);
+  font: 600 16px/1 'Barlow Condensed', sans-serif;
+  --glass: rgba(7, 23, 33, .9);
+}
+.wpn-gun svg { width: 100%; }
+.wpn-gun strong { font: italic 700 32px/1 'Barlow Condensed', sans-serif; }
+.wpn-gun small { font-size: 18px; margin-left: 2px; text-transform: lowercase; }
+.wpn-gun[data-hot], .wpn-aux [data-wait] { color: var(--wpn-caution); }
+.wpn-gun[data-locked] { color: #ff978c; --glass: #2a0e12e6; }
+.wpn-cm {
+  grid-template-columns: auto 1fr auto;
+  gap: 4px;
+  transform: translateZ(-5px);
+  color: var(--secondary);
+  font-size: 13px;
+}
+.wpn-cm strong { justify-self: end; font: italic 600 22px/1 'Barlow Condensed', sans-serif; }
+.wpn-aux .wpn-cm { padding: 6px 8px; }
+.wpn-cm svg { width: 25px; justify-self: center; }
+.wpn-cm[data-empty] { color: #abb6bc; }
+/* Stack keeps the three main readouts fixed. Only the gun body kicks. */
+.wpn-panel[data-layout="stack"] .wpn-gun {
+  grid-template-columns: 62px minmax(0, 1fr) auto;
+  min-height: 51px;
+  padding: 6px 10px;
+  gap: 10px;
+  background: linear-gradient(105deg, #a8d8ff15, transparent 50%), var(--glass);
+}
+.wpn-panel[data-layout="stack"] .wpn-gun[data-firing] {
+  background: radial-gradient(ellipse 55% 110% at 30% 50%, #f496344d, transparent 85%), var(--glass);
+}
+.wpn-panel[data-layout="stack"] .wpn-cannon { width: 56px; }
+.wpn-panel[data-layout="stack"] .wpn-gun strong { font-size: 34px; }
+.wpn-gun-name { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.wpn-gun-name span { gap: 5px; }
+.wpn-gun-name span:last-child { font-size: 13px; letter-spacing: .05em; }
+.wpn-panel[data-layout="stack"] .wpn-cm {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 22px 14px;
+  gap: 2px 6px;
+  justify-items: center;
+  align-content: center;
+  padding: 5px 7px;
+}
+.wpn-panel[data-layout="stack"] .wpn-cm svg { grid-area: 1 / 1; }
+.wpn-panel[data-layout="stack"] .wpn-cm span { grid-area: 2 / 1; font-size: 12px; letter-spacing: .05em; }
+.wpn-panel[data-layout="stack"] .wpn-cm kbd { grid-area: 2 / 2; font-size: 11px; line-height: 12px; }
+.wpn-panel[data-layout="stack"] .wpn-cm kbd[data-wide] { grid-column: 1 / -1; }
+.wpn-cm:has(kbd[data-wide]):not([data-empty], [data-wait]) span,
+.wpn-cm:is([data-empty], [data-wait]) kbd[data-wide] { display: none; }
+.wpn-panel[data-layout="stack"] .wpn-cm strong { grid-area: 1 / 2; font-size: 25px; }
+.wpn-cannon { overflow: visible; }
+.wpn-barrel { stroke: color-mix(in srgb, currentColor, #ff914b var(--heat)); }
+.wpn-gun[data-firing] .wpn-cannon { color: #fff5d8; }
+.wpn-gun[data-firing]:not([data-hot]) span { color: var(--wpn-caution); }
+.wpn-muzzle { transform-origin: 61px 13px; }
+@keyframes gun-kick { 40% { transform: translateX(-2.5px); } }
+@keyframes gun-flame { 0%, 100% { transform: scale(.76, .9); } 55% { transform: scale(1.05, .65); } }
+@keyframes flare-out { from { transform: translateY(-4px) scale(.75); } 60% { transform: translateY(1px) scale(1.1); } }
+@media (prefers-reduced-motion: no-preference) {
+  .wpn-panel:not([data-still]) .wpn-gun[data-firing] .wpn-recoil { animation: gun-kick 155ms ease-out infinite; }
+  .wpn-panel:not([data-still]) .wpn-muzzle { animation: gun-flame 130ms ease-in-out infinite; }
+  .wpn-panel:not([data-still]) .wpn-cm[data-wait] svg { animation: flare-out 320ms ease-out; }
+}
+/* Reserve the bottom 29% under the altitude tape even for four stations.
+   Container units also cover the preview's fixed-size frames. */
+.wpn-panel { scale: min(1, calc(100cqh / 930px), calc(100cqw / 1190px)); }
+.wpn-panel[data-many] { scale: min(1, calc(100cqh / 1140px), calc(100cqw / 1190px)); }
+.wpn-panel[data-many] .wpn-row { height: 44px; }
+.wpn-panel[data-many] .wpn-row strong { font-size: 37px; }
+.wpn-panel[data-many] .wpn-info { gap: 2px; }
+@container (height < 900px) {
+  .wpn-panel:not([data-many]) { scale: min(.98, calc(100cqh / 815px), calc(100cqw / 1190px)); }
+  .wpn-row { height: 50px; }
+  .wpn-stack { gap: 4px; }
+  .wpn-info { gap: 3px; }
+  .wpn-aux > div { padding-block: 2px 7px; }
+  .wpn-gun strong { font-size: 29px; }
+  .wpn-panel[data-layout="stack"] .wpn-gun { min-height: 46px; padding-block: 4px; }
+}
+@container (width < 1050px) {
+  .wpn-panel { right: 18px; }
+}
+@container (width <= 760px) {
+  .flight-hud:has(.wpn-panel) :is(.maneuver-instrument, .flight-warning) { top: min(74%, calc(100% - 214px)); }
+  .wpn-panel, .wpn-panel[data-many], .wpn-panel:not([data-many]) { scale: .64; right: 10px; bottom: 14px; }
+}
+.wpn-panel[data-still] .wpn-stack { --bank: 0deg !important; }
+.wpn-panel[data-still] :is(.wpn-stack, .wpn-wing, .wpn-aux em), .wpn-panel[data-still] .wpn-row::before { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .wpn-stack { --bank: 0deg !important; }
+  .wpn-stack, .wpn-wing, .wpn-row::before, .wpn-aux em { transition: none; }
 }
 
-/* HP: the user's reference — italic label, slanted segments, value and state in words. */
-.wpn-hp { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 4px; transform: translateZ(10px); }
-.wpn-hp-label { font-style: italic; font-weight: 700; font-size: 16px; letter-spacing: 0.04em; }
-.wpn-hp-bar { flex: 1; display: grid; grid-template-columns: repeat(20, 1fr); gap: 3px; padding: 0 4px; }
-.wpn-hp-bar i { height: 13px; background: var(--wpn-faint); transform: skewX(-22deg); }
-.wpn-hp-bar i[data-on] { background: var(--wpn-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45); }
-.wpn-hp-value { min-width: 36px; font-style: italic; font-weight: 700; font-size: 24px; line-height: 1; text-align: right; }
-.wpn-hp-state { width: 52px; font-weight: 600; font-size: 10px; letter-spacing: 0.2em; color: var(--wpn-dim); }
-.wpn[data-health="damaged"] .wpn-hp-bar i[data-on] { background: var(--wpn-caution); }
-.wpn[data-health="damaged"] .wpn-hp-state { color: var(--wpn-caution); }
-.wpn[data-health="critical"] .wpn-hp-bar i[data-on], .wpn[data-health="critical"] .wpn-hp-value, .wpn[data-health="critical"] .wpn-hp-state { animation: wpn-blink 0.5s steps(1, end) infinite; }
-.wpn[data-health="critical"] .wpn-hp-bar i[data-on] { background: var(--wpn-alert); }
-.wpn[data-health="critical"] .wpn-hp-value, .wpn[data-health="critical"] .wpn-hp-state { color: var(--wpn-alert); }
-
-/* Cards: icon left, category over name, one large numeral, the input at the bottom right. */
-.wpn-card {
-  position: relative; display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; grid-template-rows: 12px 17px 1fr;
-  column-gap: 10px; height: 52px; padding: 6px 10px 5px;
+/* Only the thin track remains for the fade once the fill reaches zero. */
+.sight-heat {
+  position: absolute;
+  top: 62.7%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(44cqw, clamp(144px, 21cqh, 200px));
+  height: 4px;
+  background: rgba(4, 14, 18, .32);
+  box-shadow: 0 1px 2px rgba(4, 14, 18, .42);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 420ms ease-out 60ms;
 }
-.wpn-icon { grid-column: 1; grid-row: 1 / 3; align-self: center; width: 84px; height: 22px; overflow: visible; }
-.wpn-icon * { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; stroke-linecap: round; }
-.wpn-cat { grid-column: 2; grid-row: 1; font-weight: 600; font-size: 10px; line-height: 12px; letter-spacing: 0.2em; color: var(--wpn-dim); white-space: nowrap; }
-.wpn-name { grid-column: 2; grid-row: 2; overflow: hidden; font-weight: 600; font-size: 14px; line-height: 17px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap; text-overflow: ellipsis; }
-.wpn-value { grid-column: 3; grid-row: 1 / 3; align-self: center; font-style: italic; font-weight: 600; font-size: 28px; line-height: 1; text-align: right; }
-.wpn-value small { margin-left: 1px; font-size: 14px; color: var(--wpn-dim); }
-.wpn-row { grid-column: 1 / -1; grid-row: 3; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
-.wpn-foot { font-weight: 600; font-size: 10px; letter-spacing: 0.2em; color: var(--wpn-dim); }
-
-.wpn kbd {
-  display: inline-block; min-width: 18px; padding: 2px 5px 1px; border: 1px solid rgba(242, 244, 238, 0.5); border-bottom-width: 2px; border-radius: 2px;
-  background: rgba(4, 7, 10, 0.5); color: var(--wpn-ink); font: 500 10px/1.2 'IBM Plex Mono', monospace; text-align: center; text-shadow: none;
+.sight-heat[data-active] { opacity: 1; transition: opacity 60ms ease-out; }
+.sight-heat i {
+  display: block;
+  height: 100%;
+  transform-origin: center;
+  transition: transform 50ms linear, background-color 50ms linear;
 }
-.wpn-key { display: inline-flex; align-items: center; gap: 4px; font: 500 10px/1 'IBM Plex Mono', monospace; letter-spacing: 0.06em; }
-.wpn-key b { font-weight: 400; color: var(--wpn-dim); }
-.wpn-mouse { position: relative; width: 9px; height: 13px; border: 1.5px solid currentColor; border-radius: 5px; }
-.wpn-mouse::before { content: ''; position: absolute; top: 0; left: 0; width: 50%; height: 45%; background: currentColor; border-radius: 3px 0 0 0; }
-.wpn-mouse[data-button="right"]::before { left: auto; right: 0; border-radius: 0 3px 0 0; }
-
-/* Gun: the card is the heat gauge. Cold, it has no plate or outline. Warm, a faint track and a
-   slightly stronger hairline appear, and a fill runs from the left edge (0%) to the right (100%):
-   off-white while firing, red and flashing past 80%, solid red while locked out (released past 80%:
-   until 35%; overheated: until 0). Eased over the 100 ms between telemetry updates; the plate fades out once the gun is cold. */
-.wpn-gun { transform: translateZ(24px); }
-.wpn-heat {
-  --heat: 242, 244, 238; position: absolute; inset: 0; z-index: -1; overflow: hidden; opacity: 0; transition: opacity 300ms ease-out;
-  background: rgba(var(--heat), 0.06); box-shadow: inset 0 0 0 1px rgba(var(--heat), 0.2);
+@container (aspect-ratio < 1) {
+  .sight-heat { top: 61%; }
 }
-.wpn-heat i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--heat), 0.22); border-right: 2px solid rgba(var(--heat), 0.9); transition: width 100ms linear; }
-.wpn-gun[data-heat] .wpn-heat { opacity: 1; }
-.wpn-gun:not([data-state="ready"]) .wpn-heat { --heat: 255, 92, 92; }
-.wpn-gun[data-state="hot"] .wpn-heat i { animation: wpn-blink 0.3s steps(1, end) infinite; }
-.wpn-gun[data-state="overheat"] .wpn-heat i, .wpn-gun[data-state="cooling"] .wpn-heat i { background: rgba(var(--heat), 0.45); }
-/* Text stays off-white over the red fill; the words carry the state. */
-.wpn-gun:not([data-state="ready"]) .wpn-foot { color: var(--wpn-ink); font-weight: 700; }
-.wpn-flash { opacity: 0; }
-.wpn-gun[data-firing] .wpn-flash { color: var(--wpn-caution); animation: wpn-blink 0.09s steps(1, end) infinite; opacity: 1; }
-.wpn-gun[data-firing] .wpn-barrel { stroke-dasharray: 6 3; animation: wpn-spin 0.12s linear infinite; }
-
-/* Missiles: the selected card steps toward the pilot; the other recedes. */
-.wpn-missile { transform: translateZ(-18px); opacity: 0.5; }
-.wpn-missile[data-selected] { transform: translateZ(40px) translateX(-10px); opacity: 1; }
-.wpn-missile[data-selected] .wpn-icon { color: var(--wpn-select); }
-.wpn-missile::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 1px; background: var(--wpn-faint); }
-.wpn-missile[data-selected]::after { height: 2px; background: var(--wpn-select); }
-.wpn-pips { display: flex; gap: 4px; padding-left: 3px; padding-bottom: 3px; }
-.wpn-pips i { width: 7px; height: 9px; background: var(--wpn-faint); transform: skewX(-22deg); }
-.wpn-pips i[data-on] { background: var(--wpn-ink); }
-.wpn-missile[data-selected] .wpn-pips i[data-on] { background: var(--wpn-select); }
-.wpn-launch { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 11px; letter-spacing: 0.2em; }
-.wpn-missile[data-empty] .wpn-icon * { stroke-dasharray: 2 2.5; }
-.wpn-missile[data-empty] .wpn-value { color: var(--wpn-dim); }
-/* Selected but empty: still stepped forward, so the pilot sees what is selected, but grey, never the green of a ready round. */
-.wpn-missile[data-selected][data-empty] .wpn-icon, .wpn-missile[data-selected][data-empty] .wpn-launch { color: var(--wpn-dim); }
-.wpn-missile[data-selected][data-empty]::after { background: var(--wpn-dim); }
-/* Three or four missiles (data-crowded): the unselected ones fold to one line — icon, name, count,
-   select key — so the column stays clear of the HUD's altitude tape. */
-.wpn[data-crowded] .wpn-missile:not([data-selected]) { grid-template-columns: 84px minmax(0, 1fr) auto auto; grid-template-rows: 1fr; height: 32px; padding-block: 4px; }
-.wpn[data-crowded] .wpn-missile:not([data-selected]) :is(.wpn-icon, .wpn-name, .wpn-value, .wpn-row) { grid-row: 1; align-self: center; }
-.wpn[data-crowded] .wpn-missile:not([data-selected]) .wpn-value { grid-column: 3; font-size: 20px; }
-.wpn[data-crowded] .wpn-missile:not([data-selected]) .wpn-row { grid-column: 4; }
-.wpn[data-crowded] .wpn-missile:not([data-selected]) :is(.wpn-cat, .wpn-pips) { display: none; }
-/* Countermeasures: level with the gun, a hairline under it like a missile card. */
-.wpn-cm { transform: translateZ(10px); opacity: 0.85; }
-.wpn-cm::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 1px; background: var(--wpn-faint); }
-.wpn-cm .wpn-chaff { stroke-width: 1.6; }
-.wpn-cm[data-empty] .wpn-icon * { stroke-dasharray: 2 2.5; }
-.wpn-cm[data-empty] .wpn-value, .wpn-cm[data-empty] .wpn-launch { color: var(--wpn-dim); }
-/* Between bursts: the card is filled amber like a hot gun's (.wpn-heat), draining from the right
-   to the next burst, and the key reads WAIT in amber. */
-.wpn-cm .wpn-launch { transition: color 150ms ease-out; }
-.wpn-cm[data-wait] .wpn-launch { color: var(--wpn-caution); }
-.wpn-wait {
-  --wait: 255, 208, 138; position: absolute; inset: 0; z-index: -1; overflow: hidden;
-  background: rgba(var(--wait), 0.06); box-shadow: inset 0 0 0 1px rgba(var(--wait), 0.2);
+.sight-heat[data-still], .sight-heat[data-still] i { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sight-heat, .sight-heat[data-active], .sight-heat i { transition: none; }
 }
-.wpn-wait i { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(var(--wait), 0.3); border-right: 2px solid rgba(var(--wait), 0.9); transition: width 100ms linear; }
-.wpn-a11y { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* A refused press plays on the card it was made on (data-refused, WeaponPanel.tsx). Refused for
-   now (gun heat, the launch interval, no lock, the dispensers between bursts): the card shudders
-   sideways and its word turns amber. */
-.wpn-card:is([data-refused="wait"], [data-refused="nolock"])[data-denied="a"] { animation: wpn-deny-a 320ms; }
-.wpn-card:is([data-refused="wait"], [data-refused="nolock"])[data-denied="b"] { animation: wpn-deny-b 320ms; }
-.wpn-card:is([data-refused="wait"], [data-refused="nolock"]) .wpn-launch { color: var(--wpn-caution); }
-/* Empty: EMPTY flashes red twice, then settles grey. */
-.wpn-card[data-refused="empty"][data-denied="a"] .wpn-launch { animation: wpn-refuse-a 450ms; }
-.wpn-card[data-refused="empty"][data-denied="b"] .wpn-launch { animation: wpn-refuse-b 450ms; }
+/* A rejected press belongs to the original slot even after switching missiles. */
+.wpn [data-refused] :is(.wpn-meta b, .wpn-gun-name span:last-child),
+.wpn .wpn-cm[data-refused] span { color: var(--wpn-caution); }
+.wpn [data-refused="empty"] :is(.wpn-meta b, .wpn-cm span) { color: var(--wpn-alert); }
+@media (prefers-reduced-motion: no-preference) {
+  .wpn:not([data-still]) [data-denied="a"]:not([data-refused="empty"]) { animation: wpn-deny-a 320ms; }
+  .wpn:not([data-still]) [data-denied="b"]:not([data-refused="empty"]) { animation: wpn-deny-b 320ms; }
+  .wpn:not([data-still]) [data-denied="a"][data-refused="empty"] :is(.wpn-meta b, .wpn-cm span) { animation: wpn-refuse-a 450ms; }
+  .wpn:not([data-still]) [data-denied="b"][data-refused="empty"] :is(.wpn-meta b, .wpn-cm span) { animation: wpn-refuse-b 450ms; }
+  .wpn:not([data-still])[data-hit="a"] { animation: wpn-hit-a 420ms; }
+  .wpn:not([data-still])[data-hit="b"] { animation: wpn-hit-b 420ms; }
+}
 @keyframes wpn-refuse-a { 0%, 30%, 60%, 90% { color: var(--wpn-alert); } 15%, 45%, 75% { color: var(--wpn-dim); } }
 @keyframes wpn-refuse-b { 0%, 30%, 60%, 90% { color: var(--wpn-alert); } 15%, 45%, 75% { color: var(--wpn-dim); } }
 @keyframes wpn-deny-a { 15% { translate: -5px 0; } 35% { translate: 4px 0; } 55% { translate: -3px 0; } 75% { translate: 2px 0; } 100% { translate: 0 0; } }
 @keyframes wpn-deny-b { 15% { translate: -5px 0; } 35% { translate: 4px 0; } 55% { translate: -3px 0; } 75% { translate: 2px 0; } 100% { translate: 0 0; } }
-.wpn[data-hit="a"] { animation: wpn-hit-a 420ms; }
-.wpn[data-hit="b"] { animation: wpn-hit-b 420ms; }
 @keyframes wpn-hit-a { 10% { translate: -6px 3px; } 25% { translate: 5px -3px; } 45% { translate: -3px 2px; } 70% { translate: 2px -1px; } 100% { translate: 0 0; } }
 @keyframes wpn-hit-b { 10% { translate: -6px 3px; } 25% { translate: 5px -3px; } 45% { translate: -3px 2px; } 70% { translate: 2px -1px; } 100% { translate: 0 0; } }
-/* Tracking breaks Thai vowel and tone marks. */
-:lang(th) .wpn-name { letter-spacing: 0; }
-@keyframes wpn-blink { 0% { opacity: 1; } 50% { opacity: 0.25; } }
-@keyframes wpn-spin { to { stroke-dashoffset: -9; } }
-
-@media (max-width: 1000px), (max-height: 700px) { .wpn { right: 20px; bottom: 30px; scale: 0.8; } }
-@media (max-width: 760px) { .wpn { right: 8px; bottom: 12px; scale: 0.64; } }
-@media (prefers-reduced-motion: reduce) {
-  .wpn-stage, .wpn-stage > * { transition: none; }
-  .wpn[data-hit], .wpn-card[data-denied] { animation: none; }
-  .wpn-gun[data-firing] .wpn-barrel { animation: none; }
-}

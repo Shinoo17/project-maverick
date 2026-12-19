@@ -1,0 +1,169 @@
+/* Alternative instrument arrangements in the opt-in weapons study. */
+.study-tools .study-cycle {
+  min-width: 98px;
+  background: #102731;
+  color: #b9edff;
+  font: 600 16px 'Barlow Condensed', sans-serif;
+  letter-spacing: .05em;
+}
+.wpn-panel:not([data-layout="stack"]) {
+  --instrument: #adeaff;
+  --plate: rgba(6, 19, 26, .86);
+  --separator: #d5f0ff3b;
+  --readout: 40px;
+}
+.wpn-panel:not([data-layout="stack"]) .wpn-gun:not([data-hot], [data-locked]) { color: var(--instrument); }
+.wpn-panel:not([data-layout="stack"]) .wpn-row strong { font-size: var(--readout); }
+.wpn-panel:not([data-layout="stack"]) .wpn-meta span { display: none; }
+.wpn-panel:not([data-layout="stack"]) .wpn-station[aria-current="true"] .wpn-title { color: var(--accent-ink); }
+.wpn-panel:not([data-layout="stack"]) .wpn-hp { margin: 0; }
+.wpn-panel:not([data-layout="stack"]) .wpn-meter { margin-inline: 2px; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-aux { display: contents; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-stack::before { content: none; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-row {
+  height: auto;
+  grid-template-columns: 46px minmax(0, 1fr) 48px;
+  gap: 8px;
+  padding: 0 10px;
+  --lift: 0px;
+  --depth: 0px;
+}
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-row > * { transform: translateZ(12px); }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-row::before { clip-path: none; border: none; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-station[aria-current="true"]::before {
+  transform: translateZ(10px) translateX(-5px);
+  border-block: 1px solid var(--keyline);
+}
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-meta { gap: 5px; letter-spacing: .015em; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-meter { gap: 1.5px; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-rounds { gap: 2px; }
+.wpn-panel:is([data-layout="arc"], [data-layout="rail"]) .wpn-cm {
+  grid-template-columns: auto auto 1fr auto;
+  gap: 5px;
+  padding: 6px 8px;
+  font-size: 14px;
+  transform: translateZ(4px);
+}
+.wpn-panel:not([data-layout="stack"])[data-many] { --readout: 34px; }
+
+/* Arc: gun dial at the pilot's left, a single plane for stores on the right. */
+.wpn-panel[data-layout="arc"] { width: 358px; }
+.wpn-panel[data-layout="arc"] .wpn-stack {
+  grid-template-columns: 129px minmax(0, 1fr);
+  grid-template-rows: repeat(3, 58px);
+  gap: 2px 10px;
+  transform: rotateY(calc(-9deg + var(--bank))) rotateX(3deg) rotateZ(-1deg);
+}
+.wpn-panel[data-layout="arc"] .wpn-stack:has(.wpn-hp + .wpn-station + .wpn-aux) { grid-template-rows: repeat(2, 87px); }
+.wpn-panel[data-layout="arc"][data-many] .wpn-stack { grid-template-rows: none; grid-auto-rows: 46px; }
+.wpn-panel[data-layout="arc"] .wpn-row { grid-column: 2; }
+.wpn-panel[data-layout="arc"] .wpn-row::before { background: var(--glass); }
+.wpn-panel[data-layout="arc"] .wpn-hp::before { clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 0 100%); }
+.wpn-panel[data-layout="arc"] .wpn-gun {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 129px;
+  height: 129px;
+  border-radius: 50%;
+  padding: 0;
+  clip-path: none;
+  background: radial-gradient(circle, var(--glass) 58%, #051318e6 76%);
+  transform: translateZ(21px);
+}
+.wpn-panel[data-layout="arc"] .wpn-gun > * { position: absolute; left: 50%; transform: translateX(-50%); }
+.wpn-panel[data-layout="arc"] .wpn-dial { top: 0; }
+.wpn-panel[data-layout="arc"] .wpn-cannon { width: 46px; top: 23px; }
+.wpn-panel[data-layout="arc"] .wpn-gun strong { top: 41px; font-size: 37px; }
+.wpn-panel[data-layout="arc"] .wpn-gun span { top: 82px; font-size: 14px; }
+.wpn-panel[data-layout="arc"] .wpn-cm { position: absolute; left: 0; width: 129px; bottom: 0; }
+.wpn-panel[data-layout="arc"][data-many] .wpn-gun { top: calc(50% - 85px); }
+.wpn-panel[data-layout="arc"][data-many] .wpn-cm { bottom: calc(50% - 89px); }
+
+/* Strip: the three quantities run across one baseline above a wide gun rail. */
+.wpn-panel[data-layout="strip"] { width: 370px; }
+.wpn-panel[data-layout="strip"] .wpn-stack {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  transform: rotateY(calc(-7deg + var(--bank))) rotateX(8deg);
+}
+.wpn-panel[data-layout="strip"] .wpn-stack:has(.wpn-hp + .wpn-station + .wpn-aux) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.wpn-panel[data-layout="strip"] .wpn-row {
+  grid-template-columns: 1fr auto;
+  grid-template-rows: 42px auto;
+  height: 102px;
+  gap: 4px 6px;
+  padding: 6px 10px 10px;
+  --lift: 0px;
+  --depth: 0px;
+}
+.wpn-panel[data-layout="strip"] .wpn-row > * { transform: translateZ(10px); }
+.wpn-panel[data-layout="strip"] .wpn-row::before { clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px); }
+.wpn-panel[data-layout="strip"] .wpn-station[aria-current="true"]::before { transform: translateZ(9px) translateY(-5px); }
+.wpn-panel[data-layout="strip"] .wpn-row strong { grid-area: 1 / 2; }
+.wpn-panel[data-layout="strip"] .wpn-info { grid-area: 2 / 1 / 3 / 3; gap: 4px; }
+.wpn-panel[data-layout="strip"] .wpn-hp svg { width: 35px; justify-self: start; }
+.wpn-panel[data-layout="strip"] .wpn-hp .wpn-title { font-size: 18px; gap: 6px; }
+.wpn-panel[data-layout="strip"] .wpn-meter, .wpn-panel[data-layout="strip"] .wpn-rounds { gap: 2px; }
+.wpn-panel[data-layout="strip"] .wpn-wing { width: 53px; }
+.wpn-panel[data-layout="strip"] .wpn-aux { grid-column: 1 / -1; grid-template-columns: 1fr 100px; }
+.wpn-panel[data-layout="strip"] .wpn-gun { grid-template-columns: 66px 1fr auto; transform: translateZ(12px); }
+.wpn-panel[data-layout="strip"] .wpn-gun i { height: 8px; }
+.wpn-panel[data-layout="strip"] .wpn-gun i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(90deg, transparent 0 4.3%, var(--glass) 4.3% 5%);
+}
+.wpn-panel[data-layout="strip"] .wpn-gun b { z-index: 1; }
+.wpn-panel[data-layout="strip"][data-many] .wpn-hp { grid-row: span 2; height: auto; align-content: center; }
+.wpn-panel[data-layout="strip"][data-many] .wpn-station { height: 86px; grid-template-rows: 32px auto; gap: 1px; padding-block: 3px; }
+.wpn-panel[data-layout="strip"] .wpn-station:nth-child(4):has(+ .wpn-aux) { grid-column: 2 / -1; }
+
+/* Rail: a vertical thermometer, with the caution mark fixed near the top. */
+.wpn-panel[data-layout="rail"] { width: 327px; }
+.wpn-panel[data-layout="rail"] .wpn-stack {
+  grid-template-columns: minmax(0,1fr) 80px;
+  grid-template-rows: repeat(3, 55px) 32px;
+  gap: 2px 8px;
+  transform: rotateY(calc(-14deg + var(--bank))) rotateX(2deg);
+}
+.wpn-panel[data-layout="rail"] .wpn-stack:has(.wpn-hp + .wpn-station + .wpn-aux) { grid-template-rows: repeat(2, 83px) 32px; }
+.wpn-panel[data-layout="rail"][data-many] .wpn-stack { grid-template-rows: none; grid-auto-rows: 44px; }
+.wpn-panel[data-layout="rail"] .wpn-row, .wpn-panel[data-layout="rail"] .wpn-cm { grid-column: 1; }
+.wpn-panel[data-layout="rail"] .wpn-row::before {
+  background: linear-gradient(90deg, #06141b88, var(--glass) 32%);
+  border-bottom: 1px solid var(--separator);
+}
+.wpn-panel[data-layout="rail"] .wpn-station[aria-current="true"]::before { background: var(--glass); }
+.wpn-panel[data-layout="rail"] .wpn-gun {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 80px;
+  grid-template-columns: 1fr;
+  grid-template-rows: 20px 1fr 33px 34px;
+  justify-items: center;
+  padding: 9px 5px 8px;
+  gap: 3px;
+  font-size: 13px;
+  transform: translateZ(25px);
+}
+.wpn-panel[data-layout="rail"] .wpn-cannon { width: 50px; }
+.wpn-panel[data-layout="rail"] .wpn-gun span { grid-row: 4; flex-direction: column; gap: 3px; }
+.wpn-panel[data-layout="rail"] .wpn-gun i {
+  grid-row: 2;
+  width: 35px;
+  height: 100%;
+  background: linear-gradient(0deg, #d0e6eb2e 80%, #ffd08a55 80%);
+}
+.wpn-panel[data-layout="rail"] .wpn-gun i::after {
+  position: absolute;
+  content: '';
+  inset: 0;
+  background: repeating-linear-gradient(to top, transparent 0 7%, #12222c 7% 9%);
+}
+.wpn-panel[data-layout="rail"] .wpn-gun em { transform-origin: center bottom; }
+.wpn-panel[data-layout="rail"] .wpn-gun b { top: auto; left: -7px; width: calc(100% + 14px); height: 2px; z-index: 1; }
+.wpn-panel[data-layout="rail"] .wpn-cm { gap: 10px; padding: 4px 12px; }
+@container (width < 760px) {
+  .wpn-panel:is([data-layout="arc"], [data-layout="strip"], [data-layout="rail"]):not([data-layout="stack"]) { scale: .6; }
+}
