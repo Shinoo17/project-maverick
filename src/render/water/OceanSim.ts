@@ -5,6 +5,7 @@ import {
   RawShaderMaterial, RepeatWrapping, Vector2, Vector3, Vector4, WebGLRenderTarget,
   type IUniform, type WebGLRenderer,
 } from 'three'
+import { windToward } from '../weather/wind'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 
 export const oceanSize = 128
@@ -219,9 +220,11 @@ const output = {
 function spectrum() {
   // Fixed seed and spectrum. Scale the amplitudes at assembly so ramps never
   // regenerate phases, and compression, height and slope all change together.
+  // The transform's e^(+i(kx + wt)) runs each wave against k, so aim k into the wind.
+  const upwind = Math.atan2(-windToward.z, -windToward.x)
   const wind = jonswapParams(9, 120), swell = jonswapParams(7, 900)
   return pass(INIT_FRAG, {
-    uSpecA: { value: [new Vector4(1, 20 * Math.PI / 180, .85, .25), new Vector4(.7, -15 * Math.PI / 180, 1, 1)] },
+    uSpecA: { value: [new Vector4(1, upwind, .85, .25), new Vector4(.7, upwind - 35 * Math.PI / 180, 1, 1)] },
     uSpecB: { value: [wind, swell].map(s => new Vector4(s.alpha, s.peakOmega, 3.3, .04)) },
     uLength: { value: lengths },
     uCut: { value: new Vector2(12 * Math.PI / lengths.y, 12 * Math.PI / lengths.z) },

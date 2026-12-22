@@ -1,65 +1,67 @@
-import {
-  CustomBlending, Mesh, OneMinusSrcAlphaFactor, PlaneGeometry, ShaderMaterial, SrcAlphaFactor, ZeroFactor, type Vector3,
-} from 'three'
+import { Mesh, PlaneGeometry, ShaderMaterial, type IUniform } from 'three'
 import { bedStep, waterDepth } from '../../game/flight/seabed'
+import { mediumShader } from './medium'
 import type { WaterImpact } from './impact'
 
-export function createSeabed(clock: { value: number }, centre: Vector3) {
-  const cells = 96, size = cells * bedStep
-  const geometry = new PlaneGeometry(size, size, cells, cells).rotateX(-Math.PI / 2)
+const cells = 96
+/** Half the width of the bed. It has faded out before its edge. */
+export const bedReach = cells * bedStep / 2
+
+/** Bare bed colour in daylight. The water in front of it is added by the volume pass, like for
+ * everything else down here (underwater.ts). Alpha is opacity, falling to 0 at the edge. */
+export function createSeabed(shared: Record<string, IUniform>) {
+  const geometry = new PlaneGeometry(2 * bedReach, 2 * bedReach, cells, cells).rotateX(-Math.PI / 2)
+  const tropical = { value: 1 }
   const material = new ShaderMaterial({
-    uniforms: { clock, centre: { value: centre } },
-    blending: CustomBlending, blendSrc: SrcAlphaFactor, blendDst: OneMinusSrcAlphaFactor,
-    // Alpha tags the bed, which already includes its own distance haze.
-    blendSrcAlpha: ZeroFactor, blendDstAlpha: ZeroFactor,
+    uniforms: { ...shared, tropical },
     vertexShader: `
-      varying vec3 p, n, eye;
+      varying vec3 p, n;
+      varying vec2 local;
       void main(){
-        p = position + modelMatrix[3].xyz;
+        p = (modelMatrix*vec4(position,1.)).xyz;
+        local = position.xz;
         n = normal;
-        eye = p - cameraPosition;
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
       }`,
     fragmentShader: `
-      varying vec3 p, n, eye;
-      uniform float clock;
-      uniform vec3 centre;
-      uniform mat4 modelMatrix;
+      varying vec3 p, n;
+      varying vec2 local;
+      uniform float tropical;
+      ${mediumShader}
       float grain(vec2 p) {
         vec3 a=fract(p.xyx*.1031); a+=dot(a,a.yzx+33.33);
         return fract((a.x+a.y)*a.z);
       }
-      float patchNoise(vec2 p) {
+      float noise(vec2 p) {
         vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
         return mix(mix(grain(i),grain(i+vec2(1,0)),f.x),mix(grain(i+vec2(0,1)),grain(i+1.),f.x),f.y);
       }
       void main(){
         if(p.y>-.03) discard;
-        vec2 q=p.xz;
-        float range=length(eye);
-        float patches=patchNoise(q*.15)+.45*patchNoise(q*.56)+.21*patchNoise(q*2.2);
-        float rock=smoothstep(.85,1.23,patches+1.-n.y);
-        float fine=1.-smoothstep(21.,58.,range);
-        float ripple=sin(dot(q,vec2(3.,10.))+6.*patchNoise(q*.65));
-        float textureLight=1.+fine*(.08*ripple+.22*(patchNoise(q*4.)-.5));
-        vec3 sand=mix(vec3(.078,.29,.25),vec3(.013,.08,.084),rock)*textureLight;
-        float t=clock*.48;
-        vec2 a=q*1.6+patchNoise(q*.4+t*.2)*2.;
-        float caustic=sin(a.x+sin(a.y+t))+sin(a.y*.91-t)+.6*cos(a.x+a.y+t);
-        float glint=1.-smoothstep(.0,.26,abs(caustic));
-        float sun=max(.0,dot(normalize(n),normalize(vec3(.22,1.,.36))));
-        vec3 local=p-modelMatrix[3].xyz;
-        float height=max(0.,centre.y-local.y);
-        vec2 shadow=(local.xz-centre.xz+height*vec2(.22,.36))/(5.+height*.28);
-        float shade=1.-.78*exp(-dot(shadow,shadow)-height*.075);
-        vec3 c=sand*(.32+.68*sun+.46*glint*fine)*shade*exp(p.y*vec3(.049,.021,.014));
-        float edge=1.-smoothstep(40.,84.,length(local.xz));
-        vec3 fog=mix(vec3(.001,.016,.037),vec3(.006,.19,.24),pow(smoothstep(-.8,.34,eye.y/range),2.));
-        c=mix(fog,c,exp(-.00035*range*range));
-        // Let the distant light shafts show through the haze at the horizon.
-        gl_FragColor=vec4(c,edge*(1.-smoothstep(32.,79.,range)));
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
+        // Keep the noise near the origin, where a float still resolves the grain.
+        vec2 q=mod(p.xz,4096.);
+        float range=length(p-cameraPosition), fw=length(fwidth(q));
+        float broad=noise(q*.045), mid=noise(q*.19+7.), small=noise(q*.9);
+        // Sand ribs lie across the swell and bend around the hollows.
+        float bend=5.*mid+1.6*noise(q*.35);
+        float phase=dot(q,vec2(2.9,1.15))+bend;
+        float ribs=1.-smoothstep(.12,.8,fw);
+        vec3 normal=normalize(n);
+        normal.xz-=vec2(.93,.37)*.2*cos(phase)*ribs*(.35+.65*broad);
+        normal.xz+=(vec2(noise(q*3.1),noise(q*3.1+31.))-.5)*.22*(1.-smoothstep(.1,.6,fw));
+        normal=normalize(normal);
+        vec3 sand=mix(vec3(.31,.30,.23),vec3(.56,.50,.37),tropical)*(.78+.34*broad+.2*(small-.5));
+        sand*=1.+(.26*noise(q*17.)-.13)*(1.-smoothstep(.02,.12,fw));
+        // Rubble in the troughs, growth on the steeper and older ground.
+        float rubble=smoothstep(.55,.8,.5*mid+.35*small+.25*noise(q*2.7)+.6*(1.-n.y));
+        float growth=smoothstep(.5,.72,.62*broad+.38*mid+.12*(small-.5));
+        vec3 dark=mix(vec3(.10,.115,.075),vec3(.15,.17,.105),tropical)*(.6+.8*small);
+        vec3 c=mix(sand,sand*vec3(.55,.52,.5),.55*rubble);
+        c=mix(c,dark,.72*growth);
+        float sun=max(0.,dot(normal,uSunBelow));
+        c*=skyLevel()*(.42+.2*normal.y)+uSunlight*uLight*1.02*sun;
+        float edge=1.-smoothstep(${(bedReach * .62).toFixed(1)},${(bedReach * .97).toFixed(1)},length(local));
+        gl_FragColor=vec4(c*edge,edge);
       }`,
   })
   const mesh = new Mesh(geometry, material)
@@ -71,6 +73,7 @@ export function createSeabed(clock: { value: number }, centre: Vector3) {
     update(hit: WaterImpact) {
       if (last === hit) return
       last = hit
+      tropical.value = hit.terrain.islands ? 1 : 0
       // Snap to the same world grid that supports the wreck and camera.
       const x = Math.round(hit.end.x / bedStep) * bedStep, z = Math.round(hit.end.z / bedStep) * bedStep
       mesh.position.set(x - hit.end.x, 0, z - hit.end.z)

@@ -45,6 +45,9 @@ export function vaporConditions(flight: VaporFlightSample, altitude: number, atm
   }
 }
 
+/** No airflow, so no vapor: an aircraft lying in the water. */
+export const stillAir = (atmosphere: VaporAtmosphere) => vaporConditions({ speed: 0, aoa: 0, g: 1, sideslip: 0, rollRate: 0, yawRate: 0 }, 0, atmosphere)
+
 // Use signed aerodynamic incidence, not the nose–velocity angle (which also counts yaw).
 // Velocity is in simulation metres/second, not the HUD's scaled arcade speed.
 export function flightVaporConditions(state: AircraftState, atmosphere: VaporAtmosphere = flatRangeAtmosphere): VaporConditions {

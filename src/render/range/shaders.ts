@@ -1,6 +1,8 @@
 import { waveShader } from '../water/waves'
 import { transmissionShader } from '../water/transmission'
 import { rippleShader } from '../water/ripples'
+import { reflectionShader } from '../water/reflection'
+import { shallowsShader } from '../water/shallows'
 /*
 The dome is drawn behind everything without touching depth, so sky pixels keep depth 1 and
 scene.background stays a Color — the condensation composite relies on both. It therefore
@@ -18,7 +20,8 @@ void main() {
 export const skyFragment = /* glsl */ `
 uniform bool uLinearSky;
 uniform vec3 zenith, uHaze, sunColor, sunDirection;
-uniform float uCover, uSeconds, uSunlight, uFlash, uLight;
+uniform vec2 uCloudDrift;
+uniform float uCover, uSunlight, uFlash, uLight;
 varying vec3 vWorld;
 uniform sampler2D uSurface;
 vec3 rangeAces(vec3 color) {
@@ -34,7 +37,7 @@ vec4 clouds(vec3 dir) {
   float h = mix(3200. - cameraPosition.y, max(1200., 2600. - cameraPosition.y), uCover);
   if (dir.y < .025 || h < 1.) return vec4(0.);
   vec2 p = (cameraPosition.xz + h * dir.xz / dir.y) / 16500.;
-  p += vec2(.00023,.0001) * uSeconds;
+  p += uCloudDrift;
   vec4 billow = texture2D(uSurface,p);
   float wisps = texture2D(uSurface,p.yx*3.31).b;
   float density = billow.b + .26*(wisps-.5);
@@ -92,9 +95,25 @@ export const surfaceWater = /* glsl */ `
 ${rippleShader}
 ${transmissionShader}
 ${waveShader}
+${reflectionShader}
+#ifdef TROPICAL
+  #define SHALLOW_SAND vec3(.93,.88,.69)
+  #define SHALLOW_WEED vec3(.10,.21,.13)
+#else
+  // Inland and northern water: darker silt and stones.
+  #define SHALLOW_SAND vec3(.50,.47,.35)
+  #define SHALLOW_WEED vec3(.10,.15,.08)
+#endif
+${shallowsShader}
 vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
-  vec3 V = normalize(cameraPosition - vWorld);
-  vec2 drift = vec2(.91,.29) * uWaveTime;
+  #if defined(CRIMSON) && !defined(WAVE_GRID)
+    // The canyon mesh carries the bed in vWorld.y but is drawn at sea level. Look at the drawn surface.
+    vec3 V = normalize(cameraPosition - vec3(vWorld.x,vElevation,vWorld.z));
+  #else
+    vec3 V = normalize(cameraPosition - vWorld);
+  #endif
+  vec2 drift = -uWind.xy * uWaveTime;
+  float gust = gustAt(p,fw);
   float lod = max(0.,log2(fw*1.3));
   vec2 swell = textureLod(uSurface,(p+drift*2.)/318.,lod).rg-.5;
   vec2 crossWave = textureLod(uSurface,(p.yx-drift.yx)/136.,lod+1.).gr-.5;
@@ -103,21 +122,24 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
     tilt += (textureLod(uSurface,(p+drift*.57)/33.,lod+2.6).rg-.5)*.30;
   #endif
   float waveHeight, roughness;
-  float whitecaps = oceanWaves(p,fw,depth,V,tilt,waveHeight,roughness);
+  float whitecaps = oceanWaves(p,fw,depth,V,gust,tilt,waveHeight,roughness);
   // At lens height a few centimetres of surface can cover most of the
   // screen. Resolve the small ripples there instead of stretching the swell.
   if(uHullView.x>0. && vDepth<4.){
     vec2 ripple=textureLod(uSurface,(p+drift*.13)/5.,2.).rg-.5;
     tilt+=ripple*.26*(1.-smoothstep(.5,4.,vDepth));
   }
+  #ifndef LOW_DETAIL
+    tilt += rainRings(p,fw);
+  #endif
+  // Fine ripples under a gust, and splashes, are too small to draw. They only dull the mirror.
+  roughness = sqrt(roughness*roughness + (.0004*uWind.z+.004*uRain)*(.25+1.5*gust));
   float wash = wakeSlope(p,fw,swell+crossWave,tilt);
   vec3 N = normalize(vec3(tilt.x,1.,tilt.y));
   vec3 R = reflect(-V,N);
   float facing = clamp(dot(V,N),0.,1.);
   float fresnel = .035 + (.90-.7*sqrt(roughness))*pow(1.-facing,5.);
-  vec3 sky = mix(vec3(.39,.55,.66),vec3(.051,.193,.44),smoothstep(0.,.78,R.y));
-  vec2 skyPos = p+R.xz*2400./max(.09,R.y);
-  sky += .22*smoothstep(.52,.76,textureLod(uSurface,skyPos/16500.,max(1.,lod)).b);
+  vec3 sky = reflectedSky(p,R,lod,roughness);
   #ifdef TROPICAL
   float shoal = vZone.y;
   float coral = textureLod(uSurface,p/725.,lod).b + .26*(grain-.5);
@@ -132,10 +154,22 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 deep = mix(vec3(.009,.122,.161),vec3(.006,.053,.105),smoothstep(340.,1750.,optical));
   vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
   #endif
-  body *= (.83+.3*grain+tilt.x*.84) * cloud;
+  float murk = 0.;
+  #if !defined(TROPICAL) && !defined(CRIMSON)
+    // Silt greys the lakes and rivers. Keep them bluer than the green of the HUD.
+    murk = 1.-openWater(p);
+    body = mix(body,dot(body,vec3(.2,.6,.2))*vec3(.36,.92,1.02),.42*murk);
+  #endif
+  body *= (.83+.3*grain+tilt.x*.84) * cloud * (1.09-.18*gust);
+  body = shallows(body,p,fw,bedDepth(depth),murk,V,tilt,cloud);
   body += vec3(.005,.038,.045)*max(0.,waveHeight)*cloud;
+  body = weatheredWater(body);
   float glint = max(0.,dot(R,uSun));
-  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,650.)*3.9+pow(glint,48.)*.17);
+  // Waves too small to resolve spread the sun into a wider, dimmer path. A facet's slope
+  // variance s2 turns the mirrored ray twice as far, which adds 2*s2 to the lobe's 1/n.
+  float s2 = 2.*roughness*roughness;
+  vec2 lobe = 1./(vec2(1./650.,1./48.)+s2);
+  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,lobe.x)*3.9*lobe.x/650.+pow(glint,lobe.y)*.17*lobe.y/48.);
   // Aerated water scatters light, breaking up the mirror under the exhaust.
   body = mix(body,vec3(.19,.51,.54),wash*(.26+.3*grain));
   fresnel *= 1.-.42*wash;
@@ -301,7 +335,7 @@ void main() {
     float tunnel = min(max(uPortals.x-p.x,p.x-uPortals.y),max(uPortals.z-p.x,p.x-uPortals.w));
     shade = max(shade,1.-smoothstep(-40.,120.,tunnel));
   }
-  float cloud = 1.-.37*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+vec2(.00023,.0001)*uSeconds).b);
+  float cloud = 1.-.37*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+uCloudDrift).b);
   vec3 color = vec3(0.);
   #ifdef WAVE_GRID
   if(shore >= 0.) discard;

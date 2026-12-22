@@ -9,7 +9,7 @@ import { WORLD_STEP } from '../game/runtime/clock'
 import { CondensationVolume } from './vapor/CondensationVolume'
 import type { VaporAircraft } from './vapor/BotVaporPass'
 import { labConditions } from './vapor/mistModel'
-import { flightVaporConditions } from './vapor/conditions'
+import { flightVaporConditions, stillAir } from './vapor/conditions'
 import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle } from './exhaust/style'
@@ -35,6 +35,11 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
   useFrame(({ gl, scene, camera }, delta) => {
     if (underwater.coverage >= 1) return underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission)
     const world = session.runtime?.snapshot(), state = world?.aircraft[0]
+    // A map with water: have the sinking shot ready before it is needed.
+    if (state && (state.islands || state.canyon || state.crimson)) {
+      underwater.setQuality(session.graphics.waterEffects, session.graphics.antialias)
+      underwater.warm(gl, camera as PerspectiveCamera)
+    }
     const flame = exhaust.current
     if (!volume.current || !flame || !state || !aircraft.current) { gl.render(scene, camera); return }
     if (flame.group.parent !== aircraft.current) aircraft.current.add(flame.group)
@@ -50,7 +55,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
     const conditions = { ...flightExhaustConditions(state), nozzles }
     const vaporDt = lab ? lab.paused ? 0 : Math.min(delta, .1) * lab.rate : dt
-    const vapor = lab ? labConditions(lab.inputs) : flightVaporConditions(state, atmosphere.air)
+    const vapor = lab ? labConditions(lab.inputs) : underwater.active ? stillAir(atmosphere.air) : flightVaporConditions(state, atmosphere.air)
     volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)

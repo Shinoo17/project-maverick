@@ -24,16 +24,13 @@ vec3 throughWater(vec3 waterColor, vec2 slope, float facing, float foam) {
   float behind = uHullView.w / (2.*d - 1. + uHullView.z) - vDepth;
   if(behind < -.05) return waterColor;
   float depth = max(0.,behind) * max(.16,facing);
+  // Opacity, below 1 at antialiased edges and where the bed fades out.
   vec4 below = texture2D(uHullColor,uv);
-  if(below.a < .5) {
-    float nearBed = 1.-smoothstep(34.,62.,behind+vDepth);
-    float clarity = .44*nearBed*smoothstep(.04,.65,facing)*exp(-.09*depth);
-    return mix(waterColor,below.rgb,clarity*(1.-foam));
-  }
-  vec3 hull = below.rgb;
+  if(below.a < .004) return waterColor;
+  vec3 hull = below.rgb/below.a;
   vec3 transmittance = exp(-depth*vec3(.27,.12,.085));
   vec3 tinted = hull*transmittance + vec3(.012,.16,.23)*(1.-transmittance);
-  float visibility = (.66+.26*facing)*exp(-.091*depth);
+  float visibility = below.a*(.66+.26*facing)*exp(-.091*depth)*(1.-smoothstep(40.,68.,behind+vDepth));
   return mix(waterColor,tinted,visibility*(1.-.65*foam));
 }
 `

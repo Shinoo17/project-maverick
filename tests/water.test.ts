@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BufferAttribute, DepthTexture, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector2, Vector3, type WebGLRenderer } from 'three'
+import { BufferAttribute, DepthTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector2, Vector3, type WebGLRenderer } from 'three'
 import { flightCoreIds, type FlightCoreId } from '../src/game/flight/core'
 import { bedHeight, waterDepth } from '../src/game/flight/seabed'
 import { createSeabed } from '../src/render/water/seabed'
@@ -9,7 +9,10 @@ import { FlightInput } from '../src/game/input/FlightInput'
 import { neutralCommand } from '../src/game/runtime/commands'
 import type { WorldState } from '../src/game/state/WorldState'
 import { riverCentre } from '../src/content/maps/saltwind'
-import { frameImpact, impactEntry, sampleImpact, waterImpact } from '../src/render/water/impact'
+import { frameImpact, impactEntry, lensCrossing, lensHeight, sampleImpact, waterImpact } from '../src/render/water/impact'
+import { FlightWeather } from '../src/render/weather/FlightWeather'
+import { lapLevel, mediumUniforms, setMedium, sunBelow } from '../src/render/water/medium'
+import { createReef } from '../src/render/water/reef'
 import { flightWarning } from '../src/features/flight/telemetry'
 import { jetFootprint, wakeResponse } from '../src/render/water/response'
 import { rippleUniforms } from '../src/render/water/ripples'
@@ -127,6 +130,7 @@ describe('Water contact', () => {
 })
 
 describe('Water cameras', () => {
+  const weather = new FlightWeather()
   const pose = { position: new Vector3(7000, 2, 0), velocity: new Vector3(42,-1,0), orientation: new Quaternion() }
   it('preserves the starting azimuth while easing from a high view to the waterline', () => {
     const hit = waterImpact({ islands: true }, pose, 0, false)!
@@ -134,12 +138,25 @@ describe('Water cameras', () => {
     camera.position.set(6976, 6, 12)
     camera.lookAt(pose.position)
     const entry = impactEntry(camera, hit)
-    for (const [time, pitch] of [[1,45], [3.1,10], [5.7,12]]) {
-      frameImpact(camera, hit, time, false, entry)
+    frameImpact(camera, hit, .97, false, entry)
+    const high = camera.getWorldDirection(new Vector3())
+    expect(-Math.asin(high.y) * 180 / Math.PI).toBeCloseTo(45, 0)
+    for (const time of [.97, 1.6, 2.4]) {
+      frameImpact(camera, hit, time, true, entry)
       const dir = camera.getWorldDirection(new Vector3())
-      expect(-Math.asin(dir.y) * 180 / Math.PI).toBeCloseTo(pitch, 1)
       expect(dir.z / dir.x).toBeCloseTo(-.5)
     }
+    // At the crossing the lens is level with still water, looking slightly down at the wreck.
+    frameImpact(camera, hit, lensCrossing(hit), true, entry)
+    expect(camera.position.y).toBeCloseTo(0, 1)
+    // Then it swings to the sunlit side and looks up past the wreck. Reduced motion keeps the azimuth.
+    frameImpact(camera, hit, 8, false, entry)
+    const late = camera.getWorldDirection(new Vector3())
+    expect(late.y).toBeGreaterThan(0)
+    expect(late.x * .316 + late.z * .949).toBeGreaterThan(high.x * .316 + high.z * .949)
+    frameImpact(camera, hit, 8, true, entry)
+    const still = camera.getWorldDirection(new Vector3())
+    expect(still.z / still.x).toBeCloseTo(-.5)
   })
   it('takes over the current view with the mouse and holds the chosen angle without C', () => {
     const hit = waterImpact({ islands: true }, pose, 0, false)!
@@ -177,7 +194,7 @@ describe('Water cameras', () => {
     const input = new FlightInput()
     input.waterLook = entry.turn
     const model = new Group()
-    const view = createUnderwater(new Group())
+    const view = createUnderwater(new Group(), weather.uniforms)
     const move = (dy: number) => {
       input.move(0, dy)
       const wet = frameImpact(camera, hit, hit.start, false, entry)
@@ -219,8 +236,8 @@ describe('Water cameras', () => {
       if (crossing) expect(wet).toBe(true)
     }
     expect(splitFrames).toBeGreaterThan(10)
-    expect(crossing).toBeGreaterThan(4.1)
-    expect(crossing).toBeLessThan(4.9)
+    expect(crossing).toBeCloseTo(lensCrossing(hit), 1)
+    expect(hit.duration - crossing).toBeGreaterThan(5)
     expect(sampleImpact(hit, 10 + crossing).position.y).toBeLessThan(0)
     const frozen = camera.position.clone()
     frameImpact(camera, hit, 10 + hit.duration, false, entry)
@@ -292,7 +309,7 @@ describe('Water cameras', () => {
     const hit = waterImpact({ islands: true }, pose, 12, true, true, 2)!
     expect(hit.duration).toBe(4)
     const model = new Group()
-    const view = createUnderwater(new Group())
+    const view = createUnderwater(new Group(), weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     camera.position.set(6976, .85, 1)
     const entry = impactEntry(camera, hit)
@@ -316,7 +333,7 @@ describe('Water cameras', () => {
     const paint = new MeshStandardMaterial(), glass = new MeshBasicMaterial()
     const hull = new Mesh(undefined, paint), parts = new Mesh(undefined, [paint, glass])
     copy.add(hull, parts)
-    const view = createUnderwater(copy)
+    const view = createUnderwater(copy, weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     const sample = sampleImpact(hit, 3)
     aircraft.position.copy(sample.position)
@@ -344,7 +361,7 @@ describe('Water cameras', () => {
     parts.geometry.dispose()
   })
   it('restores renderer clipping even when the underwater draw fails', () => {
-    const view = createUnderwater(new Group())
+    const view = createUnderwater(new Group(), weather.uniforms)
     const renderer = {
       localClippingEnabled: false, autoClear: true,
       getRenderTarget: () => null, setRenderTarget() {},
@@ -360,7 +377,7 @@ describe('Water cameras', () => {
   })
   it('provides hull color and depth above the waterline only during the water pass', () => {
     const hit = waterImpact({ islands: true }, pose, 0, false)!
-    const view = createUnderwater(new Group())
+    const view = createUnderwater(new Group(), weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     camera.position.y = 6
     const uniforms = transmissionUniforms()
@@ -389,7 +406,7 @@ describe('Water cameras', () => {
   })
   it('reuses a bed aligned with the collision grid until the next splash', () => {
     const hit = waterImpact({ islands: true }, pose, 0, false)!
-    const bed = createSeabed({ value: 0 }, new Vector3())
+    const bed = createSeabed(weather.uniforms)
     bed.update(hit)
     const p = bed.mesh.geometry.getAttribute('position')
     const i = Math.floor(p.count / 2)
@@ -401,6 +418,68 @@ describe('Water cameras', () => {
     bed.update(hit)
     expect(normals.version).toBe(version)
     bed.dispose()
+  })
+  it('lowers the lens through the surface slowly, then faster, without a jump at the crossing', () => {
+    const speed = (u: number) => (lensHeight(u - .01) - lensHeight(u + .01)) / .02
+    expect(lensHeight(0)).toBeCloseTo(0)
+    expect(speed(-.02)).toBeCloseTo(speed(.02), 1)
+    for (let u = -2; u < 6; u += .1) expect(speed(u)).toBeGreaterThan(.3)
+    expect(speed(4)).toBeGreaterThan(4 * speed(0))
+    // Half a metre of near plane takes the best part of a second to go under.
+    expect(lensHeight(-.4) - lensHeight(.4)).toBeLessThan(.65)
+  })
+  it('keeps the whole lap of the water inside the margin of the split', () => {
+    const size = .16
+    for (let t = 0; t < 6; t += .37) for (let a = 0; a < 6.28; a += .5) {
+      // Half the width of the near plane at 50 degrees on a wide screen.
+      const across = lapLevel(3 + .45 * Math.cos(a), 5 + .45 * Math.sin(a), t, size) - lapLevel(3, 5, t, size)
+      expect(Math.abs(across)).toBeLessThan(.024 + .85 * size)
+    }
+  })
+  it('stops sampling the underwater shot when it ends, and starts it dry again', () => {
+    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const view = createUnderwater(new Group(), weather.uniforms)
+    const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
+    camera.position.set(hit.end.x - 20, -3, hit.end.z)
+    view.update(hit, new Group(), 4, camera, false)
+    expect(view.coverage).toBe(1)
+    view.clear()
+    expect(view.active).toBe(false)
+    expect(view.coverage).toBe(0)
+    view.dispose()
+  })
+  it('refracts the sun towards the zenith and gives each water its own clarity', () => {
+    expect(sunBelow.length()).toBeCloseTo(1)
+    expect(sunBelow.y).toBeGreaterThan(600 / Math.hypot(100, 600, 300))
+    const u = mediumUniforms()
+    setMedium(u, { islands: true }, { x: 7000, z: 0 })
+    const sea = u.uExtinction.value.y
+    setMedium(u, { canyon: true }, { x: -20000, z: -15000 })
+    expect(u.uSwell.value).toBe(1)
+    setMedium(u, { canyon: true }, { x: 120, z: -3190 })
+    expect(u.uExtinction.value.y).toBeGreaterThan(sea)
+    expect(u.uSwell.value).toBeLessThan(1)
+  })
+  it('dresses the bed the same way for the same splash, standing on the ground and below the surface', () => {
+    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const [a, b] = [createReef({ value: 0 }), createReef({ value: 0 })]
+    a.update(hit, 1); b.update(hit, 1)
+    const at = new Vector3(), m = new Matrix4()
+    let placed = 0
+    a.group.children.forEach((child, i) => {
+      const mesh = child as InstancedMesh, twin = b.group.children[i] as InstancedMesh
+      expect(mesh.count).toBe(twin.count)
+      if (i === a.group.children.length - 1) return // the shoal swims
+      for (let n = 0; n < mesh.count; n++) {
+        mesh.getMatrixAt(n, m)
+        at.setFromMatrixPosition(m)
+        expect(at.y).toBeLessThan(-1)
+        expect(Math.abs(at.y - bedHeight(hit.terrain, hit.end.x + at.x, hit.end.z + at.z))).toBeLessThan(.45)
+        placed++
+      }
+    })
+    expect(placed).toBeGreaterThan(300)
+    a.dispose(); b.dispose()
   })
   it('stops the belly at the shallow island shelf and keeps the camera out of the bed', () => {
     const hit = waterImpact({ islands: true }, { ...pose, position: new Vector3(-985, 2, -1400) }, 0, false)!

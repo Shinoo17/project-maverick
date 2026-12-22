@@ -14,7 +14,7 @@ export interface WeatherState {
   storm: number
 }
 
-const presets: Record<WeatherKind, Readonly<WeatherState>> = {
+export const weatherPresets: Record<WeatherKind, Readonly<WeatherState>> = {
   sunny: { cover: 0, rain: 0, storm: 0 },
   cloudy: { cover: .78, rain: 0, storm: 0 },
   rain: { cover: 1, rain: 1, storm: 0 },
@@ -35,11 +35,11 @@ export class WeatherSystem {
   }
 
   sample(seconds: number): Readonly<WeatherState> {
-    if (typeof this.config === 'string') return presets[this.config]
-    let state = presets[this.config.initial]
+    if (typeof this.config === 'string') return weatherPresets[this.config]
+    let state = weatherPresets[this.config.initial]
     for (const { at, to, duration = 0 } of this.config.changes) {
       if (seconds < at) break
-      const next = presets[to]
+      const next = weatherPresets[to]
       if (seconds < at + duration) {
         const t = (seconds - at) / duration
         const blend = t * t * (3 - 2 * t)

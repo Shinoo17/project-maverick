@@ -11,11 +11,29 @@ export function createWaterSound(ctx: AudioContext, air: AudioNode, impacts: Aud
   gain.gain.value = 0
   source.connect(flow).connect(gain).connect(air)
   source.start()
+  let under = false
+  /** Air rushing past the lens: a flurry of short rising chirps that thins out. */
+  function gurgle(now: number) {
+    for (let i = 0; i < 46; i++) {
+      const at = now + 2.6 * Math.random() ** 1.9, length = .035 + .07 * Math.random(), pitch = 170 + 620 * Math.random() ** 2
+      const tone = ctx.createOscillator(), level = ctx.createGain()
+      tone.frequency.setValueAtTime(pitch, at)
+      tone.frequency.exponentialRampToValueAtTime(pitch * (1.35 + .8 * Math.random()), at + length)
+      level.gain.setValueAtTime(0, at)
+      level.gain.linearRampToValueAtTime(.05 + .13 * Math.random(), at + .006)
+      level.gain.exponentialRampToValueAtTime(.001, at + length)
+      tone.connect(level).connect(air)
+      tone.start(at)
+      tone.stop(at + length + .02)
+    }
+  }
   return {
     update(spray: number, splash: boolean, underwater: boolean) {
       const now = ctx.currentTime
       flow.frequency.setTargetAtTime(underwater ? 210 : 950 + spray * 3300, now, .09)
       gain.gain.setTargetAtTime(underwater ? .54 : spray * .27, now, .08)
+      if (underwater && !under) gurgle(now)
+      under = underwater
       if (!splash) return
       const burst = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), volume = ctx.createGain()
       burst.buffer = noise

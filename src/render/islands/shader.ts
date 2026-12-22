@@ -65,7 +65,7 @@ void main() {
   #ifndef WAVE_GRID
   if (vWorld.y>1.) shore=max(shore,min(45.,vWorld.y*1.6)-5.);
   #endif
-  float cloud=1.-.33*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+vec2(.00023,.0001)*uSeconds).b);
+  float cloud=1.-.33*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+uCloudDrift).b);
   vec3 c=vec3(0.);
   float shadow=texture2D(uShade,p/10240.+.5).r;
   #ifndef WAVE_GRID

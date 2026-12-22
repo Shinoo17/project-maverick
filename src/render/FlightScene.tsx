@@ -105,7 +105,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const gl = useThree(state => state.gl)
   useEffect(() => { invalidate() }, [weather, invalidate])
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
-  const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition)), [asset, definition])
+  const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition), atmosphere.uniforms), [asset, definition, atmosphere])
   useEffect(() => () => underwater.dispose(), [underwater])
   const diagnosticBounds = useMemo(() => new Box3().setFromObject(model), [model])
   const updateRig = useMemo(() => createFlightRig(model, aircraftId), [model, aircraftId])
@@ -322,8 +322,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       const lens = camera as PerspectiveCamera
       if (impactView.current?.hit !== hit) impactView.current = impactEntry(lens, hit)
       session.input.waterLook = impactView.current.turn
-      submerged = frameImpact(lens, hit, simClock, session.reducedMotion, impactView.current)
+      frameImpact(lens, hit, simClock, session.reducedMotion, impactView.current)
+      underwater.setQuality(water, session.graphics.antialias)
       underwater.update(hit, group.current, simClock, lens, session.reducedMotion)
+      submerged = underwater.coverage > .5
     } else if (state.stopReason === 'water' && !wreck) {
       // Direct contact is delivered at the end of this frame. Hold the
       // chase pose for one frame instead of switching to the crash rig.
@@ -360,7 +362,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       hit && water !== 'off' ? underwater.coverage : undefined)
     if (state.islands || state.canyon || state.crimson) {
       atmosphere.uniforms.uWaveAircraft.value.copy(pose.position)
-      atmosphere.waves.render(gl)
+      atmosphere.waves.render(gl, camera.position.y)
     }
     session.input.viewAway = rig.lookingAway
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.

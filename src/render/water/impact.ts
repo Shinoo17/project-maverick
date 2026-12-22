@@ -1,5 +1,6 @@
 import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { matchRules } from '../../game/match/config'
+import { SUN_POSITION } from '../weather/sun'
 import { bedHeight } from '../../game/flight/seabed'
 import { hardImpact, waterAt, type WaterMap } from '../../game/flight/water'
 import type { Quat, Vec3 } from '../../game/state/WorldState'
@@ -55,10 +56,10 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   const deep = surface === 'sea' && depth >= 12 && [forward, side].every(d => clear(d, 30) && clear(d, -30))
   // A match counts from destruction, including any time in free fall.
   // A late splash can be cut short by respawn without speeding up the shot excessively.
-  const duration = match ? Math.max(3, matchRules.respawnSeconds - fallSeconds) : 6
+  const duration = match ? Math.max(3, matchRules.respawnSeconds - fallSeconds) : deep ? 9 : 6
   const heel = Math.abs(wing.y) > .035 ? -Math.sign(wing.y) : bank
   const slideRate = travel ? Math.min(hard ? 8 : 2.1, speed / travel) : 0
-  return { start, duration, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel,
+  return { start, duration, match, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel,
     slideRate, severity, entryPitch, inverted, heel }
 }
 export type WaterImpact = NonNullable<ReturnType<typeof waterImpact>>
@@ -112,9 +113,9 @@ export function impactEntry(camera: PerspectiveCamera, hit: WaterImpact) {
   const arm = camera.position.clone().sub(hit.origin)
   const yaw = Math.atan2(arm.dot(hit.side), -arm.dot(hit.forward))
   const elevation = Math.atan2(arm.y, Math.hypot(arm.x, arm.z))
-  const orbit = { yaw, pitch: elevation, radius: arm.length(), manual: false }
+  const orbit = { yaw, pitch: elevation, radius: arm.length(), lift: 0, manual: false }
   return {
-    hit, elevation, distance: arm.length(), rotation: camera.quaternion.clone(), fov: camera.fov, orbit,
+    hit, yaw, elevation, distance: arm.length(), rotation: camera.quaternion.clone(), fov: camera.fov, orbit,
     turn(dx: number, dy: number) {
       if (!dx && !dy) return
       orbit.manual = true
@@ -124,34 +125,58 @@ export function impactEntry(camera: PerspectiveCamera, hit: WaterImpact) {
   }
 }
 
+/** Seconds from impact until the middle of the lens reaches still water. The shot is timed for a
+ * six second respawn. A shorter clock plays the camera faster, a longer one stays under longer. */
+export function lensCrossing(hit: WaterImpact) { return (hit.hard ? 2.7 : 3.2) * Math.min(1, hit.duration / 6) }
+
+/** Height of the automatic camera above still water, `u` seconds after the crossing. The camera is
+ * heavy but buoyant: it settles slowly through the surface, then gathers way as it floods. */
+const settling = .42, sinking = 3.1, flood = 1.3
+export function lensHeight(u: number) {
+  if (u < 0) return -settling * u + .62 * u * u
+  const lag = -flood * Math.expm1(-u / flood)
+  return -settling * lag - sinking * (u - lag)
+}
+
+const sunward = new Vector3(SUN_POSITION[0], 0, SUN_POSITION[2]).normalize()
+
 export function frameImpact(camera: PerspectiveCamera, hit: WaterImpact, clock: number, reduced: boolean,
   entry?: ReturnType<typeof impactEntry>) {
   const { position, t } = sampleImpact(hit, clock)
   const { forward, side, hard, deep } = hit
   const elapsed = t * hit.duration
-  const orbit = entry?.orbit ?? { yaw: 0, pitch: 0, radius: 0, manual: false }
-  const rise = smooth(t, 0, hard ? .1 : .16)
-  const lower = smooth(t, hard ? .1 : .16, hard ? .43 : .50)
-  const follow = smooth(t, .73, .94) * smooth(hit.duration, 4, 6)
+  const pace = Math.min(1, hit.duration / 6)
+  // Shot time: seconds on a six second clock. `under` counts from the crossing.
+  const shot = elapsed / pace, under = (elapsed - lensCrossing(hit)) / pace
+  const orbit = entry?.orbit ?? { yaw: 0, pitch: 0, radius: 0, lift: 0, manual: false }
+  const rise = smooth(shot, 0, hard ? .6 : .96)
+  const lower = smooth(shot, hard ? .5 : .96, hard ? 2.2 : 2.7)
+  const target = position.clone()
+  target.y -= .8 * smooth(shot, hard ? .5 : 1.8, hard ? 1.3 : 3)
+  const floor = bedHeight(hit.terrain, target.x, target.z)
+  if (!deep) target.y = Math.max(1 + floor, target.y)
   // A steep plunge leaves much less time to lift the camera. Limit its
   // initial climb to keep the splash in view and avoid a rapid swing.
   if (!orbit.manual) {
     const peak = reduced ? 19 : hard ? 26 : 45
     const high = MathUtils.lerp(entry?.elevation ?? .25, MathUtils.degToRad(peak), rise)
-    const approach = hard ? 12 - 2 * smooth(t, .22, .35) : 10
-    orbit.pitch = MathUtils.lerp(high, MathUtils.degToRad(approach + 2 * follow), lower)
     const wide = MathUtils.lerp(entry?.distance ?? 28, hard || reduced ? 30 : 36, rise)
     orbit.radius = MathUtils.lerp(wide, 26, lower)
-  }
-  const target = position.clone()
-  target.y -= .8 * smooth(t, hard ? .08 : .30, hard ? .21 : .50)
-  if (!deep) target.y = Math.max(1 + bedHeight(hit.terrain, target.x, target.z), target.y)
-  // A fast entry can take the hull deep very early. Follow it with pitch
-  // while the automatic camera eases through the surface near the end.
-  if (!orbit.manual && deep) {
-    const height = .45 + 3.25 * smooth(t, .06, .25) - 1.35 * smooth(t, .25, .5) - 6.95 * smooth(t, .5, 1)
-    const minPitch = Math.asin(MathUtils.clamp((height - target.y) / Math.max(1, orbit.radius), -1, 1))
-    orbit.pitch = Math.max(orbit.pitch, minPitch)
+    let low = MathUtils.degToRad(12)
+    if (deep) {
+      // Hold the lens to its own depth, not to the hull's: the wreck falls away from it.
+      // Ease out above the bed instead of stopping on it.
+      const rest = floor + 3.2, height = rest + .7 * Math.log1p(Math.exp(Math.min(40, (lensHeight(under) - rest) / .7)))
+      low = Math.asin(MathUtils.clamp((height - target.y) / Math.max(1, orbit.radius), -.6, .9))
+      // Drift slightly towards the sunlit side. A wide swing on top of the descent is dizzying.
+      const drift = reduced ? 0 : .3 * smooth(under, -.2, 6)
+      const look = forward.clone().multiplyScalar(Math.cos(entry?.yaw ?? 0)).addScaledVector(side, -Math.sin(entry?.yaw ?? 0))
+      const turn = look.x * sunward.z - look.z * sunward.x > 0 ? -1 : 1
+      orbit.yaw = (entry?.yaw ?? 0) + drift * turn * hit.bank
+      // Look above the wreck once under, to show the surface it came through.
+      orbit.lift = 7 * smooth(under, .1, 3.4)
+    }
+    orbit.pitch = MathUtils.lerp(high, low, lower)
   }
   const radius = orbit.radius * Math.cos(orbit.pitch)
   camera.position.copy(target).addScaledVector(forward, -radius * Math.cos(orbit.yaw))
@@ -163,8 +188,13 @@ export function frameImpact(camera: PerspectiveCamera, hit: WaterImpact, clock: 
   if (!orbit.manual && !deep) camera.position.y = Math.max(.85, camera.position.y)
   const bed = bedHeight(hit.terrain, camera.position.x, camera.position.z)
   camera.position.y = Math.max(bed + 1.1, camera.position.y)
+  target.y += orbit.lift
   camera.up.copy(up)
   camera.lookAt(target)
+  if (deep && !reduced) {
+    // Loose in the water: one slow roll of about half a degree, just enough to feel afloat.
+    camera.rotateZ(.009 * smooth(under, -1, .8) * Math.sin(.9 * elapsed + .6))
+  }
   if (entry && !orbit.manual) camera.quaternion.slerp(entry.rotation, 1 - smooth(elapsed, 0, hard ? .25 : .55))
   camera.fov = MathUtils.lerp(entry?.fov ?? 50, 50, smooth(elapsed, 0, hard ? .54 : .95))
   camera.updateProjectionMatrix()

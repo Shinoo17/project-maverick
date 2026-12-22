@@ -1,7 +1,4 @@
-import {
-  CustomBlending, Group, Mesh, OneMinusSrcAlphaFactor, SrcAlphaFactor, ZeroFactor,
-  Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Plane,
-} from 'three'
+import { Group, Mesh, Vector3, type BufferGeometry, type Matrix4, type MeshStandardMaterial, type Plane } from 'three'
 import { outcrops } from '../../content/maps/karsts'
 import type { WaterMap } from '../../game/flight/water'
 
@@ -29,31 +26,14 @@ export function withdrawRocks(rocks: Rock[]) {
   }
 }
 
-// Same haze and absorption as the seabed (water/seabed.ts). Alpha 0 tags the rock like the
-// bed: the waterline pass adds no second haze, and from above it shows through like the bed.
-const haze = `
-  vec3 rockEye = vRockWorld - cameraPosition;
-  float rockRange = length(rockEye);
-  vec3 rockFog = mix(vec3(.001,.016,.037), vec3(.006,.19,.24), pow(smoothstep(-.8,.34,rockEye.y/rockRange),2.));
-  gl_FragColor = vec4(mix(rockFog, gl_FragColor.rgb*exp(min(vRockWorld.y,0.)*vec3(.049,.021,.014)),
-    exp(-.00035*rockRange*rockRange)), 1.);`
+// Plain lit rock. The underwater volume pass adds the water in front of it.
 function underwaterMaterial(source: MeshStandardMaterial, surface: Plane) {
   const m = source.clone()
   m.clippingPlanes = [surface]
-  m.blending = CustomBlending
-  m.blendSrc = SrcAlphaFactor; m.blendDst = OneMinusSrcAlphaFactor
-  m.blendSrcAlpha = ZeroFactor; m.blendDstAlpha = ZeroFactor
-  m.onBeforeCompile = shader => {
-    shader.vertexShader = 'varying vec3 vRockWorld;\n' + shader.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n vRockWorld = (modelMatrix * vec4(transformed, 1.)).xyz;')
-    shader.fragmentShader = 'varying vec3 vRockWorld;\n' + shader.fragmentShader.replace('#include <opaque_fragment>',
-      '#include <opaque_fragment>\n' + haze)
-  }
-  m.customProgramCacheKey = () => 'submerged-karst-v1'
   return m
 }
 
-// The bed and its haze end about 80 m from the wreck.
+// The bed ends about 90 m from the wreck.
 const reach = 110
 
 export function submergedKarsts(surface: Plane) {

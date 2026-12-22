@@ -83,7 +83,9 @@ void main() {
   float fw = max(.1,fwidth(bed));
   if (bed < fw) {
     vec3 river = water(p,max(.1,length(fwidth(p))),-bed*9.,texture2D(uSurface,p/210.).b,.62+.38*light);
-    color = mix(color,river*vec3(.52,.94,.97)*mix(.43,1.,light),rangeFill(bed,fw));
+    // The turquoise needs sun. A closed cloud deck leaves the river its own silt grey.
+    vec3 tint = mix(vec3(.52,.94,.97),vec3(.80,.86,.84),uCover*uCover);
+    color = mix(color,river*tint*mix(.43,1.,light),rangeFill(bed,fw));
   }
   gl_FragColor = vec4(color*uLight,1.);
   #include <tonemapping_fragment>

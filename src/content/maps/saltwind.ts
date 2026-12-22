@@ -6,6 +6,8 @@ import type { AirfieldSurface } from '../../game/arcadeCore/landing'
 export const CELL = 128
 export const TILE = CELL * 32
 export const region = { west: -6 * TILE, east: 8 * TILE, north: -5 * TILE, south: 5 * TILE }
+/** Ellipse around the mainland, centred on z = 0. The open sea lies outside it. */
+export const coastline = { x: 3000, rx: 22500, rz: 15100 }
 export const solar = { x: 1350, z: -1200, height: 154 }
 export const hangars = [380, 550, 720]
 /**
@@ -36,7 +38,7 @@ export { mouthArc }
 function sample(x: number, z: number) {
   const broad = fbm(x / 4300 + 63, z / 4300 + 14)
   const detail = fbm(x / 930, z / 930)
-  const coast = (1 - Math.hypot((x - 3000) / 22500, z / 15100)) * 15500 + 5500 * (broad - .5) + 800 * (detail - .5)
+  const coast = (1 - Math.hypot((x - coastline.x) / coastline.rx, z / coastline.rz)) * 15500 + 5500 * (broad - .5) + 800 * (detail - .5)
   const islands = Math.min(coast + 3900, -coast - 680, (fbm(x / 2650, z / 2300 + 17) - .585) * 5500)
   const edge = Math.min(x - region.west, region.east - x, z - region.north, region.south - z)
   const lake = (Math.hypot((x - 120) / 2440, (z + 3190) / 2830) - 1) * 2600 + (detail - .5) * 590

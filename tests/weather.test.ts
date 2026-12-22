@@ -81,24 +81,44 @@ describe('flight weather', () => {
     view.dispose()
   })
 
-  it('strengthens waves from rain to storm and follows the forecast back to calm', () => {
+  it('builds the sea from sunny to storm and follows the forecast back to a light swell', () => {
     const { draw, view, graphics } = setup()
     const waves = view.uniforms.uWaveHeight
     graphics.rain = 'off'
     draw('sunny')
-    expect(waves.value).toBe(0)
+    const sunny = waves.value
+    expect(sunny).toBeGreaterThan(0)
     draw('cloudy')
-    expect(waves.value).toBe(0)
+    const cloudy = waves.value
+    expect(cloudy).toBeGreaterThan(sunny)
     draw('storm')
     const storm = waves.value
     draw(clearing, 10)
     const rain = waves.value
-    expect(rain).toBeGreaterThan(0)
+    expect(rain).toBeGreaterThan(cloudy)
     expect(storm).toBeGreaterThan(rain)
     draw(clearing, 35)
-    expect(waves.value).toBeCloseTo(rain / 2)
+    expect(waves.value).toBeGreaterThan(sunny)
+    expect(waves.value).toBeLessThan(rain)
     draw(clearing, 40)
-    expect(waves.value).toBe(0)
+    expect(waves.value).toBeCloseTo(sunny)
+    view.dispose()
+  })
+
+  it('keeps fair weather flat below High water effects, but not rain', () => {
+    const { draw, view, graphics } = setup()
+    const waves = view.uniforms.uWaveHeight
+    draw('rain')
+    const rain = waves.value
+    for (const quality of ['off', 'low'] as const) {
+      graphics.waterEffects = quality
+      draw('sunny')
+      expect(waves.value).toBe(0)
+      draw('cloudy')
+      expect(waves.value).toBe(0)
+      draw('rain')
+      expect(waves.value).toBe(rain)
+    }
     view.dispose()
   })
 
@@ -121,8 +141,9 @@ describe('flight weather', () => {
     view.dispose()
   })
 
-  it('runs the wave passes only for wet frames and restores the previous target', () => {
-    const { draw, view } = setup()
+  it('skips the wave passes on a flat sea and restores the previous target', () => {
+    const { draw, view, graphics } = setup()
+    graphics.waterEffects = 'low'
     const original = {}
     let target = original, passes = 0
     const renderer = {
@@ -146,6 +167,38 @@ describe('flight weather', () => {
     view.waves.render(renderer)
     expect(passes).toBe(wetPasses)
     expect(view.uniforms.uWaveReady.value).toBe(false)
+    view.dispose()
+  })
+
+  it('updates the waves on every frame at 60 fps, and less often on fast displays or from high up', () => {
+    const { draw, view } = setup()
+    let passes = 0
+    const renderer = {
+      extensions: { has: () => true }, getRenderTarget: () => null, setRenderTarget: () => {}, render: () => { passes++ },
+    } as unknown as WebGLRenderer
+    function updates(altitude: number, fps = 120) {
+      let count = 0
+      draw('sunny', 0, true)
+      for (let i = 1; i <= fps; i++) {
+        draw('sunny', i / fps)
+        const before = passes
+        view.waves.render(renderer, altitude)
+        if (passes > before) count++
+      }
+      return count
+    }
+    expect(updates(50, 60)).toBe(60)
+    expect(updates(50)).toBeLessThanOrEqual(61)
+    expect(updates(800)).toBeLessThanOrEqual(31)
+    expect(updates(3000)).toBeLessThanOrEqual(16)
+    // A new forecast picked while paused shows at once, and only once.
+    const before = passes
+    draw('storm', 1)
+    view.waves.render(renderer, 3000)
+    const storm = passes
+    expect(storm).toBeGreaterThan(before)
+    view.waves.render(renderer, 3000)
+    expect(passes).toBe(storm)
     view.dispose()
   })
 

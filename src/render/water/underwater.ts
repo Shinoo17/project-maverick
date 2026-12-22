@@ -1,16 +1,39 @@
 import {
-  BufferGeometry, DepthTexture, HalfFloatType, DirectionalLight, Float32BufferAttribute, HemisphereLight, MathUtils,
-  Mesh, MeshStandardMaterial, Plane, PlaneGeometry, Points, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderTarget,
-  type Group, type Material, type PerspectiveCamera, type WebGLRenderer,
+  DepthTexture, DirectionalLight, Group, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshStandardMaterial, Plane, PlaneGeometry,
+  Scene, ShaderMaterial, UnsignedIntType, Vector2, Vector3, Vector4, WebGLRenderTarget,
+  type IUniform, type Material, type PerspectiveCamera, type WebGLRenderer,
 } from 'three'
-import { randomStream } from '../vfx/effects'
+import type { EffectQuality } from '../graphicsSettings'
 import type { transmissionUniforms } from './transmission'
 import { createSeabed } from './seabed'
+import { createBubbles } from './bubbles'
+import { createReef } from './reef'
 import { submergedKarsts } from '../islands/submergedKarsts'
+import { daylight, lapLevel, lapShader, mediumShader, mediumUniforms, setMedium, sunBelow, undersideShader } from './medium'
 import type { WaterImpact } from './impact'
 
-// The flight maps stop at y=0. A separate, enclosed underwater
-// view keeps sky, rain, distant terrain and engine effects out of the shot.
+/*
+The flight maps stop at y=0. A separate, enclosed underwater view keeps sky, rain, distant terrain
+and engine effects out of the shot. It draws in two steps:
+
+1. The hull, bed, rocks and reef in plain daylight, with depth, into a target. The air view shows
+   the same target through the surface (transmission.ts).
+2. A full-screen volume pass: the water between the eye and that depth, shafts of light, focused
+   sunlight on whatever they reach, the wreck's shadow, and the surface from below. The same pass
+   splits the picture along the waterline while the lens is going under.
+*/
+
+// Signed height on the actual near plane, including pitch, roll and FOV. The map surface is level
+// at y=0, and waves lap over the lens by `level`. `margin` allows for the water's slope across the glass.
+const lip = .024
+export function lensCoverage(camera: PerspectiveCamera, level = 0, margin = lip) {
+  camera.updateMatrixWorld()
+  const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements
+  const y = camera.position.y - level - camera.near * m[9]
+  const span = camera.near * (Math.abs(m[1] / p[0]) + Math.abs(m[5] / p[5])) + margin
+  return MathUtils.clamp(.5 - y / (2 * span), 0, 1)
+}
+
 const screen = `
   varying vec2 v;
   varying vec3 ray;
@@ -20,128 +43,121 @@ const screen = `
     gl_Position=vec4(position.xy,1.,1.);
   }
 `
-const light = `
+const volume = `
   varying vec2 v;
-  uniform float clock, aspect;
+  varying vec3 ray;
+  uniform sampler2D below, sceneDepth, uCaustics;
+  uniform vec4 lens;
+  uniform vec3 origin, wreck, wreckNose;
+  uniform float clock, motion, fade, dunk;
+  ${lapShader}
+  ${mediumShader}
+  ${undersideShader}
   float hash(vec2 p){
     vec3 a=fract(p.xyx*.1031); a+=dot(a,a.yzx+33.33);
     return fract((a.x+a.y)*a.z);
   }
   float noise(vec2 p){
     vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-    return mix(mix(hash(i), hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
   }
-  // A few uneven openings in the waves cast broad shafts at different
-  // distances. Each layer moves with the viewing ray and the eye position.
-  float beam(vec3 p, vec2 centre, vec2 extent, float time) {
-    vec2 q=(p.xz+p.y*vec2(.22,.36)-centre)/extent;
-    float drift=noise(q*.85+time);
-    float r=length(q+vec2(.22,-.16)*(drift-.5));
-    return (1.-smoothstep(.08,1.25,r))*(.48+.52*drift);
+  // Where the sunlight that reaches a point came through the surface.
+  vec2 entryOf(vec3 p){ return p.xz-uSunBelow.xz/uSunBelow.y*p.y; }
+  // Soft shadow of the wreck, down along the sunlight.
+  float wreckShade(vec3 p){
+    vec3 d=p-wreck;
+    float drop=-d.y;
+    vec2 q=d.xz+uSunBelow.xz/uSunBelow.y*drop;
+    float along=dot(q,wreckNose.xz), across=dot(q,vec2(-wreckNose.z,wreckNose.x));
+    float soft=drop*.16;
+    float r=length(vec2(along/(6.5+soft),across/(3.8+soft)));
+    return 1.-.82*(1.-smoothstep(.55,1.25,r))*smoothstep(1.2,4.5,drop)*exp(-.035*drop);
   }
-  varying vec3 ray;
-  uniform vec3 origin;
-  void main(){
-    vec3 dir=normalize(ray);
-    vec3 eye=cameraPosition-origin;
-    float t=clock*.15;
-    float depth=max(0.,-eye.y);
-    float sky=smoothstep(-.8,.34,dir.y);
-    float fog=noise(dir.xz*3.+dir.y*1.8+eye.xz*.017);
-    vec3 c=mix(vec3(.001,.016,.037),vec3(.007,.235,.285),sky*sky*(.74+.35*fog));
-    vec3 path=dir/max(.55,length(dir.xz));
-    vec3 a=eye+path*21., b=eye+path*36., farPoint=eye+path*61.;
-    float shafts=beam(b,vec2(4.,-7.),vec2(9.,4.),t)
-      +.52*beam(farPoint,vec2(27.,11.),vec2(15.,6.),-t)
-      +.36*beam(a,vec2(-9.,5.),vec2(7.,3.),t);
-    // Distant sunlit water breaks into a few soft bands behind the
-    // nearer shafts. Their separation increases towards the dark water.
-    float fall=1.-v.y;
-    float u=((v.x-.36)*aspect-.33*fall)/(1.+.66*fall);
-    u+=.035*sin(eye.x*.08+eye.z*.05)+.015*noise(vec2(u*8.,t));
-    float gaps=.73*(1.-smoothstep(.006,.084,abs(u+.24)))
-      +.42*(1.-smoothstep(.0,.044,abs(u+.12)))
-      +.63*(1.-smoothstep(.01,.14,abs(u-.19)));
-    float haze=noise(vec2(u*31.+t,fall*.8+t))*.37+.63;
-    float radiance=pow(max(.0,1.+dir.y),2.5)*exp(-depth*.067);
-    c+=vec3(.094,.265,.25)*(shafts*.66+gaps*haze)*radiance;
-    // The wave normals break up the boundary of Snell's window. Grazing
-    // directions reflect deep water instead of showing a second sky.
-    vec2 q=eye.xz + dir.xz*max(.22,depth)/max(.08,dir.y);
-    float swell=noise(q*.33+vec2(t,-t));
-    vec2 slope=vec2(noise(q*1.6+swell+t),noise(q.yx*1.9-swell-t))-.5;
-    vec3 normal=normalize(vec3(.33*slope.x,1.,.33*slope.y));
-    float incidence=dot(dir,normal);
-    float windowLight=smoothstep(.615,.708,incidence);
-    float skyY=sqrt(max(0.,1.-1.33*1.33*(1.-incidence*incidence)));
-    vec3 skyLight=mix(vec3(.57,.85,1.),vec3(.16,.56,.93),skyY);
-    float sunPatch=pow(max(0.,dot(dir,normalize(vec3(.12,1.,.36)))),65.);
-    float mirror=smoothstep(.0,.32,dir.y);
-    c+=vec3(.026,.13,.15)*mirror*(.35+swell+.6*slope.y);
-    c=mix(c,skyLight+vec3(.9,1.,.91)*sunPatch,windowLight*.83);
-    c*=exp(-depth*vec3(.11,.059,.041))*(1.-.35*dot(v-.5,v-.5));
-    gl_FragColor=vec4(c,1.);
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`
-
-// Signed height on the actual near plane, including pitch, roll and FOV.
-// The map surface is level at y=0. Keep a few centimetres for the curved
-// edge of water on the lens and use the same bounds to skip dry/wet passes.
-const lip = .024
-export function lensCoverage(camera: PerspectiveCamera) {
-  camera.updateMatrixWorld()
-  const m = camera.matrixWorld.elements, p = camera.projectionMatrix.elements
-  const y = camera.position.y - camera.near * m[9]
-  const span = camera.near * (Math.abs(m[1] / p[0]) + Math.abs(m[5] / p[5])) + lip
-  return MathUtils.clamp(.5 - y / (2 * span), 0, 1)
-}
-
-const waterline = `
-  varying vec2 v;
-  varying vec3 ray;
-  uniform sampler2D below, sceneDepth;
-  uniform vec4 lens;
-  uniform float clock, motion, fade;
+  // Sunlight gathered by the waves into a net of bright lines, sharp near the surface.
+  float focusAt(vec2 q, float depth, float footprint){
+    vec2 flow=vec2(.33,.19)*uWaveTime;
+    float lod=max(0.,log2(max(footprint,.012*depth)*256./17.));
+    return min(textureLod(uCaustics,(q+flow)/17.,lod).r,textureLod(uCaustics,(q.yx*1.13-flow)/17.+.37,lod).r);
+  }
+  // The same light in the water itself: slow, broad openings with finer sheets inside.
+  float shaftAt(vec2 q){
+    vec2 flow=vec2(.33,.19)*uWaveTime;
+    float broad=textureLod(uCaustics,(q+flow*.6)/150.,3.6).r;
+    float sheet=min(textureLod(uCaustics,(q+flow)/46.,2.2).r,textureLod(uCaustics,(q.yx*1.13-flow)/39.+.37,2.2).r);
+    return smoothstep(.12,.36,broad)*smoothstep(.10,.36,sheet);
+  }
   void main() {
-    vec3 nearPoint=cameraPosition+ray*lens.x;
-    vec2 q=nearPoint.xz;
-    float wave=.009*sin(dot(q,vec2(11.,6.))+clock*2.4)
-              +.004*sin(dot(q,vec2(-17.,24.))-clock*3.1)
-              +.002*sin(dot(q,vec2(42.,-31.))+clock*4.);
-    float d=wave*motion-nearPoint.y;
-    float width=max(.0001,fwidth(d));
+    vec3 glass=cameraPosition+ray*lens.x;
+    float d=lapping(glass.xz-origin.xz,clock)-glass.y;
+    float width=max(.00001,fwidth(d));
     float px=d/width;
     if(px < -2.5) discard;
-    // A narrow dark meniscus with a highlight on its wet side. Bend only
-    // rays close to the edge, keeping the hull aligned across the split.
-    float rim=exp(-abs(px)*.48);
-    vec2 uv=v+motion*(vec2(sin(37.*v.y+clock*1.9),cos(29.*v.x-clock*1.6))*.0009
-                    +vec2(wave*.16,.004)*rim);
+    // A thick meniscus climbs the glass. It bends the picture close to its edge.
+    float rim=exp(-max(0.,d)/.0052), wet=max(0.,dunk);
+    float swirl=motion*(.0006+.0014*exp(-1.5*wet)*step(0.,dunk));
+    vec2 uv=v+swirl*vec2(sin(23.*v.y+clock*3.1+3.*sin(7.*v.x+clock)),cos(19.*v.x-clock*2.6+3.*sin(6.*v.y-clock)));
+    uv.y-=.022*rim*motion;
+    uv=clamp(uv,.001,.999);
+    vec3 dir=normalize(ray), eye=cameraPosition;
+    eye.y=min(eye.y,-.01);
+    float depth=-eye.y;
     vec4 source=texture2D(below,uv);
-    vec3 c=source.rgb;
     float z=texture2D(sceneDepth,uv).r;
-    // Only the hull needs extinction here. The seabed already fades into
-    // the light field and still writes depth at the far edge of the mesh.
-    if(z<1. && source.a>.5){
+    float pixel=2.*length(dFdy(dir));
+    float ceiling=dir.y>.004 ? depth/dir.y : 400.;
+    float range=min(ceiling,260.);
+    // Open water, closed off above by the surface.
+    vec3 open=scattered(depth,dir,range);
+    if(dir.y>.004 && ceiling<260.) open+=underside(eye,dir,ceiling,pixel)*exp(-uExtinction*ceiling);
+    vec3 c=open;
+    float reach=260.;
+    if(z<1. && source.a>.002){
       float path=lens.w/(2.*z-1.+lens.z)*length(ray);
-      vec3 dir=normalize(ray);
-      float elevation=smoothstep(-.65,.6,dir.y);
-      vec3 haze=mix(vec3(.002,.046,.068),vec3(.025,.235,.266),elevation);
-      haze*=exp(-max(0.,d)*vec3(.073,.033,.021));
-      vec3 transmit=exp(-vec3(.026,.011,.008)*path);
-      c=mix(haze,c,transmit);
+      vec3 p=eye+dir*path;
+      float under=max(0.,-p.y);
+      vec3 n=cross(dFdx(p),dFdy(p));
+      n*=sign(-dot(n,dir))/max(1e-6,length(n));
+      float lit=uSunlight*smoothstep(-.05,.75,dot(n,uSunBelow));
+      float shade=wreckShade(p);
+      float net=focusAt(entryOf(p),under,path*pixel);
+      float glow=lit*(2.9*net-.36)*exp(-.018*under)*(1.-smoothstep(30.,75.,path));
+      vec3 surface=source.rgb*exp(-uDaylight*under)*(1.+glow*shade)*mix(1.,shade,.35+.45*uSunlight);
+      c=surface*exp(-uExtinction*path)+scattered(depth,dir,path)*source.a+open*(1.-source.a);
+      reach=mix(reach,path,source.a);
     }
-    c*=1.-.58*rim;
-    c+=vec3(.11,.21,.22)*exp(-abs(px-2.6)*1.25);
-    // Fade after depth shading so the bed keeps its alpha tag throughout.
-    c=mix(c,vec3(.002,.035,.062),fade);
+    #if SHAFTS > 0
+      if(uSunlight>.01){
+        // March through the lit water in front of whatever the ray meets.
+        float far=min(reach,64.), jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+clock*7.3);
+        float sum=0., mirrored=.8*(1.-smoothstep(.45,.75,dir.y));
+        for(int i=0;i<SHAFTS;i++){
+          float a=(float(i)+jitter)/float(SHAFTS), b=a*a*far, stretch=2.*a*far/float(SHAFTS);
+          vec3 p=eye+dir*b;
+          // Past the surface the ray sees the shafts again, in the mirror.
+          float seen=b<ceiling ? 1. : mirrored;
+          p.y=-abs(p.y);
+          sum+=seen*shaftAt(entryOf(p))*wreckShade(p)*exp(-.042*b+.034*p.y)*stretch*smoothstep(0.,1.5,b);
+        }
+        float mu=max(0.,dot(dir,uSunBelow));
+        // Water scatters mostly forwards: the shafts burn brightest towards the sun.
+        c+=vec3(.30,.78,.90)*uSunlight*uLight*sum*(.0085+.066*pow(mu,4.));
+      }
+    #endif
+    // Foam beads ride the line while the glass is half wet.
+    float bead=noise(vec2(dot(glass.xz-origin.xz,vec2(37.,41.)),clock*1.3));
+    c*=1.-.62*rim*(1.-.5*bead);
+    c+=vec3(.20,.30,.32)*skyLevel()*exp(-abs(d-.0075)/.0016)*(.5+bead);
+    c*=1.-.22*dot(v-.5,v-.5);
+    // The picture closes in before a match respawn, or behind the menu.
+    c=mix(c,bodyColor()*.03,fade);
     gl_FragColor=vec4(c,smoothstep(-2.5,-.2,px));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
   }`
 
-export function createUnderwater(model: Group) {
+const samples = 4
+/** `weather`: the flight's shared uniforms (FlightWeather), so both sides of the surface agree. */
+export function createUnderwater(model: Group, weather: Record<string, IUniform>) {
   const scene = new Scene()
   // Clip the submerged copy against the map's world-space surface, independent
   // of how much of the lens is wet. The air view shares the original materials.
@@ -163,88 +179,123 @@ export function createUnderwater(model: Group) {
     if (!(node instanceof Mesh)) return
     node.material = Array.isArray(node.material) ? node.material.map(submergedMaterial) : submergedMaterial(node.material)
   })
-  const sun = new DirectionalLight(0xc9ffff, 3.2)
-  scene.add(model, new HemisphereLight(0xbceafa, 0x5894aa, 2.45), sun, sun.target)
-  const clock = { value: 0 }, aspect = { value: 1 }, fade = { value: 0 }
-  const plane = new PlaneGeometry(2, 2)
-  const backdrop = new Mesh(plane, new ShaderMaterial({
-    uniforms: { clock, aspect, origin: { value: scene.position } }, vertexShader: screen, fragmentShader: light, depthWrite: false,
-  }))
-  backdrop.frustumCulled = false
-  backdrop.renderOrder = -1
-  const bed = createSeabed(clock, model.position)
+  // The water takes the reds out later, so the light down here starts nearly white.
+  const sun = new DirectionalLight(0xfff6e4, 3.2), sky = new HemisphereLight(0xd8f1ff, 0x6f97a3, 2.2)
+  sun.position.copy(sunBelow).multiplyScalar(40)
+  scene.add(model, sky, sun, sun.target)
+
+  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples })
+  target.depthTexture = new DepthTexture(1, 1, UnsignedIntType)
+  const medium = mediumUniforms()
+  const shared = {
+    ...weather, ...medium,
+    clock: { value: 0 }, origin: { value: scene.position }, lens: { value: new Vector4() }, uLap: { value: 0 }, fade: { value: 0 },
+    sceneDepth: { value: target.depthTexture },
+  }
+  const { clock, lens, uLap, fade } = shared
+  const bed = createSeabed(shared)
+  const reef = createReef(clock)
   // Nearby karsts continue below the surface down to the bed.
   const rocks = submergedKarsts(surface)
-  scene.add(backdrop, bed.mesh, rocks.group)
+  scene.add(bed.mesh, reef.group, rocks.group)
 
-  const random = randomStream(381)
-  const seeds = new Float32Array(1150 * 3)
-  for (let i = 0; i < seeds.length; i++) seeds[i] = random.next()
-  const particles = new BufferGeometry()
-  particles.setAttribute('position', new Float32BufferAttribute(seeds, 3))
-  const bubbles = new Points(particles, new ShaderMaterial({
-    transparent: true, depthWrite: false, uniforms: { clock, centre: { value: model.position } },
-    vertexShader: `
-      uniform float clock; uniform vec3 centre;
-      varying float alpha, bubble;
-      void main(){
-        vec3 s=position;
-        bubble=step(.62,s.z);
-        float age=fract(s.y+clock*(.19+.09*s.x));
-        float a=s.x*6.283;
-        vec3 p=(s-.5)*vec3(42.,30.,42.);
-        p.y+=clock*.32-8.;
-        if(bubble>.5){
-          p=centre+vec3(cos(a)*(1.+10.*(s.z-.62)+age*2.),age*29.,sin(a)*4.);
-          p.x+=.46*sin(5.*age+clock+s.y*23.);
-        }
-        vec4 view=modelViewMatrix*vec4(p,1.);
-        gl_Position=projectionMatrix*view;
-        gl_PointSize=clamp((bubble>.5 ? 41.+142.*pow(s.y,5.) : 19.)/max(1.,-view.z),1.,14.);
-        alpha=(bubble>.5 ? (1.-age)*.77 : .26)*smoothstep(0.,5.,-view.z)*(1.-smoothstep(-2.,.2,p.y));
-      }`,
-    fragmentShader: `
-      varying float alpha, bubble;
-      void main(){
-        vec2 p=gl_PointCoord*2.-1.;
-        float r=length(p);
-        float shell=.1+.65*smoothstep(.45,.88,r)+.8*exp(-22.*dot(p+.39,p+.39));
-        gl_FragColor=vec4(.72,.96,1.,alpha*(1.-smoothstep(.7,1.,r))*mix(1.,shell,bubble));
-      }`,
-  }))
-  bubbles.frustumCulled = false
-  scene.add(bubbles)
-  const size = new Vector2()
-  const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthTexture: new DepthTexture(1, 1) })
   const overlay = new Scene()
-  const lens = { value: new Vector4() }, motion = { value: 1 }
+  const bubbles = createBubbles(shared, model.position)
+  const { dunk, screenSize } = bubbles.uniforms
+  const motion = { value: 1 }, wreck = { value: new Vector3() }, splash = { value: new Vector4() }
+  const plane = new PlaneGeometry(2, 2)
   const line = new Mesh(plane, new ShaderMaterial({
-    uniforms: { clock, lens, motion, fade, below: { value: target.texture }, sceneDepth: { value: target.depthTexture } },
-    vertexShader: screen, fragmentShader: waterline, transparent: true, depthWrite: false, depthTest: false,
+    defines: { SHAFTS: 14 },
+    uniforms: { ...shared, motion, wreck, wreckNose: bubbles.uniforms.wreckNose, dunk, uSplash: splash, below: { value: target.texture } },
+    vertexShader: screen, fragmentShader: volume, transparent: true, depthWrite: false, depthTest: false,
   }))
   line.frustumCulled = false
-  overlay.add(line)
+  overlay.add(line, bubbles.points)
+  let quality: EffectQuality | undefined, warmed = false
+  let level = 0, margin = lip, dunkedAt = -1, shot: WaterImpact | undefined
   return {
     scene, active: false, coverage: 0,
     clear() {
       this.active = false
       this.coverage = 0
+      shot = undefined
+      dunkedAt = dunk.value = -1
+    },
+    setQuality(water: EffectQuality, antialias: boolean) {
+      const count = antialias ? samples : 0
+      if (target.samples !== count) {
+        target.samples = count
+        target.dispose()
+      }
+      if (water === quality) return
+      quality = water
+      const steps = water === 'high' ? 14 : water === 'low' ? 7 : 0
+      if (line.material.defines.SHAFTS !== steps) {
+        line.material.defines.SHAFTS = steps
+        line.material.needsUpdate = true
+      }
+      bubbles.uniforms.share.value = water === 'high' ? 1 : .45
     },
     update(hit: WaterImpact, aircraft: Group, now: number, camera: PerspectiveCamera, reduced: boolean) {
-      this.coverage = lensCoverage(camera)
+      if (shot !== hit) {
+        shot = hit
+        dunkedAt = -1
+        setMedium(medium, hit.terrain, hit.end)
+      }
+      const seconds = clock.value = now - hit.start
       motion.value = reduced ? .2 : 1
+      // Waves slap the glass harder in rough weather. The water is still level at the splash itself,
+      // where the lens may already be in it.
+      uLap.value = (reduced ? .01 : .065 + .15 * (weather.uWaveHeight?.value ?? 0)) * MathUtils.smoothstep(seconds, .2, 1.4)
+      scene.position.copy(hit.end)
+      level = lapLevel(camera.position.x - hit.end.x, camera.position.z - hit.end.z, seconds, uLap.value)
+      margin = lip + .85 * uLap.value
+      this.coverage = lensCoverage(camera, level, margin)
       this.active = true
-      clock.value = now - hit.start
-      aspect.value = camera.aspect
-      fade.value = MathUtils.smoothstep(clock.value / hit.duration, .88, 1) * .91
+      if (this.coverage < .2) dunkedAt = -1
+      else if (this.coverage > .6 && dunkedAt < 0) {
+        dunkedAt = seconds
+        bubbles.uniforms.dunkAt.value.copy(camera.position)
+      }
+      dunk.value = dunkedAt < 0 ? -1 : seconds - dunkedAt
+      const left = hit.duration - seconds
+      fade.value = (hit.match ? .94 : .55) * (1 - MathUtils.smoothstep(left, 0, hit.match ? .55 : 1.1))
+
       model.position.copy(aircraft.position).sub(hit.end)
       model.quaternion.copy(aircraft.quaternion)
-      scene.position.copy(hit.end)
+      wreck.value.copy(aircraft.position)
+      const nose = bubbles.uniforms.wreckNose.value.set(1, 0, 0).applyQuaternion(aircraft.quaternion)
+      const flat = Math.hypot(nose.x, nose.z)
+      if (flat > .05) nose.multiplyScalar(1 / flat)
+      bubbles.uniforms.wreckFall.value = 2 * MathUtils.smoothstep(seconds, 1, 4)
+      bubbles.uniforms.entry.value.copy(hit.origin).setY(0)
+      bubbles.uniforms.depthOfEntry.value = Math.min(.6 * hit.depth, 3.2 + 6 * hit.severity)
+      splash.value.set(hit.origin.x, hit.origin.z, Math.max(0, seconds), Math.exp(-.34 * Math.max(0, seconds)))
       bed.update(hit)
       rocks.update(hit.terrain, hit.end)
-      sun.position.copy(hit.side).multiplyScalar(-15).setY(18)
-      sun.intensity = 3.2 * Math.exp(.045 * Math.min(0, model.position.y))
-      backdrop.visible = bubbles.visible = this.coverage > 0
+      reef.update(hit, quality === 'high' ? 1 : .45)
+      bubbles.points.visible = this.coverage > 0
+    },
+    /** Compile everything during loading, not on the frame the lens goes under. */
+    warm(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+      if (warmed) return
+      warmed = true
+      const previous = renderer.getRenderTarget(), clipping = renderer.localClippingEnabled, auto = renderer.autoClear
+      try {
+        // In the air every pixel of this pass is discarded, but drawing it makes the driver build the pipeline.
+        renderer.autoClear = false
+        bubbles.points.visible = true
+        renderer.render(overlay, camera)
+        renderer.autoClear = auto
+        target.setSize(8, 8)
+        renderer.setRenderTarget(target)
+        renderer.localClippingEnabled = true
+        renderer.render(scene, camera)
+      } finally {
+        renderer.autoClear = auto
+        renderer.localClippingEnabled = clipping
+        renderer.setRenderTarget(previous)
+      }
     },
     cross(renderer: WebGLRenderer, camera: PerspectiveCamera, transmission: ReturnType<typeof transmissionUniforms>, drawAir?: () => void) {
       const { uHullView, uHullColor, uHullDepth } = transmission
@@ -252,6 +303,12 @@ export function createUnderwater(model: Group) {
       const previous = renderer.getRenderTarget(), auto = renderer.autoClear
       renderer.getDrawingBufferSize(size)
       target.setSize(size.x, size.y)
+      screenSize.value.copy(size)
+      const light = daylight(weather)
+      sun.intensity = 3.2 * light.sun
+      sky.intensity = 2.2 * light.sky
+      // From well above, waves stand clear of sea level. Keep the hull behind their crests.
+      surface.constant = this.coverage > 0 ? 0 : 2.2 * (weather.uWaveHeight?.value ?? 0) * MathUtils.smoothstep(y, 1, 4)
       try {
         // The same pass supplies the aircraft behind the surface and the
         // full underwater image while the lens straddles the waterline.
@@ -266,8 +323,10 @@ export function createUnderwater(model: Group) {
           uHullView.value.set(1 / size.x, 1 / size.y, projection[10], projection[14])
           uHullColor.value = target.texture
           uHullDepth.value = target.depthTexture
-          // Keep the air-side surface just beyond the near clip at the lip.
-          camera.position.y = this.coverage > 0 ? Math.max(.002, y + lip) : y
+          // The drawn sea is level near the lens, but the lapping water is not. Ride the air view on it, so the
+          // sea starts right behind the line, and ease that in before the lens is wet.
+          const near = 1 - MathUtils.smoothstep(y, .45, 1.5)
+          camera.position.y = Math.max(near ? .002 : y, y + near * (margin - level))
           camera.updateMatrixWorld()
           drawAir()
           camera.position.y = y
@@ -276,6 +335,7 @@ export function createUnderwater(model: Group) {
         if (this.coverage > 0) {
           renderer.autoClear = this.coverage === 1
           lens.value.set(camera.near, 0, projection[10], projection[14])
+          bubbles.uniforms.lensScale.value.set(1 / projection[0], 1 / projection[5])
           renderer.render(overlay, camera)
         }
       } finally {
@@ -289,15 +349,15 @@ export function createUnderwater(model: Group) {
     },
     dispose() {
       bed.dispose()
+      reef.dispose()
       rocks.dispose()
+      bubbles.dispose()
       target.dispose()
       line.material.dispose()
       materials.forEach(m => m.dispose())
       plane.dispose()
-      backdrop.material.dispose()
-      particles.dispose()
-      bubbles.material.dispose()
     },
   }
 }
+const size = new Vector2()
 export type UnderwaterView = ReturnType<typeof createUnderwater>

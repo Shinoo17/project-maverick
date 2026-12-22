@@ -1,6 +1,8 @@
 import { transmissionUniforms } from '../water/transmission'
 import { WeatherWaves } from '../water/waves'
 import { rippleUniforms } from '../water/ripples'
+import { SUN_POSITION } from './sun'
+import { causticTexture } from '../water/shallows'
 import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Vector3, type PerspectiveCamera } from 'three'
 import { WeatherSystem, type WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { GraphicsSettings } from '../graphicsSettings'
@@ -10,8 +12,7 @@ import { RainGlass } from './RainGlass'
 import { rainParameters } from './rainConfig'
 import { createRain } from './rain'
 
-// The same light direction as the range's projected shadows and the vapor shader.
-export const SUN_POSITION = [100, 600, 300] as const
+export { SUN_POSITION }
 const sun = new Vector3(...SUN_POSITION).normalize()
 const clearHaze = new Color('#c4d4de'), cloudHaze = new Color('#a9b6c1')
 const rainHaze = new Color('#8194a3'), stormHaze = new Color('#565f69')
@@ -30,8 +31,9 @@ export class FlightWeather {
   readonly waves = new WeatherWaves()
   readonly ripples = rippleUniforms()
   readonly transmission = transmissionUniforms()
+  private readonly caustics = causticTexture()
   readonly uniforms = {
-    ...this.waves.uniforms, ...this.ripples, ...this.transmission,
+    ...this.waves.uniforms, ...this.ripples, ...this.transmission, uCaustics: { value: this.caustics },
     uLinearSky: this.glass.linearSky, uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
     uSeconds: { value: 0 }, uCover: { value: 0 },
     uLight: { value: 1 }, uSunlight: { value: 1 }, uFlash: { value: 0 },
@@ -42,6 +44,7 @@ export class FlightWeather {
   private start = 0
   private last = 0
   private speed = 0
+  /** Rain drift towards the right of the view, m/s. */
   private crossWind = 0
 
   constructor(private readonly clearDensity = .00016) {
@@ -66,7 +69,8 @@ export class FlightWeather {
     }
     const dt = Math.max(0, clock - this.last)
     this.last = clock
-    const { cover, rain: amount, storm } = this.system.sample(clock - this.start)
+    const conditions = this.system.sample(clock - this.start)
+    const { cover, rain: amount, storm } = conditions
     // Preserve the range's lighting curve separately from rainny's shared intensity.
     const rain = .58 * amount + .42 * storm
     this.air.humidity = flatRangeAtmosphere.humidity + .065 * cover + .075 * rain
@@ -83,7 +87,8 @@ export class FlightWeather {
     u.uDensity.value = this.fog.density
     u.zenith.value.copy(clearSky).lerp(cloudSky, cover).lerp(stormSky, rain)
     u.uCover.value = cover
-    this.waves.update(amount, storm, dt, reset)
+    // A sunken camera draws no landscape, so there is room for real waves on the surface above it.
+    this.waves.update(conditions, dt, reset, graphics.waterEffects === 'high' || camera.position.y < -.6)
     u.uLight.value = light
     u.uFlash.value = flash
     u.uSunlight.value = sunlight
@@ -91,8 +96,9 @@ export class FlightWeather {
 
     // example/rainny/js/World.js and main.js, driven by the flight clock.
     this.speed += (velocity.length() - this.speed) * Math.min(1, dt * 1.5)
-    const wind = .45 * Math.sin(clock * .23) + .3 * Math.sin(clock * .71 + 2)
-    this.crossWind += (wind - this.crossWind) * Math.min(1, dt * 2)
+    const [rightX, , rightZ] = camera.matrixWorld.elements
+    const gust = 1 + .3 * Math.sin(clock * .23) + .2 * Math.sin(clock * .71 + 2)
+    this.crossWind += (this.waves.wind.across({ x: rightX, z: rightZ }) * gust - this.crossWind) * Math.min(1, dt * 2)
     const streaks = this.rain
     const frame = rainParameters(amount, amount > 0 ? storm / amount : 0, this.speed)
     const detail = graphics.rain === 'high' ? 1 : graphics.rain === 'low' ? .4 : 0
@@ -101,8 +107,8 @@ export class FlightWeather {
     const uniforms = streaks.material.uniforms
     uniforms.uTravel.value += this.speed * dt
     uniforms.uFallT.value += 9 * dt
-    uniforms.uWindT.value += this.crossWind * 6 * dt
-    uniforms.uVel.value.set(this.crossWind * 6, -9, this.speed + .5)
+    uniforms.uWindT.value += this.crossWind * dt
+    uniforms.uVel.value.set(this.crossWind, -9, this.speed + .5)
     uniforms.uFlash.value = flash
     uniforms.uWeather.value = Math.pow(frame.weatherMix, .4)
     if (graphics.screenDrops) {
@@ -125,6 +131,7 @@ export class FlightWeather {
 
   dispose() {
     this.waves.dispose()
+    this.caustics.dispose()
     this.glass.dispose()
     this.rain.geometry.dispose()
     this.rain.material.dispose()

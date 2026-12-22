@@ -2,6 +2,7 @@
 // The outer rings return to sea level before the static map takes over.
 import { BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, RGBAFormat, ShaderMaterial, Vector3 } from 'three'
 import { oceanSize } from './OceanSim'
+import { basinShader } from './basin'
 
 const radius = 620
 const maxAltitude = 300
@@ -91,6 +92,7 @@ vec4 waveZone(vec2 p) {
 // Leave a strip wider than each shader's shoreline noise on the original
 // map. Both meshes meet on a flat strip, including the outermost ring.
 const boundsShader = /* glsl */ `
+${basinShader}
 uniform float uWaveEdge;
 float waveMargin(vec2 p, vec4 zone) {
   #ifdef CRIMSON
@@ -140,9 +142,10 @@ void main() {
   float margin = waveMargin(p, waveZone(p));
   float blend = smoothstep(5.,55.,margin) * (1.-smoothstep(310.,560.,r))
               * (1.-smoothstep(160.,${maxAltitude.toFixed(1)},cameraPosition.y));
-  // Keep a dry pocket around a low lens. During the sinking shot the hull
-  // pass clips at sea level, so taper the nearby mesh back into that plane.
-  blend *= smoothstep(1., uHullView.x > 0. ? 55. : 13., r);
+  // Keep a dry pocket around a low lens. In the sinking shot the lens meets a level sea.
+  // As the lens settles towards the surface, calm a wider patch around it.
+  float low = uHullView.x > 0. ? 1.-smoothstep(1.2,5.5,cameraPosition.y) : 0.;
+  blend *= mix(smoothstep(1., 13., r), smoothstep(2., 46., r), low);
   // Contact and spray use sea level. Soften the water directly underneath
   // the skimming aircraft, independently of the wake graphics setting.
   blend *= max(smoothstep(2.,9.,uWaveAircraft.y),
@@ -151,8 +154,9 @@ void main() {
   if(blend > 0.) {
     float cell = max(.14, r * uGridStep);
     vec3 lod = max(vec3(0.), log2(cell * ${oceanSize.toFixed(1)} / uWaveLength) + .65);
-    d = textureLod(uDisp0, p / uWaveLength.x, lod.x).xyz
-      + textureLod(uDisp1, p / uWaveLength.y, lod.y).xyz
+    vec3 share = waveShare(p);
+    d = textureLod(uDisp0, p / uWaveLength.x, lod.x).xyz * share.x
+      + textureLod(uDisp1, p / uWaveLength.y, lod.y).xyz * share.y
       + textureLod(uDisp2, p / uWaveLength.z, lod.z).xyz;
   }
   vWaveCoord = vec3(p, blend);
