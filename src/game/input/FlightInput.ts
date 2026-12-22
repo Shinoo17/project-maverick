@@ -540,7 +540,9 @@ export class FlightInput {
       if (this.mouse.closeFollow) followTarget(this.instructor, aim, pose, target, mount, dt)
       else this.instructor.following = 0
     }
-    mixer.step(this.aircraft, dt, fcs ? { mode: fcs.mode, wHigh: fcs.wHigh } : { mode: psm ? 'PSM' : 'NORMAL', wHigh: 1 })
+    // Under a level camera the PSM virtual stick goes by the screen; Aircraft lock rolls with the jet.
+    mixer.stickView = this.levelView ? this.view : null
+    mixer.step(this.aircraft, dt, fcs ? { mode: fcs.mode, wHigh: fcs.wHigh, sigma: pose.arcadeFlight!.model.air.sigma } : { mode: psm ? 'PSM' : 'NORMAL', wHigh: 1 })
     // After the mixer's syncs and limits, which follow the jet and are not the aim's own turn.
     settleAim(this.instructor, aim)
   }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { flightAttitude, burnerStatus, flightWarning, holdWarning, warningSeverity, ADVISORY_HOLD_MS } from '../src/features/flight/telemetry'
-import { aoaBracket, createGlassPainter, glassLayout, projectRung, projectVelocityMarker, regimeFlag, regimeTone, wingTilt } from '../src/features/flight/hudPainter'
+import { aoaBracket, createGlassPainter, glassLayout, projectRung, projectVelocityMarker, regimeTone, wingTilt } from '../src/features/flight/hudPainter'
 import { glassState } from '../src/features/flight/FlightInstruments'
 import { arcadeSpeed } from '../src/game/flight/speed'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
@@ -342,14 +342,12 @@ describe('Phase 7 regime tone, AoA bracket and advisories', () => {
     const state = aircraft(), camera = new PerspectiveCamera(), profile = getFlightProfile(state.aircraftId)
     const read = () => glassState({ camera, state, position: state.position, orientation: state.orientation, velocity: state.velocity })
     expect(read().regime).toBe('NORMAL')
-    expect(regimeFlag('NORMAL')).toBe('')
     expect(read().alphaNormal).toBe(profile.aero.alphaNormalDeg)
     expect(read().alphaMax).toBe(profile.aero.maxControllableAlphaDeg)
     state.intent.activity = 1; state.orientation = pose(0, 45)
     const drift = read()
     expect(drift.regime).not.toBe('NORMAL')
     expect(drift.incidence).toBeCloseTo(45, 0)
-    expect(regimeFlag(drift.regime)).not.toBe('')
     // One phosphor family: every tone is the same green, only brightness moves.
     for (const regime of ['NORMAL', 'HIGH_AOA', 'POST_STALL', 'RECOVERING', 'DEPARTED'] as const) expect(regimeTone(regime)).toMatch(/^rgba\((98|122), 255, (132|151), /)
   })

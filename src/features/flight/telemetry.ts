@@ -27,6 +27,13 @@ export function flightWarning(state: AircraftState | null) {
       !hardImpact(state.orientation, v.y) && waterAt(state, x, z) && waterAt(state, x + v.x, z + v.z)) return null
   if (y < 100 + terrain) return 'lowAltitude'
   const flight = readFlight(state), label = flight.regime
+  // The arcade core: only a real stall is warned of, the wing short of the lift to carry the jet.
+  // PSM and the recovery from it are the pilot's own doing and get no plate (owner 2026-12-23).
+  if (state.arcadeFlight) {
+    const { model, fcs } = state.arcadeFlight
+    if (model.stalled && fcs.mode === 'NORMAL') return 'hudStall'
+    return flight.airspeed < 60 && flight.highAoa === 0 && fcs.mode === 'NORMAL' ? 'hudLowEnergy' : null
+  }
   // Phase 4.5 treats active high-AoA input (including roll) as intentional drift,
   // even at full separation. Distinguishing a pilot fighting departure needs Phase 5 recovery signals.
   if (label === 'HIGH_AOA' || label === 'POST_STALL') return null

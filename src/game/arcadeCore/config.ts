@@ -143,6 +143,12 @@ export const PSM = {
     captureGain: 3,
     /** That plane follows the flight path in NORMAL, and in ARMED while the pitch rate is under this (deg/s). */
     capturePlaneRateDeg: 5,
+    /**
+     * This project's: a pull begun with w under `pullMinW` (about 750 km/h and faster) stays on the
+     * normal limits however much speed it bleeds, until the stick is back under `pullStick`.
+     */
+    pullMinW: 0.1,
+    pullStick: 0.05,
   },
 
   /**

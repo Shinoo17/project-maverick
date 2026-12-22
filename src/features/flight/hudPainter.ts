@@ -122,7 +122,7 @@ export interface GlassState {
   highG: boolean
   /** Any high-AoA regime (HIGH_AOA, POST_STALL or RECOVERING). */
   psm: boolean
-  /** Continuous-envelope label; sets the regime tone and flag. Presentation only. */
+  /** Continuous-envelope label; sets the regime tone (never written out: only a stall is warned of). Presentation only. */
   regime: EnvelopeLabel
   /** Nose/path incidence and the airframe's authored alpha marks, in degrees. */
   incidence: number
@@ -155,11 +155,7 @@ the alert green; recovery sits between. Only terrain and the boundary blink (fli
 const REGIME_TONE: Record<EnvelopeLabel, string> = {
   NORMAL: HUD_GREEN_DIM, HIGH_AOA: HUD_GREEN, POST_STALL: HUD_GREEN_ALERT, RECOVERING: HUD_GREEN_CAUTION, DEPARTED: HUD_GREEN_ALERT,
 }
-const REGIME_FLAG: Record<EnvelopeLabel, string> = {
-  NORMAL: '', HIGH_AOA: 'HI AOA', POST_STALL: 'POST STALL', RECOVERING: 'RECOVER', DEPARTED: 'DEPART',
-}
 export const regimeTone = (regime: EnvelopeLabel) => REGIME_TONE[regime]
-export const regimeFlag = (regime: EnvelopeLabel) => REGIME_FLAG[regime]
 
 /*
 AoA bracket, screen-fixed just inboard of the speed tape so it never chases the FPM off screen.
@@ -697,8 +693,7 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
     const attitudeRow = layout.tight ? second + 21 : first
     text(`PITCH ${pitch}°   BANK ${bank}°`, right, attitudeRow, display(12), HUD_GREEN_DIM, align)
     const aoaRow = layout.tight ? attitudeRow + 40 : layout.compact ? second + 80 : second
-    const regime = regimeFlag(state.regime)
-    const flags = `${regime ? `   ${regime}` : ''}${state.highG ? '   HI-G' : ''}${state.airbrake ? '   BRAKE' : ''}${state.gear === null || state.gear <= 0 ? '' : state.gear >= 1 ? '   GEAR DN' : '   GEAR TRN'}`
+    const flags = `${state.highG ? '   HI-G' : ''}${state.airbrake ? '   BRAKE' : ''}${state.gear === null || state.gear <= 0 ? '' : state.gear >= 1 ? '   GEAR DN' : '   GEAR TRN'}`
     text(`α ${aoa}°   ${g}G${live ? flags : ''}`, right, aoaRow, display(12), aoaColor, align)
 
     // Distance to the training boundary: this range has no tacmap to carry it.

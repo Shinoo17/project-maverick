@@ -22,8 +22,10 @@ export interface ArcadeFcsData {
   sinceRelease: number;
   releaseDir: [number, number, number];
   releaseSigma: number;
-  /** Optional: snapshots from before it was added read as false. */
+  /** Optional: snapshots from before they were added read as false. */
   aligned?: boolean;
+  shut?: boolean;
+  pulling?: boolean;
 }
 
 /**
@@ -98,6 +100,15 @@ export class Fcs implements ControlState {
    * speed and otherwise never handed the mouse back without the afterburner.
    */
   private aligned = false;
+  /**
+   * This project's (not in the example): the pull (or pedal) held now began too fast for PSM, so
+   * the ceiling stays shut until the stick is eased back or the key pressed again. In the example
+   * it opened by itself as the held pull bled the speed off: from the 828 km/h cruise the nose sat
+   * on the limit for ~2 s and then went over into a flip nobody had asked for (2026-12-23).
+   */
+  private shut = false;
+  /** The stick was off centre with the PSM key held on the last step. */
+  private pulling = false;
 
   /** Call once per fixed step, after the control mixer. */
   step(input: ControlState, fm: FlightModel): void {
@@ -108,6 +119,11 @@ export class Fcs implements ControlState {
 
     this.w = wCurve(v);
     this.wHigh = v * 3.6 <= PSM.wPeakKmh ? 1 : this.w;
+    const pulling = input.psm && Math.max(Math.abs(input.pitch), Math.abs(input.yaw)) > L.pullStick;
+    if (!pulling) this.shut = false;
+    else if (!this.pulling) this.shut = this.wHigh < L.pullMinW;
+    this.pulling = pulling;
+    if (this.shut) this.wHigh = 0;
     const wLow = v * 3.6 >= PSM.wPeakKmh ? 1 : this.w;
     if (this.mode === 'NORMAL') this.boost = 0;
     else if (this.mode === 'ARMED') this.boost = Math.min(wLow, this.wHigh);
@@ -318,7 +334,7 @@ export class Fcs implements ControlState {
       recoveryDir: this.recoveryDir.toArray(), capture: this.capture, planeGamma: this.planeGamma,
       alignTimer: this.alignTimer, alignDir: this.alignDir.toArray(),
       sinceRelease: this.sinceRelease, releaseDir: this.releaseDir.toArray(), releaseSigma: this.releaseSigma,
-      aligned: this.aligned,
+      aligned: this.aligned, shut: this.shut, pulling: this.pulling,
     };
   }
 
@@ -327,7 +343,7 @@ export class Fcs implements ControlState {
     this.recoveryDir.fromArray(d.recoveryDir); this.capture = d.capture; this.planeGamma = d.planeGamma;
     this.alignTimer = d.alignTimer; this.alignDir.fromArray(d.alignDir);
     this.sinceRelease = d.sinceRelease; this.releaseDir.fromArray(d.releaseDir); this.releaseSigma = d.releaseSigma;
-    this.aligned = d.aligned ?? false;
+    this.aligned = d.aligned ?? false; this.shut = d.shut ?? false; this.pulling = d.pulling ?? false;
   }
 
   reset(): void {
@@ -340,6 +356,7 @@ export class Fcs implements ControlState {
     this.planeGamma = 0;
     this.alignTimer = 0;
     this.aligned = false;
+    this.shut = this.pulling = false;
     this.sinceRelease = Infinity;
   }
 }

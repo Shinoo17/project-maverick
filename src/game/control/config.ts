@@ -79,8 +79,16 @@ export const MOUSE = {
    * Virtual stick with the PSM key held: the cursor's place on the whole
    * screen is the stick (centre = 0, screen edge = full, per axis). Dead zone
    * at centre (share of full) and the response curve exponent after it.
+   *
+   * This project's: under a level camera the stick is read along the screen (ControlMixer
+   * `stickBank`). `bankRate` (1/s): how fast it follows the jet's bank; `bankFadeDeg`: the range of
+   * σ (deg) over which it stops following and keeps the last bank; `rollAssist`: roll stick, at
+   * full hand across the wings, that turns the canopy toward the hand (0 = none), faded in over `rollFromDeg` of bank, less
+   * `rollDamping` × the share of the full roll rate already on;
+   * `pullGate`: how much of the pull waits for that roll (exponent on the cosine between the two,
+   * 0 = none of it).
    */
-  psmStick: { deadzone: 0.05, curve: 1.5 },
+  psmStick: { deadzone: 0.05, curve: 1.5, bankRate: 20, bankFadeDeg: [35, 60] as [number, number], rollAssist: 3, rollDamping: 0.6, rollFromDeg: [10, 35] as [number, number], pullGate: 2 },
 
   /**
    * Turn strategy blends on aim error: below `directDeg` the nose is moved
@@ -209,7 +217,9 @@ export const CAMERA = {
    *     how far the target is beyond it (soft zone), so there is no step at the edge. A gun
    *     lock shrinks the box to nothing, so the view settles on the lead;
    *   - `leashDeg`: last resort, never further than this off the target (the screen boxes of
-   *     `composer` are the real edge).
+   *     `composer` are the real edge). Let go while the view leads round to the RECOVERY target
+   *     (`psmPath.leadIn`), a swing of up to 180° the spring makes by itself: the leash caught it
+   *     half way and took the view from 115 to 191°/s in a frame (4,540°/s², 2026-12-23).
    * `composer` (C2): hard limits on screen, after the spring, in every mode. The reticle (the
    * mouse aim) is kept inside `reticleBox`, and then the jet inside `jetBox` (fractions of the
    * half-screen; the jet wins when both cannot fit). Only reaching an edge turns the view at the

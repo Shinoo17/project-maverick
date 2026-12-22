@@ -3,6 +3,7 @@ import { DEG2RAD, MOUSE, type FcsMode } from './config';
 import { AimController } from './AimController';
 import type { ControlAircraft } from './controlAircraft';
 import type { ControlState, FlightControls } from './ControlAxes';
+import { leveled } from './levelView';
 import { MouseAim, type AimView } from './MouseAim';
 
 export type InputMode = 'mouse' | 'keyboard';
@@ -64,6 +65,16 @@ export class ControlMixer implements ControlState {
   /** The PSM key is held, so mouse movement drives `stick` instead of the aim. */
   stickMode = false;
   /**
+   * This project's (not in the example): the view the hand sees, set by FlightInput while the
+   * camera keeps a level horizon (Aim lock, Horizon lock); null in Aircraft lock, which rolls with
+   * the jet. With it the virtual stick is read along the screen, not along the body: hand up is
+   * nose up on screen whatever the bank. The example flew it in body axes, 37° off the hand at
+   * 45° of bank and 78° at 90° (measured 2026-12-23).
+   */
+  stickView: Camera | null = null;
+  /** The jet's bank as the hand sees it (rad, right wing down positive): what the stick is turned by. */
+  stickBank = 0;
+  /**
    * This project's (not in the example): the hand has moved the aim since RECOVERY began, so the
    * aim stops riding on the nose and the hand-back flies to where the player points. The example
    * synced the aim to the nose all through RECOVERY and threw the hand's motion away.
@@ -90,6 +101,9 @@ export class ControlMixer implements ControlState {
   private readonly manual: FlightControls;
   private readonly _nose = new Vector3();
   private readonly _p = new Vector3();
+  private readonly _right = new Vector3();
+  private readonly _up = new Vector3();
+  private readonly _lim = new Vector3();
 
   constructor(manual: FlightControls) {
     this.manual = manual;
@@ -136,7 +150,10 @@ export class ControlMixer implements ControlState {
     }
     const st = this.stick;
     if (!st.active) this.anchorStick(camera);
-    st.x = MathUtils.clamp(st.x + dx / (this.viewport.w / 2), -1, 1);
+    // Banked, a sideways hand is the pull (up to a full one at 90°), so it takes the travel of an upward one.
+    const pull = Math.sin(this.stickBank) ** 2;
+    const across = MathUtils.lerp(this.viewport.w, Math.min(this.viewport.w, this.viewport.h), pull);
+    st.x = MathUtils.clamp(st.x + dx / (across / 2), -1, 1);
     st.y = MathUtils.clamp(st.y + (MOUSE.invertY ? dy : -dy) / (this.viewport.h / 2), -1, 1);
     st.active = true;
   }
@@ -160,9 +177,10 @@ export class ControlMixer implements ControlState {
 
   /**
    * Call once per fixed step, after the keyboard axes have been updated.
-   * `fcs` is the FCS mode (and w on the high-speed side) from the last step.
+   * `fcs` is the FCS mode (and w on the high-speed side) from the last step, and σ (rad), the
+   * nose off the flight path.
    */
-  step(fm: ControlAircraft, dt: number, fcs: { mode: FcsMode; wHigh: number } = NORMAL_FCS): void {
+  step(fm: ControlAircraft, dt: number, fcs: { mode: FcsMode; wHigh: number; sigma?: number } = NORMAL_FCS): void {
     const m = this.manual;
     const nose = fm.forward(this._nose);
     const recovering = fcs.mode === 'RECOVERY';
@@ -185,6 +203,7 @@ export class ControlMixer implements ControlState {
       return;
     }
 
+    const banking = this.readBank(fm, fcs.sigma ?? 0, dt);
     const settle = MOUSE.syncRateDeg * DEG2RAD;
     this.pitchSync = !this.takingAim && (m.pitchAxis.active || (this.pitchSync && Math.abs(fm.rates.x) > settle));
     this.yawSync = !this.takingAim && (m.yawAxis.active || (this.yawSync && Math.abs(fm.rates.y) > settle));
@@ -228,9 +247,26 @@ export class ControlMixer implements ControlState {
     }
     if (this.stick.active) {
       // Virtual stick: dead zone at centre, then a curve for fine control near it.
-      apPitch = shapeStick(this.stick.y);
-      apYaw = shapeStick(this.stick.x);
-      apRoll = 0;
+      const x = shapeStick(this.stick.x);
+      const y = shapeStick(this.stick.y);
+      // From the screen's axes to the body's: at 90° of right bank a hand to the right is a pull.
+      const c = Math.cos(this.stickBank);
+      const s = Math.sin(this.stickBank);
+      apPitch = MathUtils.clamp(y * c + x * s, -1, 1);
+      apYaw = MathUtils.clamp(x * c - y * s, -1, 1);
+      // Banked, the part of the hand across the wings would be left to the rudder, which is slow
+      // (F-22 ~15°/s against ~130°/s of pitch): the canopy is rolled toward the hand as well, the
+      // more so the weaker the yaw. Near wings level there is none, so a flat pedal turn stays flat.
+      const lim = fm.rateLimits(this._lim);
+      const weakYaw = lim.x > 1e-6 ? MathUtils.clamp(1 - lim.y / lim.x, 0, 1) : 0;
+      const S = MOUSE.psmStick;
+      const banked = MathUtils.smoothstep(Math.abs(s), Math.sin(S.rollFromDeg[0] * DEG2RAD), Math.sin(S.rollFromDeg[1] * DEG2RAD));
+      // Less the roll already on, so the canopy stops at the hand instead of swinging past it.
+      const rolling = lim.z > 1e-6 ? fm.rates.z / lim.z : 0;
+      apRoll = MathUtils.clamp((S.rollAssist * apYaw - S.rollDamping * rolling) * banked * weakYaw * banking, -1, 1);
+      // The pull waits for that roll, or the quick pitch is spent along the old canopy line first.
+      const hand = Math.hypot(x, y);
+      if (hand > 1e-6) apPitch *= MathUtils.lerp(1, Math.pow(Math.min(1, Math.abs(y * c + x * s) / hand), MOUSE.psmStick.pullGate), Math.abs(s) * weakYaw * banking);
     }
 
     const fade = dt / MOUSE.handbackTime;
@@ -243,6 +279,32 @@ export class ControlMixer implements ControlState {
     this.pitch = s.pitch * m.pitch + (1 - s.pitch) * a * apPitch;
     this.roll = s.roll * m.roll + (1 - s.roll) * a * apRoll;
     this.yaw = s.yaw * m.yaw + (1 - s.yaw) * a * apYaw;
+  }
+
+  /**
+   * Follows the jet's bank as the hand sees it (`stickBank`) and returns how far it is being read,
+   * 1..0. Read off the wing line, which a pitch-up leaves where it is, so a Cobra or a Kulbit does
+   * not turn the stick round. With the nose well off the flight path a roll no longer shows as a
+   * bank (standing on its tail the jet spins in place), so there the last bank is kept.
+   */
+  private readBank(fm: ControlAircraft, sigma: number, dt: number): number {
+    if (!this.stickView) {
+      this.stickBank = 0;
+      return 0;
+    }
+    leveled(this.stickView, this._right, this._up);
+    // Body right is -X.
+    const wing = this._p.set(-1, 0, 0).applyQuaternion(fm.quaternion);
+    const x = wing.dot(this._right);
+    const y = wing.dot(this._up);
+    const S = MOUSE.psmStick;
+    // Outside the stick there is nothing to jump: take the bank as it is.
+    const read = this.stick.active ? 1 - MathUtils.smoothstep(sigma / DEG2RAD, S.bankFadeDeg[0], S.bankFadeDeg[1]) : 1;
+    // Wing line along the view: no bank to see.
+    if (Math.hypot(x, y) < 0.3) return 0;
+    const k = this.stick.active ? 1 - Math.exp(-S.bankRate * read * dt) : 1;
+    this.stickBank = wrapPi(this.stickBank + wrapPi(Math.atan2(-y, x) - this.stickBank) * k);
+    return read;
   }
 
   takeKeys(): void {
@@ -267,6 +329,7 @@ export class ControlMixer implements ControlState {
     this.psmWeight = 0;
     this.aimShare = 1;
     this.stickMode = false;
+    this.stickBank = 0;
     this.handInRecovery = false;
     this.aimRides = false;
     this.resetStick();

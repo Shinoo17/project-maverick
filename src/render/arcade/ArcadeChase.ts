@@ -242,6 +242,8 @@ export class ArcadeChase {
   private readonly edgeSpin = { yaw: 0, pitch: 0 };
   /** The leash's own turn (rad/s), carried so it fades out instead of stopping (`CAMERA.motion.leashFadeRate`). */
   private leashSpin = 0;
+  /** The leash in use (rad): `leashDeg`, let go while leading to the RECOVERY target and drawn in again only as the view catches up. */
+  private leash = 0;
   /** Cap on the rig's look turn rate (rad/s): the edge's higher cap while the screen boxes push, stepping down after at the edge's acceleration. */
   private turnCap = 0;
   private readonly targetSpin = new THREE.Vector3();
@@ -382,6 +384,7 @@ export class ArcadeChase {
       this.spin.set(0, 0, 0);
       this.edgeSpin.yaw = this.edgeSpin.pitch = 0;
       this.leashSpin = 0;
+      this.leash = 0;
       this.turnCap = 0;
       this.targetSpin.set(0, 0, 0);
       this.lastTarget.copy(target);
@@ -613,7 +616,7 @@ export class ArcadeChase {
    * One frame of the view's turn toward `target` (camera plan C1, `CAMERA.motion`): a spring on
    * the rig's angular velocity, the look turn and the roll about the look each held to their own
    * rate and acceleration caps, then a leash that never lets the view fall further behind than
-   * `leashDeg`. The target's own turn rate is fed forward, less `lagShare`, so a steady turn is
+   * `leashDeg` (let go in RECOVERY). The target's own turn rate is fed forward, less `lagShare`, so a steady turn is
    * trailed by a steady angle instead of a growing one.
    */
   private follow(target: THREE.Quaternion, M: (typeof CAMERA.motion)['aim'], dt: number, t: ChaseTarget): void {
@@ -679,7 +682,10 @@ export class ArcadeChase {
     // stop the frame the target slows: it fades (`leashFadeRate`) toward the target, never past it.
     const from = this._fl.copy(BODY_FWD).applyQuaternion(this.rig);
     const to = this._fv.copy(BODY_FWD).applyQuaternion(target);
-    const off = from.angleTo(to), leash = rad(M.leashDeg);
+    const off = from.angleTo(to);
+    // Open while leading round to the RECOVERY target; after it, no tighter than the lag there
+    // still is, so it never pulls by itself.
+    const leash = this.leash = this.lead > 0 ? Math.PI : Math.max(rad(M.leashDeg), Math.min(this.leash, off));
     const coast = Math.min(this.leashSpin * Math.exp(-CAMERA.motion.leashFadeRate * dt) * dt, off);
     const turn = Math.max(off - leash, coast);
     const axis = this._fe.crossVectors(from, to);

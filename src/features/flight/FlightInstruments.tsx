@@ -4,7 +4,7 @@ import { crimsonElevation } from '../../content/maps/crimson'
    under every mark instead of fills or black outlines.
    STORY: Read attitude off the world-registered ladder, energy off the outboard tapes, incidence
    off the AoA bracket inboard of the speed tape, height and boundary off the status block
-   beneath the sightline. The regime (HI AOA, POST STALL…) sets the α row's brightness.
+   beneath the sightline. The regime sets the α row's brightness, with no words.
    FIRST VIEWPORT: Heading tape high; ladder and nose pipper central;
    speed/A/B left, altitude/V/S right; GND, EDGE, pitch/bank and α/G below.
    MOTION: The glass is redrawn from the render loop's interpolated pose every frame. React

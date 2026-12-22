@@ -181,6 +181,38 @@ describe('arcade core', () => {
     expect(forwardOf(state.orientation).angleTo(aim) * 180 / Math.PI).toBeLessThan(5)
   })
 
+  /** Level at `kmh`, Space + ↑ held for `seconds`. */
+  function heldPull(id: 'f22' | 'su57', kmh: number, seconds: number) {
+    const runtime = arcade(id), input = new FlightInput()
+    const live = (runtime as unknown as { world: { aircraft: AircraftState[] } }).world.aircraft[0]
+    const nose = forwardOf(live.orientation).multiplyScalar(kmh / 3.6)
+    live.position.y = 2000; live.velocity = { x: nose.x, y: nose.y, z: nose.z }; live.arcadeFlight = undefined
+    input.press('Space'); input.press('ArrowUp')
+    let most = 0
+    const state = fly(runtime, input, seconds, 'keyboard', s => { most = Math.max(most, readFlight(s).incidenceDeg) })
+    return { runtime, input, state, most }
+  }
+
+  for (const id of ['f22', 'su57'] as const) {
+    it(`a PSM pull begun too fast stays on the limit as it bleeds speed, and opens on a new pull (${id})`, () => {
+      const { runtime, input, state, most } = heldPull(id, 828, 4)
+      // Well inside the PSM speeds by now: the nose used to go over by itself about 2 s in.
+      expect(speedOf(state) * 3.6).toBeLessThan(720)
+      expect(most).toBeLessThan(25)
+      expect(structuredClone(state.arcadeFlight)).toEqual(state.arcadeFlight)
+      input.held.delete('ArrowUp')
+      fly(runtime, input, 0.5)
+      input.press('ArrowUp')
+      let again = 0
+      fly(runtime, input, 2, 'keyboard', s => { again = Math.max(again, readFlight(s).incidenceDeg) })
+      expect(again).toBeGreaterThan(80)
+    })
+
+    it(`a pull begun inside the PSM speeds still opens all the way (${id})`, () => {
+      expect(heldPull(id, 740, 2.5).most).toBeGreaterThan(80)
+    })
+  }
+
   it('feeds the FCS mode to the chase camera', () => {
     const runtime = arcade(), input = new FlightInput()
     input.press('Space'); input.press('ArrowUp')

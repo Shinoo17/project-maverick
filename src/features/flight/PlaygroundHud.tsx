@@ -17,11 +17,12 @@ export function PlaygroundHud({ state, practice, lesson, cameraChanged, lab, inp
     !!practice?.recovered, (practice?.highAoaRecoveries ?? 0) > 0][lesson]
   const status = flight?.regime ?? 'NORMAL'
   return <>
-    <section className="maneuver-instrument" data-details={lab || lesson > 0} data-phase={status} aria-label={t('maneuver')}>
+    {/* A lab reading only: in flight the HUD names no PSM regime, just the stall warning. */}
+    {(lab || lesson > 0) && <section className="maneuver-instrument" data-details data-phase={status} aria-label={t('maneuver')}>
       <div className="maneuver-status"><span>{t('maneuver')}</span><strong>{t(`envelope_${status}`)}</strong></div>
       <p>{t(status === 'RECOVERING' || status === 'DEPARTED' ? 'hudStallRecovering' : 'automaticPsmHint')}</p>
       <div className="maneuver-readings"><span>{t('noseOffPath')} <b>{flight ? `${flight.noseVelocityDeg.toFixed(0)}°` : '—'}</b></span></div>
-    </section>
+    </section>}
     {lesson > 0 && <section className="flight-lesson" aria-label={t('practiceLesson')}><span>{t(lessonLabels[lesson])}</span><strong role="status">{complete ? t('lessonDone') : t(lessonHints[lesson])}</strong><small>{t('ringsPassed', { count: practice?.rings ?? 0 })} · {t('psmCompleted', { count: practice?.highAoaRecoveries ?? 0 })}</small></section>}
     {lab && state && (state.flightCore ?? 'legacy') === 'legacy' && <LegacyFlightLab state={state} />}
     {lab && state && state.flightCore === 'new' && input && <CoreFlightLab state={state} input={input} />}
