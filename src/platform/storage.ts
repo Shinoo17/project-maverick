@@ -1,6 +1,7 @@
 import type { AircraftId, Locale } from '../content/schemas'
 import { aircraft, getAircraft } from '../content/aircraft'
 import { findMap } from '../content/maps'
+import { arcadeModes, getArcadeStage, type ArcadeModeId } from '../content/arcade/modes'
 import { isDifficulty, isPveModeId, teamSizeRange, type Difficulty, type PveModeId } from '../content/pve/modes'
 import { defaultMouseSettings, parseMouseSettings, type MouseSettings } from '../game/control/mouseSettings'
 import { cameraFovRange, defaultCameraSettings, parseCameraFov, parseCameraSettings, type CameraSettings } from '../game/camera/cameraSettings'
@@ -9,7 +10,9 @@ import { defaultGraphicsSettings, parseGraphicsSettings, type GraphicsSettings }
 import { defaultAudioSettings, parseAudioSettings, type AudioSettings } from '../render/audio/audioSettings'
 import { matchWeapons, type MatchWeapons } from '../game/match/config'
 
-export type SelectedMode = 'campaign' | 'pve' | 'training'
+/** The modes on Select Mode, in their order there. */
+export const selectedModes = ['campaign', 'pve', 'arcade', 'training'] as const
+export type SelectedMode = typeof selectedModes[number]
 export type ReducedMotionPreference = 'auto' | 'on' | 'off'
 
 /** Interface choices: menu text size and motion. */
@@ -64,11 +67,17 @@ export interface PveSetup {
 export const killsPerPilotOptions = [3, 5, 10] as const
 export type KillsPerPilot = typeof killsPerPilotOptions[number]
 
+/** Last Arcade choice. `stageId` always belongs to `modeId`. */
+export interface ArcadeSetup {
+  modeId: ArcadeModeId
+  stageId: string
+}
+
 /**
  * Fields added after v1 (`controls` in MR1; `callsign`, `selectedMode` and
  * `pveSetup` in P3b; `camera` with the camera styles; `cameraFov`, `keyboard`,
- * `graphics` and `display` with the Settings page; `audio` with the flight sounds) read as their
- * defaults from an older blob, so no bump.
+ * `graphics` and `display` with the Settings page; `audio` with the flight sounds; `arcadeSetup`
+ * with the Arcade screen) read as their defaults from an older blob, so no bump.
  */
 export interface Settings {
   version: 1
@@ -85,16 +94,18 @@ export interface Settings {
   callsign: string
   selectedMode: SelectedMode
   pveSetup: PveSetup
+  arcadeSetup: ArcadeSetup
 }
 
 export const defaultPveSetup: PveSetup = {
   modeId: 'tdm', mapId: 'flat-range', teamSize: 1, difficulty: 'normal',
   allyAircraft: ['su57', 'f22', 'su57', 'f22'], enemyAircraft: ['su57', 'f22', 'su57', 'f22', 'su57'], weapons: 'full', killsPerPilot: 10,
 }
+export const defaultArcadeSetup: ArcadeSetup = { modeId: arcadeModes[0].id, stageId: arcadeModes[0].stages[0].id }
 export const defaultSettings: Settings = {
   version: 1, aircraftId: 'f22', locale: 'th', controls: { ...defaultMouseSettings }, camera: { ...defaultCameraSettings },
   cameraFov: cameraFovRange.default, keyboard: defaultKeyboardSettings, graphics: defaultGraphicsSettings, display: defaultDisplaySettings,
-  audio: defaultAudioSettings, callsign: 'VIPER 1-1', selectedMode: 'pve', pveSetup: defaultPveSetup,
+  audio: defaultAudioSettings, callsign: 'VIPER 1-1', selectedMode: 'pve', pveSetup: defaultPveSetup, arcadeSetup: defaultArcadeSetup,
 }
 const STORAGE_KEY = 'maverick.settings'
 const maxCallsignLength = 16
@@ -128,6 +139,14 @@ export function parsePveSetup(value: unknown): PveSetup {
   }
 }
 
+/** An unknown mode gives the default; an unknown stage gives the mode's first one. */
+export function parseArcadeSetup(value: unknown): ArcadeSetup {
+  const data = isRecord(value) ? value : {}
+  const mode = arcadeModes.find(item => item.id === data.modeId)
+  if (!mode) return defaultArcadeSetup
+  return { modeId: mode.id, stageId: getArcadeStage(mode, String(data.stageId)).id }
+}
+
 export function parseCallsign(value: unknown): string {
   if (typeof value !== 'string') return defaultSettings.callsign
   const trimmed = value.trim().slice(0, maxCallsignLength)
@@ -139,12 +158,13 @@ export function parseSettings(raw: string | null): Settings {
     const value: unknown = JSON.parse(raw ?? 'null')
     if (!isRecord(value) || value.version !== 1) return defaultSettings
     const aircraftId = typeof value.aircraftId === 'string' ? getAircraft(value.aircraftId).id : 'f22'
-    const selectedMode: SelectedMode = value.selectedMode === 'campaign' || value.selectedMode === 'training' ? value.selectedMode : 'pve'
+    const selectedMode: SelectedMode = selectedModes.find(mode => mode === value.selectedMode) ?? 'pve'
     return {
       version: 1, aircraftId, locale: value.locale === 'en' ? 'en' : 'th', controls: parseMouseSettings(value.controls), camera: parseCameraSettings(value.camera),
       cameraFov: parseCameraFov(value.cameraFov), keyboard: parseKeyboardSettings(value.keyboard),
       graphics: parseGraphicsSettings(value.graphics), display: parseDisplaySettings(value.display), audio: parseAudioSettings(value.audio),
       callsign: parseCallsign(value.callsign), selectedMode, pveSetup: parsePveSetup(value.pveSetup),
+      arcadeSetup: parseArcadeSetup(value.arcadeSetup),
     }
   } catch { return defaultSettings }
 }

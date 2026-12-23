@@ -1,0 +1,60 @@
+/* Arcade. Slanted picture cards side by side, like the slanted segments of the flight HUD's
+   weapon stack. The selected card is wide and holds its text and three example pictures. The map page (mission.css) uses the same frame. */
+
+.arcade { --slant: 36px; }
+/* The selected picture again, far out of focus, as the light in the room. */
+.arcade-art { position: absolute; inset: 0; overflow: hidden; background: var(--menu-void); }
+.arcade-art img { position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(36px) brightness(0.42); animation: arcade-in 500ms ease-out; }
+@keyframes arcade-in { from { opacity: 0; } }
+.arcade .menu-hints, .arcade .menu-hints kbd { color: var(--menu-text-soft); }
+
+.arcade-cards { position: absolute; left: var(--gutter); right: var(--gutter); top: 96px; bottom: 136px; display: flex; }
+
+/* Neighbours overlap by the slant, less an 8px gap. */
+.arcade-card { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); transition: flex-grow 460ms var(--ease-out); }
+.arcade-card + .arcade-card { margin-left: calc(8px - var(--slant)); }
+.arcade-card[data-selected] { flex-grow: 4.8; }
+.arcade-card-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; filter: brightness(0.62) saturate(0.7); transition: filter 220ms ease-out; }
+.arcade-card:hover .arcade-card-art, .arcade-card:focus-within .arcade-card-art { filter: brightness(0.9); }
+.arcade-card[data-selected] .arcade-card-art { filter: none; }
+.arcade-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(to top, rgba(5, 7, 9, 0.9), rgba(5, 7, 9, 0.35) 34%, transparent 60%); }
+.arcade-card[data-selected]::after { background: linear-gradient(to top, rgba(5, 7, 9, 0.95) 12%, rgba(5, 7, 9, 0.68) 48%, transparent 82%); }
+
+/* The name sits at the foot of a slice, and above the text of the selected card. */
+.arcade-pick { position: absolute; inset: 0; z-index: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 10px; padding: 0 calc(var(--slant) - 2px) 20px 14px; color: var(--menu-text); text-align: left; }
+.arcade-pick strong { font-family: var(--font-display); font-weight: 600; font-size: 21px; line-height: 1.1; letter-spacing: 0.02em; text-transform: uppercase; }
+.arcade-card[data-selected] .arcade-pick { bottom: 248px; padding: 0 60px 0 32px; }
+.arcade-card[data-selected] .arcade-pick strong { font-weight: 700; font-size: clamp(40px, 4.4vw, 76px); line-height: var(--display-leading); color: #fff; }
+.arcade-card[data-selected] .arcade-pick .mv-key { display: none; }
+/* clip-path would cut an outline, so focus is drawn on the name. */
+.menu .arcade-pick:focus-visible { outline: none; }
+.arcade-pick:focus-visible strong { outline: 2px solid var(--menu-accent); outline-offset: 5px; }
+
+.arcade-detail { position: absolute; left: 34px; right: calc(var(--slant) + 14px); bottom: 20px; z-index: 2; height: 216px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px; }
+.arcade-detail > p { max-width: 56ch; font-size: 16px; line-height: 1.5; color: var(--menu-text); }
+.arcade-examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.arcade-examples li { overflow: hidden; font-family: var(--font-display); font-weight: 600; font-size: 18px; line-height: 1.35; letter-spacing: 0.02em; color: var(--menu-text); text-overflow: ellipsis; white-space: nowrap; }
+.arcade-examples img { display: block; width: 100%; height: 126px; margin-bottom: 8px; object-fit: cover; clip-path: var(--clip-sm); }
+
+.arcade-foot { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 40px; display: flex; align-items: center; gap: 28px; }
+.arcade-foot p { font-size: 15px; line-height: 1.4; color: var(--menu-text-soft); }
+.arcade-foot p strong { display: block; font-family: var(--font-display); font-weight: 600; font-size: 24px; line-height: 1.2; letter-spacing: 0.02em; color: var(--menu-text); }
+.arcade-foot :is(.arcade-note, .arcade-next) { margin-left: auto; }
+.arcade-foot .arcade-note { color: var(--menu-secondary); }
+.arcade-next { height: 60px; font-size: 20px; }
+.arcade-foot .menu-launch { height: 60px; font-size: 20px; letter-spacing: var(--track-tight); }
+
+/* Interface › Reduced motion. */
+.arcade[data-still] * { animation: none; transition: none; }
+
+@media (max-width: 1400px) { .arcade-card:not([data-selected]) .arcade-pick strong { font-size: 16px; letter-spacing: 0; } }
+@media (max-width: 900px) {
+  .arcade-cards { flex-direction: column; gap: 8px; }
+  .arcade-card { flex: none; height: 84px; clip-path: var(--clip-sm); }
+  .arcade-card + .arcade-card { margin-left: 0; }
+  .arcade-card[data-selected] { height: 400px; }
+  .arcade-card[data-selected] .arcade-pick { padding-inline: 20px; }
+  .arcade-detail { left: 20px; right: 20px; }
+  .arcade-foot { flex-direction: column; align-items: stretch; gap: 12px; }
+  .arcade-foot :is(.arcade-note, .arcade-next) { margin-left: 0; }
+}

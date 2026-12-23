@@ -1,0 +1,119 @@
+/* Arcade map page. The same slanted frame as the challenge cards (arcade.css): map bands on the
+   left, the mission panel on the right. Cyan is the player, red the threat. */
+
+.mission-maps { flex: 0 0 30%; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.mission-map { position: relative; flex: 1 0 132px; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0 52px 16px 46px; overflow: hidden; color: var(--menu-text); text-align: left; }
+.mission-map img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(0.5) saturate(0.6); transition: filter 220ms ease-out; }
+.mission-map::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(5, 7, 9, 0.82), transparent 70%); }
+.mission-map:hover img { filter: brightness(0.85); }
+.mission-map[aria-pressed='true'] img { filter: none; }
+.mission-map :is(strong, small) { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mission-map strong { align-self: flex-start; max-width: 100%; margin-left: -6px; padding: 0 6px; font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.2; letter-spacing: 0.02em; }
+.mission-map small { font-size: 14px; line-height: 1.4; color: var(--menu-text-soft); }
+/* The chosen map: a cyan bar along its foot. */
+.mission-map::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 3px; background: var(--menu-accent); transform: scaleX(0); transform-origin: left; transition: transform 300ms var(--ease-out); }
+.mission-map[aria-pressed='true']::before { transform: none; }
+.menu .mission-map:focus-visible { outline: none; }
+.mission-map:focus-visible strong { outline: 2px solid var(--menu-accent); outline-offset: 0; }
+
+.mission-panel { flex: 1; min-width: 0; margin-left: calc(8px - var(--slant)); display: flex; flex-direction: column; background: rgba(6, 10, 13, 0.92); clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+
+/* ---------- Chart ---------- */
+.mission-chart { container-type: size; position: relative; flex: 1; min-height: 0; overflow: hidden; animation: arcade-in 360ms ease-out; }
+.mission-chart :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.mission-chart > img { object-fit: cover; }
+.mission-chart svg { fill: none; }
+.mission-chart text { font-family: var(--font-display); font-weight: 600; font-size: 27px; text-anchor: middle; }
+.chart-own { --mark: var(--menu-accent); }
+.chart-hostile { --mark: var(--menu-hostile); }
+.chart-hostile text { fill: var(--mark); }
+.chart-route-shade { stroke: rgba(3, 6, 8, 0.6); stroke-width: 11; }
+.chart-route { stroke: var(--mark); stroke-width: 4; stroke-linejoin: round; }
+.chart-jet { fill: var(--mark); stroke: rgba(3, 6, 8, 0.85); stroke-width: 5; paint-order: stroke; scale: 1.5; }
+.chart-point circle { fill: #071016; stroke: var(--menu-accent); stroke-width: 3; }
+.chart-point text { fill: #fff; font-size: 25px; }
+.chart-dot { stroke: #fff; stroke-width: 3; }
+.chart-zone { stroke: rgba(218, 226, 230, 0.75); stroke-width: 3; stroke-dasharray: 16 11; }
+.chart-zone.is-held { fill: rgba(154, 215, 232, 0.16); stroke: var(--menu-accent); stroke-dasharray: none; }
+.chart-radar, .chart-wave { stroke: var(--mark); stroke-width: 4; }
+.chart-site { fill: var(--mark); stroke: rgba(3, 6, 8, 0.8); stroke-width: 5; paint-order: stroke; }
+.chart-missile { stroke: var(--mark); stroke-width: 4; stroke-dasharray: 24 200; }
+.arcade[data-still] .chart-missile { stroke-dasharray: none; opacity: 0.6; }
+
+.chart-north { position: absolute; right: 22px; top: 18px; display: flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 600; font-size: 15px; color: var(--menu-text); }
+.chart-north i { width: 0; height: 0; border: 5px solid transparent; border-top: 0; border-bottom: 12px solid var(--menu-text); }
+.chart-north[data-up='west'] { flex-direction: row-reverse; }
+.chart-north[data-up='west'] i { transform: rotate(90deg); }
+/* Dark behind the north mark and the scale, which stand on pale rock in some charts. */
+.chart-north, .chart-scale { filter: drop-shadow(0 0 3px #04090ce6) drop-shadow(0 0 6px #04090ccc); }
+/* The picture covers the panel, so its drawn width is the panel's or 2.4 × the panel's height. */
+.chart-scale { width: calc(max(100cqw, 240cqh) * var(--km)); position: absolute; right: 34px; bottom: 14px; padding-bottom: 4px; border-bottom: 2px solid var(--menu-text); font-family: var(--font-display); font-size: 14px; line-height: 1; text-align: center; color: var(--menu-text); white-space: nowrap; }
+
+/* ---------- Readout ---------- */
+.mission-readout { flex: 0 0 204px; display: grid; grid-template-columns: minmax(230px, 36%) minmax(0, 1fr); gap: 36px; padding: 18px calc(var(--slant) + 20px) 18px 34px; border-top: 1px solid var(--menu-line); text-shadow: none; }
+.mission-text { display: flex; flex-direction: column; min-width: 0; }
+.mission-text h2 { font-family: var(--font-display); font-weight: 700; font-size: 32px; line-height: 1.1; letter-spacing: 0.01em; color: #fff; }
+.mission-text > p { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--menu-text-soft); }
+.mission-text .menu-facts { flex-direction: row; gap: 22px; margin-top: auto; }
+.mission-text .menu-facts div { display: flex; flex-direction: column-reverse; gap: 0; padding: 0; border: 0; }
+.mission-text .menu-facts dt { font-size: 13px; letter-spacing: 0; line-height: 1.3; text-transform: none; color: var(--menu-secondary); white-space: nowrap; }
+.mission-text .menu-facts dd { font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.1; color: var(--menu-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.mission-graphic { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; }
+.mission-graphic figcaption { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 1.4; color: var(--menu-secondary); white-space: nowrap; }
+.readout-profile { position: relative; flex: 1; min-height: 0; border-bottom: 1px solid var(--menu-line); }
+.readout-profile svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.readout-profile :is(path, line) { vector-effect: non-scaling-stroke; }
+.readout-walls { fill: rgba(174, 201, 211, 0.13); }
+.readout-ground { fill: rgba(174, 201, 211, 0.38); }
+.readout-flight { fill: none; stroke: var(--menu-accent); stroke-width: 2; }
+.readout-seen { fill: none; stroke: var(--menu-hostile); stroke-width: 3; }
+.readout-cursor { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1; }
+.readout-strike { position: absolute; top: 0; transform: translateX(8px); font-family: var(--font-display); font-size: 14px; line-height: 1.2; color: var(--menu-text); }
+.readout-strike::before { content: ''; position: absolute; left: -8px; top: 0; height: 200px; border-left: 1px dashed rgba(218, 226, 230, 0.5); }
+.readout-profile:has(.readout-strike) { overflow: hidden; }
+.readout-scoring { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--menu-secondary); white-space: nowrap; }
+.readout-scoring b { margin-right: 6px; font-weight: 600; color: var(--menu-text); }
+.readout-axis { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.3; color: var(--menu-secondary); font-variant-numeric: tabular-nums; }
+
+.readout-dials { flex: 1; min-height: 0; display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none; }
+.readout-dials li { flex: 0 1 92px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 8px; min-width: 0; font-size: 14px; }
+.readout-dials svg { grid-column: 1 / -1; width: 100%; height: 96px; margin-bottom: 6px; fill: none; }
+.readout-dials circle { stroke: var(--menu-outline); stroke-width: 2; }
+.readout-horizon { stroke: var(--menu-secondary); stroke-width: 2; }
+.readout-wings { fill: var(--menu-accent); }
+.readout-dials b { font-family: var(--font-display); font-weight: 600; font-size: 17px; text-align: right; white-space: nowrap; }
+.readout-dials span { font-family: var(--font-display); font-size: 17px; color: var(--menu-secondary); }
+
+.readout-launch { fill: none; stroke: #ffd08a; stroke-width: 3; }
+.readout-launch.is-radar { stroke: var(--menu-hostile); }
+.readout-legend { display: flex; align-items: center; gap: 7px; }
+.readout-legend i { width: 3px; height: 10px; background: #ffd08a; }
+.readout-legend i[data-radar] { height: 15px; margin-left: 10px; background: var(--menu-hostile); }
+
+.readout-approach { position: relative; flex: 1; min-height: 0; }
+.readout-track { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed rgba(255, 138, 128, 0.5); }
+.readout-zone { position: absolute; right: 0; top: 8%; bottom: 8%; border-left: 2px solid var(--menu-accent); background: rgba(154, 215, 232, 0.16); }
+.readout-targets { position: absolute; left: 0; top: calc(50% - 32px); width: 76px; height: 64px; transform: translateX(-75%); fill: var(--menu-hostile); animation: readout-approach linear infinite; }
+@keyframes readout-approach { from { left: 0; } to { left: 100%; } }
+.arcade[data-still] .readout-targets { left: 30%; }
+
+.readout-waves { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.readout-waves li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; align-items: baseline; column-gap: 8px; }
+.readout-waves li > span { grid-column: 1 / -1; align-self: end; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
+.readout-waves svg { width: 100%; max-height: 40px; fill: var(--menu-hostile); }
+.readout-waves li { border-bottom: 1px solid var(--menu-line); }
+.readout-waves b { font-family: var(--font-display); font-weight: 600; font-size: 19px; }
+.readout-waves small { font-size: 13px; color: var(--menu-secondary); }
+
+@media (max-height: 760px) { .mission-readout { flex-basis: 192px; padding-block: 14px; } .mission-text h2 { font-size: 28px; } .readout-dials svg { height: 84px; } }
+@media (max-width: 1400px) { .mission-readout { gap: 26px; } .mission-text .menu-facts { gap: 16px; } .mission-text .menu-facts dd { font-size: 22px; } }
+@media (max-width: 900px) {
+  .mission-maps { flex: none; clip-path: none; overflow: visible; }
+  .mission-map { flex-basis: 96px; padding-left: 20px; }
+  .mission-panel { margin-left: 0; clip-path: var(--clip-sm); }
+  .mission-chart { flex: none; height: 260px; }
+  .mission-readout { flex: none; grid-template-columns: 1fr; padding: 20px; }
+  .mission-graphic { height: 180px; }
+  .mission-text .menu-facts { margin-top: 16px; }
+}

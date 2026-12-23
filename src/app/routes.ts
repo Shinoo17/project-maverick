@@ -11,6 +11,8 @@ export const routes = {
   armament: '#/hangar/armament',
   campaign: '#/campaign',
   pve: '#/pve',
+  arcade: '#/arcade',
+  arcadeMap: '#/arcade/map',
   settings: '#/settings',
   flight: '#/flight',
   /** A PVE match, built from the saved PVE Setup (docs/game-design/23-match-loop.md). */
@@ -21,7 +23,7 @@ export const routes = {
 export type RouteId = keyof typeof routes
 
 /** Screens that share the menu 3D scene. */
-export const menuRoutes = ['home', 'mode', 'hangar', 'armament', 'campaign', 'pve', 'settings'] as const
+export const menuRoutes = ['home', 'mode', 'hangar', 'armament', 'campaign', 'pve', 'arcade', 'arcadeMap', 'settings'] as const
 export type MenuRouteId = typeof menuRoutes[number]
 export function isMenuRoute(route: RouteId): route is MenuRouteId {
   return (menuRoutes as readonly RouteId[]).includes(route)
@@ -32,7 +34,7 @@ export function isMenuRoute(route: RouteId): route is MenuRouteId {
  * screen that opened it (see `openSettings`); 'home' is only its fallback after a reload.
  */
 export const parentRoute: Record<MenuRouteId, MenuRouteId | null> = {
-  home: null, mode: 'home', hangar: 'home', armament: 'hangar', campaign: 'mode', pve: 'mode', settings: 'home',
+  home: null, mode: 'home', hangar: 'home', armament: 'hangar', campaign: 'mode', pve: 'mode', arcade: 'mode', arcadeMap: 'arcade', settings: 'home',
 }
 
 export function navigate(route: RouteId) { location.hash = routes[route] }

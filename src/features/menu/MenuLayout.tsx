@@ -1,13 +1,14 @@
 /*
 Frame for every menu screen. It keeps the 3D stage mounted while the route
-changes, so moving between Home, Select Mode, Hangar, Campaign and PVE never
+changes, so moving between Home, Select Mode, Arcade, Hangar, Campaign and PVE never
 reloads the aircraft. The current screen is drawn as an overlay on top.
 
   MenuLayout
-  ├─ MenuStage       shared 3D aircraft (hidden on Campaign and PVE),
+  ├─ MenuStage       shared 3D aircraft (hidden on Select Mode, Arcade, Campaign
+  │                  and PVE, which bring their own background),
   │                  or weapon models on Armament
   ├─ dim + vignette  keep text readable; the dim layer also blurs the scene
-  │                  on Select Mode and Settings
+  │                  on Settings
   ├─ frame           HUD corner brackets
   └─ <Screen>        HomeScreen, ModeSelectScreen, HangarScreen, SettingsScreen, …
 
@@ -24,6 +25,8 @@ import type { AircraftId } from '../../content/schemas'
 import { availableWeapons, inspectedWeapons, weaponModelUrl, type WeaponModelStatus } from '../../content/weapons'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { MenuShot } from '../../render/menu/MenuScene'
+import { ArcadeMapScreen } from '../arcade/ArcadeMapScreen'
+import { ArcadeScreen } from '../arcade/ArcadeScreen'
 import { CampaignScreen } from '../campaign/CampaignScreen'
 import { validSelection, type WeaponSelection } from '../hangar/armament'
 import { ArmamentScreen } from '../hangar/ArmamentScreen'
@@ -35,8 +38,10 @@ import { SettingsScreen } from '../settings/SettingsScreen'
 import { useMenuHotkeys, useUiScale } from './hooks'
 import { MenuStage } from './MenuStage'
 
-/** Camera shot per screen. Campaign and PVE hide the scene, so they keep the Mode shot. */
-const shotFor: Record<MenuRouteId, MenuShot> = { home: 'home', mode: 'mode', hangar: 'hangar', armament: 'armament', campaign: 'mode', pve: 'mode', settings: 'settings' }
+/** Camera shot per screen. Screens that hide the scene keep the Mode shot. */
+const shotFor: Record<MenuRouteId, MenuShot> = { home: 'home', mode: 'mode', hangar: 'hangar', armament: 'armament', campaign: 'mode', pve: 'mode', arcade: 'mode', arcadeMap: 'mode', settings: 'settings' }
+/** Screens that cover the whole window with their own background. */
+const coversScene: readonly MenuRouteId[] = ['mode', 'arcade', 'arcadeMap', 'campaign', 'pve']
 
 export function MenuLayout({ route }: { route: MenuRouteId }) {
   const { aircraftId } = useSessionSettings()
@@ -55,7 +60,7 @@ export function MenuLayout({ route }: { route: MenuRouteId }) {
   useMenuHotkeys({ Escape: () => { const parent = backRoute(route); if (parent && route !== 'settings') navigate(parent) } })
 
   const shown = getAircraft(inHangar && previewId ? previewId : aircraftId)
-  const sceneHidden = route === 'campaign' || route === 'pve'
+  const sceneHidden = coversScene.includes(route)
   const weaponSelection = validSelection(shown, weaponPick)
   const sceneWeapons = useMemo(() => route === 'armament' ? inspectedWeapons(shown, weaponSelection) : null, [route, shown, weaponSelection])
 
@@ -87,6 +92,8 @@ export function MenuLayout({ route }: { route: MenuRouteId }) {
       statuses={weaponStatuses} onRetry={retryWeapons} onResetView={() => setResetViewId(value => value + 1)} />}
     {route === 'campaign' && <CampaignScreen />}
     {route === 'pve' && <PveSetupScreen />}
+    {route === 'arcade' && <ArcadeScreen />}
+    {route === 'arcadeMap' && <ArcadeMapScreen />}
     {route === 'settings' && <SettingsScreen />}
   </main>
 }

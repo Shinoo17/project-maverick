@@ -1,35 +1,47 @@
-/* Select Mode. The scene behind is blurred and dimmed by .menu-dim (menu.css).
-   Same language as the flight pause menu: one large title at the top left, and the choices
-   as columns of type on a hairline along the bottom. No plates. */
+/* Select Mode. One picture fills the window and changes with the mode pointed at; the mode
+   names stand on a heading tape along the bottom. No plates, and only the shown mode has text. */
 
-.mode-heading { position: absolute; left: var(--gutter); top: 104px; display: flex; flex-direction: column; gap: 10px; }
-.mode-heading h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(56px, 6.2vw, 104px); line-height: var(--display-leading); letter-spacing: 0.01em; text-transform: uppercase; }
+.mode-art { position: absolute; inset: 0; overflow: hidden; background: var(--menu-void); }
+.mode-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 72% 0; opacity: 0; transform: scale(1.05); transition: opacity 520ms ease-out, transform 1600ms var(--ease-out); }
+.mode-art img[data-shown] { opacity: 1; transform: none; }
+/* Scrim: the top bar and the names stay readable over the brightest sky. */
+.mode-art::after { content: ''; position: absolute; inset: 0; background:
+  linear-gradient(to bottom, rgba(5, 7, 9, 0.84), rgba(5, 7, 9, 0.5) 9%, transparent 22%),
+  linear-gradient(to top, rgba(5, 7, 9, 0.94) 8%, rgba(5, 7, 9, 0.72) 30%, transparent 58%); }
 
-.mode-cards { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 56px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--menu-line); }
+.mode .menu-hints, .mode .menu-hints kbd { color: var(--menu-text-soft); }
 
-.mode-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 22px 28px 20px 24px; border-left: 1px solid var(--menu-line-soft); color: var(--menu-text); text-align: left; transition: background-color 180ms ease-out; }
-.mode-card:first-child { border-left: 0; }
-/* The rule on top: cyan across the column that is pointed at, and always on the current mode. */
-.mode-card::before { content: ''; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--menu-accent); transform: scaleX(0); transform-origin: left; transition: transform 260ms var(--ease-out); }
-.mode-card:hover, .mode-card:focus-visible { background: rgba(154, 215, 232, 0.07); color: var(--menu-text); }
-.mode-card:hover::before, .mode-card:focus-visible::before, .mode-card[aria-current]::before { transform: scaleX(1); }
+.mode-choices { position: absolute; left: var(--gutter); right: var(--gutter); bottom: 44px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); pointer-events: auto; }
 
-.mode-card-top { display: flex; align-items: center; gap: 12px; min-height: 24px; color: var(--menu-muted); }
-.mode-current { font-family: var(--font-display); font-size: 13px; letter-spacing: var(--track-wide); color: var(--menu-accent); text-transform: uppercase; }
-.mode-card-title { font-family: var(--font-display); font-weight: 700; font-size: clamp(44px, 4.8vw, 76px); line-height: var(--display-leading); letter-spacing: var(--track-tight); color: var(--menu-secondary); text-transform: uppercase; transition: color 180ms ease-out; }
-.mode-card:hover .mode-card-title, .mode-card:focus-visible .mode-card-title, .mode-card[aria-current] .mode-card-title { color: #fff; }
-.mode-card-text { max-width: 40ch; font-size: 15px; line-height: 1.5; color: var(--menu-secondary); }
-.mode-card-fact { font-family: var(--font-mono); font-size: 12px; line-height: 1.5; color: var(--menu-muted); text-transform: uppercase; }
-.mode-card-action { display: flex; align-items: center; gap: 8px; min-height: 32px; margin-top: 10px; color: var(--menu-accent); font-family: var(--font-display); font-weight: 600; font-size: 16px; letter-spacing: var(--track); text-transform: uppercase; }
-.mode-card-action svg { transition: transform 220ms var(--ease-out); }
-.mode-card:hover .mode-card-action svg, .mode-card:focus-visible .mode-card-action svg { transform: translateX(8px); }
+/* Heading tape: a tick every tenth of a column, and a cyan bar with a caret on the shown one. */
+.mode-tape { position: absolute; left: 0; right: 0; top: 0; height: 12px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, rgba(218, 226, 230, 0.4) 0 1px, transparent 1px calc(100% / 40)) left bottom / 100% 6px no-repeat; }
+.mode-tape::before { content: ''; position: absolute; left: 0; bottom: 0; width: 25%; height: 2px; background: var(--menu-accent); transform: translateX(calc(var(--shown) * 100%)); transition: transform 420ms var(--ease-out); }
 
-@media (max-height: 720px) {
-  .mode-heading { top: 84px; }
-  .mode-card { gap: 8px; padding-top: 16px; }
-  .mode-card-text { font-size: 14px; }
-}
+.mode-choice { display: flex; flex-direction: column; align-items: flex-start; padding: 30px 20px 0 0; color: var(--menu-text-soft); text-align: left; }
+.mode-choice:hover { color: var(--menu-text); }
+.mode-choice-key { display: flex; align-items: center; gap: 12px; min-height: 24px; font-family: var(--font-display); font-size: 14px; letter-spacing: var(--track); color: var(--menu-secondary); }
+.mode-choice strong { margin-top: 8px; font-family: var(--font-display); font-weight: 700; font-size: clamp(44px, 5.2vw, 92px); line-height: var(--display-leading); letter-spacing: 0.01em; text-transform: uppercase; opacity: 0.62; transition: opacity 200ms ease-out; }
+.mode-choice[data-shown] strong { color: #fff; opacity: 1; }
+
+/* The row keeps its height for every mode, so nothing moves when the shown one changes. */
+.mode-choice-more { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-width: 34ch; min-height: 88px; font-size: 16px; line-height: 1.5; color: var(--menu-text); opacity: 0; transition: opacity 260ms ease-out; }
+.mode-choice[data-shown] .mode-choice-more { opacity: 1; }
+.mode-choice-action { display: flex; align-items: center; gap: 6px; font-family: var(--font-display); font-weight: 600; font-size: 17px; letter-spacing: var(--track-tight); color: var(--menu-accent); }
+.mode-choice-action svg { transition: transform 220ms var(--ease-out); }
+.mode-choice:hover .mode-choice-action svg { transform: translateX(6px); }
+
+/* Interface › Reduced motion. */
+.mode[data-still] :is(.mode-art img, .mode-tape::before, .mode-choice *) { transition: none; }
+.mode[data-still] .mode-tape::before { transition: none; }
+.mode[data-still] .mode-art img { transform: none; }
+
 @media (max-width: 900px) {
-  .mode-cards { grid-template-columns: 1fr; }
-  .mode-card { border-left: 0; border-top: 1px solid var(--menu-line-soft); }
+  .mode-choices { grid-template-columns: 1fr; margin-top: 30vh; }
+  .mode-tape { display: none; }
+  .mode-choice { padding: 14px 0; }
+  .mode-choice + .mode-choice { border-top: 1px solid var(--menu-line); }
+  .mode-choice:not([data-shown]) .mode-choice-more { display: none; }
+  .mode-choice-more { min-height: 0; }
+  .mode-art::after { background: rgba(5, 7, 9, 0.55); }
 }

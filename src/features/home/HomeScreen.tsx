@@ -9,6 +9,7 @@ import { Crosshair, Plane, Settings, Warehouse } from 'lucide-react'
 import { navigate, openSettings, routes } from '../../app/routes'
 import { selectLocale, useSessionSettings } from '../../app/sessionStore'
 import { getAircraft } from '../../content/aircraft'
+import { getArcadeMode, getArcadeStage } from '../../content/arcade/modes'
 import { getMap } from '../../content/maps'
 import { difficulties, getPveMode } from '../../content/pve/modes'
 import type { Locale } from '../../content/schemas'
@@ -62,7 +63,7 @@ export function HomeScreen() {
 /** Title and one detail line for the "SELECTED MODE" block. */
 function useSelectedModeSummary(): { title: string; detail: string } {
   const { t } = useTranslation()
-  const { selectedMode, pveSetup, locale } = useSessionSettings()
+  const { selectedMode, pveSetup, arcadeSetup, locale } = useSessionSettings()
   const campaign = useCampaignProgress()
 
   if (selectedMode === 'training') return { title: t('modeTraining'), detail: t('homeTrainingDetail') }
@@ -71,6 +72,10 @@ function useSelectedModeSummary(): { title: string; detail: string } {
       title: `${t('modeCampaign')} · ${campaign.next?.code ?? '—'}`,
       detail: t('homeCampaignDetail', { operation: campaign.operation.name[locale], done: campaign.done, total: campaign.total }),
     }
+  }
+  if (selectedMode === 'arcade') {
+    const mode = getArcadeMode(arcadeSetup.modeId), stage = getArcadeStage(mode, arcadeSetup.stageId)
+    return { title: `${t('modeArcade')} · ${mode.name[locale]}`, detail: `${stage.name[locale]} · ${getMap(stage.mapId).name[locale]}` }
   }
   const difficulty = difficulties.find(item => item.id === pveSetup.difficulty)!
   return {

@@ -1,7 +1,7 @@
 /*
 Menu design system (DESIGN.md).
-The game scene stays visible behind every menu. Home shows it sharp; Select Mode,
-Settings and the flight pause menu blur it and lay cockpit-style panels over it:
+The game scene stays visible behind every menu. Home shows it sharp; Select Mode
+and Arcade put artwork over it; Settings and the flight pause menu blur it and lay cockpit-style panels over it:
 dark glass with one chamfered corner, hairline edges, stencil labels, key caps.
 Everything is scoped under .menu (or .settings-scope inside the flight page).
 
@@ -68,8 +68,8 @@ html[lang='th'] :is(.menu, .settings-scope) { --track-wide: 0.02em; --track: 0.0
 .menu-stage-status p { display: flex; align-items: center; gap: 10px; }
 
 .menu-dim { position: absolute; inset: 0; pointer-events: none; background: rgba(3, 5, 7, 0.6); opacity: 0; transition: opacity 400ms var(--ease-out); }
-/* Select Mode and Settings: the scene stays on screen, blurred and dimmed, behind the panels. */
-.menu:is([data-route='mode'], [data-route='settings']) .menu-dim { opacity: 1; background: rgba(4, 7, 9, 0.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+/* Settings: the scene stays on screen, blurred and dimmed, behind the panels. */
+.menu[data-route='settings'] .menu-dim { opacity: 1; background: rgba(4, 7, 9, 0.5); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 /* HUD-style corner brackets around the whole frame. */
 .menu-frame { position: absolute; inset: 14px; pointer-events: none; --bracket: rgba(154, 215, 232, 0.45);
   background:

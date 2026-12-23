@@ -1,17 +1,20 @@
+import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { getAircraft } from '../src/content/aircraft'
 import { firstOperation } from '../src/content/campaign/firstOperation'
 import { missionStatus, nextMission } from '../src/content/campaign/missionStatus'
 import type { MissionDefinition, OperationDefinition } from '../src/content/campaign/types'
 import { validateOperation } from '../src/content/campaign/validateOperation'
-import { canPlayPve, getMap, pveMaps } from '../src/content/maps'
+import { arcadeChartPicture, arcadeExamplePicture, arcadeModePicture, arcadeModes, arcadeStagePicture } from '../src/content/arcade/modes'
+import { canPlayPve, findMap, getMap, pveMaps } from '../src/content/maps'
 import { armamentRows, armamentSummary, stepSelection, validSelection } from '../src/features/hangar/armament'
 import { performanceBars, statRanges, toPercent } from '../src/features/hangar/performance'
 import { fullArmament } from '../src/content/weapons'
 import { parentRoute } from '../src/app/routes'
 import { flightProfiles } from '../src/game/flight/profile'
 import { completedMissions, parseCampaignProgress } from '../src/platform/campaignProgress'
-import { defaultPveSetup, parsePveSetup, parseSettings } from '../src/platform/storage'
+import { getStageChart } from '../src/content/arcade/missions'
+import { defaultArcadeSetup, defaultPveSetup, parseArcadeSetup, parsePveSetup, parseSettings, selectedModes } from '../src/platform/storage'
 
 const mission = (id: string, requires: string[] = [], extra: Partial<MissionDefinition> = {}): MissionDefinition => ({
   ...firstOperation.missions[0], id, code: id.toUpperCase(), requires, availability: 'ready', ...extra,
@@ -79,6 +82,43 @@ describe('menu settings', () => {
     const junk = parseSettings(JSON.stringify({ version: 1, selectedMode: 'duel', callsign: 42 }))
     expect(junk.selectedMode).toBe('pve')
     expect(junk.callsign).toBe('VIPER 1-1')
+  })
+})
+
+describe('arcade', () => {
+  it('lists the six challenges, each with stages on known maps and a picture for everything', () => {
+    expect(arcadeModes.map(mode => mode.id)).toEqual(['terrain-hugging', 'precision-flight', 'silent-strike', 'missile-gauntlet', 'interception', 'survival'])
+    for (const mode of arcadeModes) {
+      expect(existsSync(`public${arcadeModePicture(mode.id)}`), mode.id).toBe(true)
+      expect(mode.examples).toHaveLength(3)
+      mode.examples.forEach((_, i) => expect(existsSync(`public${arcadeExamplePicture(mode.id, i)}`), `${mode.id} ${i}`).toBe(true))
+      expect(new Set(mode.stages.map(stage => stage.id)).size).toBe(mode.stages.length)
+      for (const stage of mode.stages) {
+        expect(findMap(stage.mapId), stage.id).toBeDefined()
+        expect(existsSync(`public${arcadeStagePicture(stage)}`), stage.id).toBe(true)
+      }
+    }
+    for (const mode of selectedModes) expect(existsSync(`public/assets/menu/mode-${mode}.webp`), mode).toBe(true)
+  })
+  it('gives every stage a chart with the marks its challenge needs', () => {
+    const needs = {
+      'terrain-hugging': ['route', 'profile'], 'precision-flight': ['route', 'points'], 'silent-strike': ['route', 'profile', 'radar', 'seen', 'strike'],
+      'missile-gauntlet': ['zone', 'sites'], interception: ['route', 'zone', 'start'], survival: ['zone', 'waves'],
+    } as const
+    for (const mode of arcadeModes) for (const stage of mode.stages) {
+      const chart = getStageChart(stage.id)
+      expect(existsSync(`public${arcadeChartPicture(stage)}`), stage.id).toBe(true)
+      for (const mark of needs[mode.id]) expect(chart?.[mark], `${stage.id} ${mark}`).toBeDefined()
+    }
+  })
+  it('keeps the saved mode and stage, and repairs a stage from another mode', () => {
+    const saved = parseSettings(JSON.stringify({ version: 1, selectedMode: 'arcade', arcadeSetup: { modeId: 'survival', stageId: 'last-runway' } }))
+    expect(saved.selectedMode).toBe('arcade')
+    expect(saved.arcadeSetup).toEqual({ modeId: 'survival', stageId: 'last-runway' })
+    expect(parseArcadeSetup({ modeId: 'survival', stageId: 'sea-skimmer' })).toEqual({ modeId: 'survival', stageId: 'karst-sea' })
+    expect(parseArcadeSetup({ modeId: 'racing' })).toEqual(defaultArcadeSetup)
+    expect(parentRoute.arcade).toBe('mode')
+    expect(parentRoute.arcadeMap).toBe('arcade')
   })
 })
 

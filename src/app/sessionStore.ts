@@ -6,7 +6,7 @@ through the functions below, which validate, save and notify.
 import { useSyncExternalStore } from 'react'
 import { getAircraft } from '../content/aircraft'
 import type { AircraftId, Locale } from '../content/schemas'
-import { loadSettings, parseCallsign, parseDisplaySettings, parsePveSetup, saveSettings, type DisplaySettings, type PveSetup, type SelectedMode, type Settings } from '../platform/storage'
+import { loadSettings, parseArcadeSetup, parseCallsign, parseDisplaySettings, parsePveSetup, saveSettings, type ArcadeSetup, type DisplaySettings, type PveSetup, type SelectedMode, type Settings } from '../platform/storage'
 import { parseMouseSettings, type MouseSettings } from '../game/control/mouseSettings'
 import { parseCameraFov, parseCameraSettings, type CameraSettings } from '../game/camera/cameraSettings'
 import { parseKeyboardSettings, type KeyboardSettings } from '../game/input/keyBindings'
@@ -35,4 +35,5 @@ export function selectAudio(patch: Partial<AudioSettings>) { update({ audio: par
 export function selectCallsign(callsign: string) { update({ callsign: parseCallsign(callsign) }) }
 export function selectMode(mode: SelectedMode) { update({ selectedMode: mode }) }
 export function updatePveSetup(patch: Partial<PveSetup>) { update({ pveSetup: parsePveSetup({ ...settings.pveSetup, ...patch }) }) }
+export function updateArcadeSetup(patch: Partial<ArcadeSetup>) { update({ arcadeSetup: parseArcadeSetup({ ...settings.arcadeSetup, ...patch }) }) }
 export function useSessionSettings() { return useSyncExternalStore(subscribe, () => settings) }
