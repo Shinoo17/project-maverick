@@ -1,5 +1,5 @@
 /* Arcade. Slanted picture cards side by side, like the slanted segments of the flight HUD's
-   weapon stack. The selected card is wide and holds its text and three example pictures. The map page (mission.css) uses the same frame. */
+   weapon stack. The selected card is wide and holds its text and three example pictures. The map page has its own look (mission.css). */
 
 .arcade { --slant: 36px; }
 /* The selected picture again, far out of focus, as the light in the room. */

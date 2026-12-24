@@ -1,12 +1,17 @@
 /*
-Draws the mission charts of Arcade's map page from the game's own terrain:
+Bakes the small 3D maps of Arcade's map page from the game's own terrain:
   node scripts/bake-arcade-charts.mjs        (needs cwebp)
-writes public/assets/menu/charts/<stage>.webp (relief, 1440 × 600) and
+writes, per stage, public/assets/menu/charts/<stage>.webp (the ground from above, painted and
+lit, 1440 × 810, soft transparent edge), <stage>-height.webp (its heights in grey, 480 × 270) and
 src/content/arcade/charts.json (routes, points, radar cover, height profiles) in picture pixels.
 Run it again after changing a stage here or the terrain of its map.
 
+These maps are stand-ins until the stages are built, so everything costly happens here and the
+page only drapes the picture over the heights.
+
 Ground coordinates are the game's: +x north, +z east, metres. A chart has either north or
-west at the top; `width` is the ground it shows from left to right.
+west at the top; `width` is the ground the mission needs from left to right, and the picture
+shows `surround` times as much.
 */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
@@ -18,7 +23,9 @@ import { landscape, rangeElevation, riverCentre, riverWidth, solar, turbines } f
 
 type P = [x: number, z: number]
 type Field = (x: number, z: number, y?: number) => number
-const W = 1440, H = 600
+const W = 1440, H = 810, surround = 1.5
+/** Height picture: every third pixel. */
+const every = 3
 
 const wetRange = (x: number, z: number) => landscape(x, z).shore < 0 || Math.abs(z - riverCentre(x)) < riverWidth(x)
 /** Surface below `y` (arches and tunnel roofs count only from above); 0 is water. */
@@ -31,14 +38,19 @@ const fields: Record<string, Field> = {
   },
   range: (x, z, y = Infinity) => Math.max(wetRange(x, z) ? 0 : 1, rangeElevation(x, y, z)),
 }
-/** Low ground and high ground, a muted hint of each map's colour. */
-const tints: Record<string, [number[], number[]]> = {
-  islands: [[30, 46, 48], [150, 170, 164]], crimson: [[46, 36, 35], [156, 118, 102]], range: [[42, 46, 42], [170, 164, 146]],
+/** Colours from 0 to 1: rock in shade and in light, growth on slopes, flat ground. `grow`: how much of the slopes is covered. `strata`: 0 streaks down the cliffs, 1 level bands. */
+interface Look { shade: number[]; light: number[]; growth: number[]; flat: number[]; grow: number; strata: number }
+const looks: Record<string, Look> = {
+  islands: { shade: [.20, .24, .25], light: [.74, .78, .76], growth: [.15, .23, .13], flat: [.17, .24, .15], grow: 1, strata: 0 },
+  crimson: { shade: [.25, .13, .10], light: [.78, .50, .39], growth: [.34, .23, .17], flat: [.27, .17, .135], grow: .35, strata: 1 },
+  range: { shade: [.26, .25, .22], light: [.76, .72, .62], growth: [.27, .28, .18], flat: [.21, .225, .155], grow: .9, strata: .35 },
 }
 
 interface Point { at: P; alt: number; bank: number }
 interface Stage {
   id: string; field: string; up: 'north' | 'west'; centre: P; width: number
+  /** Look down more steeply, where near walls would hide the route. */
+  steep?: true
   route?: P[]
   /** Terrain Hugging and Silent Strike: height kept above the ground on the way, m. */
   low?: number
@@ -81,9 +93,9 @@ const stages: Stage[] = [
   { id: 'moon-gate', field: 'islands', up: 'west', centre: [-600, 3900], width: 7600,
     route: [[-4100, 4070], [strait.x, strait.z], ...straitLine(), [250, 4070], [678, 4070], [1250, 4030], [1862, 4012], [2600, 3950]],
     points: [{ at: [strait.x, strait.z], alt: 105, bank: 0 }, { at: [-1500, 3880], alt: 90, bank: 60 }, { at: [-600, 4230], alt: 90, bank: -60 }, { at: [678, 4070], alt: 285, bank: 0 }, { at: [1862, 4012], alt: 200, bank: 90 }] },
-  { id: 'bridge-rush', field: 'range', up: 'west', centre: [5600, 0], width: 9000, route: range(1700, 9500, 200).map(x => [x, centreZ(x)]),
+  { id: 'bridge-rush', steep: true, field: 'range', up: 'west', centre: [5600, 0], width: 9000, route: range(1700, 9500, 200).map(x => [x, centreZ(x)]),
     points: [{ at: [bridges[0].x, centreZ(bridges[0].x)], alt: 120, bank: 0 }, { at: [5040, centreZ(5040)], alt: 90, bank: -90 }, { at: [bridges[1].x, centreZ(bridges[1].x)], alt: 70, bank: 0 }, { at: [7600, centreZ(7600)], alt: 80, bank: 0 }, { at: [9200, centreZ(9200)], alt: 160, bank: 75 }] },
-  { id: 'tunnel-run', field: 'crimson', up: 'north', centre: [1000, -1300], width: 10600,
+  { id: 'tunnel-run', steep: true, field: 'crimson', up: 'north', centre: [1000, -1300], width: 10600,
     route: [[riverX(-4300), -4300], [riverX(-3700), -3700], [riverX(-3100), -3100], [riverX(-2700), -2700], ...range(700, 2150, 145).map((x): P => [x, echo.z(x)]), [2330, -1250], [2300, -900], [2600, -500], [2680, 80], [2350, 380], [1900, 300], [1350, 0], [600, 0], [0, 250]],
     points: [{ at: [riverX(-3700), -3700], alt: 60, bank: 0 }, { at: [700, echo.z(700)], alt: 90, bank: 70 }, { at: [1450, echo.z(1450)], alt: 100, bank: 0 }, { at: [2680, 80], alt: 220, bank: -80 }, { at: [1350, 0], alt: 250, bank: 0 }] },
   // Silent Strike
@@ -130,24 +142,53 @@ function smooth(points: P[], step = 40): P[] {
 }
 
 function crc(data: Uint8Array) { let c = -1; for (const b of data) { c ^= b; for (let k = 0; k < 8; k++) c = c & 1 ? c >>> 1 ^ 0xedb88320 : c >>> 1 } return ~c >>> 0 }
-function png(rgb: Uint8Array) {
+/** `channels`: 3 for RGB, 4 with alpha. */
+function png(pixels: Uint8Array, width: number, height: number, channels: 3 | 4) {
   const chunk = (type: string, body: Uint8Array) => {
     const data = Buffer.concat([Buffer.from(type), body]), out = Buffer.alloc(data.length + 8)
     out.writeUInt32BE(body.length, 0); data.copy(out, 4); out.writeUInt32BE(crc(data), data.length + 4); return out
   }
-  const head = Buffer.alloc(13); head.writeUInt32BE(W, 0); head.writeUInt32BE(H, 4); head[8] = 8; head[9] = 2
-  const rows = Buffer.alloc(H * (W * 3 + 1))
-  for (let j = 0; j < H; j++) Buffer.from(rgb.buffer, j * W * 3, W * 3).copy(rows, j * (W * 3 + 1) + 1)
+  const head = Buffer.alloc(13), stride = width * channels
+  head.writeUInt32BE(width, 0); head.writeUInt32BE(height, 4); head[8] = 8; head[9] = channels === 4 ? 6 : 2
+  const rows = Buffer.alloc(height * (stride + 1))
+  for (let j = 0; j < height; j++) Buffer.from(pixels.buffer, j * stride, stride).copy(rows, j * (stride + 1) + 1)
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', head), chunk('IDAT', deflateSync(rows)), chunk('IEND', new Uint8Array(0))])
 }
 
-const pngDir = process.argv[2], jsonFile = process.argv[3]
+const clamp = (v: number, low = 0, high = 1) => Math.max(low, Math.min(high, v))
+const smoothstep = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t) }
+const mix = (a: number, b: number, t: number) => a + (b - a) * t
+const fract = (v: number) => v - Math.floor(v)
+function hash(x: number, y: number) { let a = fract(x * 123.34), b = fract(y * 456.21); const d = a * (a + 45.32) + b * (b + 45.32); a += d; b += d; return fract(a * b) }
+function valueNoise(x: number, y: number) {
+  const i = Math.floor(x), j = Math.floor(y), a = smoothstep(0, 1, x - i), b = smoothstep(0, 1, y - j)
+  return mix(mix(hash(i, j), hash(i + 1, j), a), mix(hash(i, j + 1), hash(i + 1, j + 1), a), b)
+}
+/** Layered noise, 0 to about 1. */
+function fbm(x: number, y: number) { let sum = 0; for (let a = .5, k = 0; k < 5; k++, a /= 2) { sum += a * valueNoise(x, y); x = x * 2.03 + 17.1; y = y * 2.03 + 17.1 } return sum }
+/** Mean over a square of 2r + 1 pixels, twice, which is close to a soft round brush. */
+function blur(source: Float32Array, r: number) {
+  let from = source, to = new Float32Array(source.length)
+  const pass = (count: number, length: number, along: number, across: number) => {
+    for (let k = 0; k < count; k++) {
+      const at = (i: number) => from[k * across + clamp(i, 0, length - 1) * along]
+      let sum = 0; for (let i = -r; i <= r; i++) sum += at(i)
+      for (let i = 0; i < length; i++) { to[k * across + i * along] = sum / (2 * r + 1); sum += at(i + r + 1) - at(i - r) }
+    }
+    from = to; to = new Float32Array(source.length)
+  }
+  for (let twice = 0; twice < 2; twice++) { pass(H, W, 1, W); pass(W, H, W, 1) }
+  return from
+}
+
+/** The bake runs as several processes; this one draws every `shares`-th stage, starting at `share`. */
+const pngDir = process.argv[2], jsonFile = process.argv[3], share = Number(process.argv[4] ?? 0), shares = Number(process.argv[5] ?? 1)
 mkdirSync(pngDir, { recursive: true })
 const charts: Record<string, unknown> = {}
 const round = (v: number, d = 0) => Math.round(v * 10 ** d) / 10 ** d
 
-for (const stage of stages) {
-  const field = fields[stage.field], metres = stage.width / W
+for (const stage of stages.filter((_, i) => i % shares === share)) {
+  const field = fields[stage.field], metres = stage.width * surround / W
   const toGround = (i: number, j: number): P => {
     const a = (i - W / 2) * metres, b = (j - H / 2) * metres
     return stage.up === 'north' ? [stage.centre[0] - b, stage.centre[1] + a] : [stage.centre[0] + a, stage.centre[1] + b]
@@ -174,33 +215,45 @@ for (const stage of stages) {
     return true
   }
 
-  const [lowTone, highTone] = tints[stage.field]
-  const top = height.reduce((a, b) => Math.max(a, b), 0), contour = top > 900 ? 200 : 100
-  const rgb = new Uint8Array(W * H * 3)
+  // The page's 3D map is 16 units wide. `lift` raises low terrain so that it still reads as relief.
+  const pixel = 16 / W, units = pixel / metres
+  let top = 1
+  for (let j = Math.round(H * .18); j < H * .82; j++) for (let i = Math.round(W * .18); i < W * .82; i++) top = Math.max(top, h(i, j))
+  const lift = Math.min(2.6, 1.2 / (top * units)), peak = height.reduce((a, b) => Math.max(a, b), 1)
+
+  const look = looks[stage.field], hollow = blur(height, 14), coast = blur(height.map(v => v > 0 ? 1 : 0), 10)
+  const rgba = new Uint8Array(W * H * 4)
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const v = h(i, j), k = (j * W + i) * 3
+    const k = j * W + i, v = height[k], x = i * pixel, y = v * units * lift, z = j * pixel
+    const grain = fbm(x * 9, z * 9)
     let c: number[]
     if (v <= 0) {
-      const shore = h(i - 5, j) > 0 || h(i + 5, j) > 0 || h(i, j - 5) > 0 || h(i, j + 5) > 0
-      c = shore ? [22, 44, 56] : [9, 20, 29]
+      const shallow = smoothstep(.02, .62, coast[k]), tone = .85 + .35 * grain, glint = Math.max(0, fbm(x * 9, z * 34) - .56) * .55
+      c = [mix(.024, .085, shallow), mix(.10, .275, shallow), mix(.135, .31, shallow)].map((q, n) => q * tone + glint * [.5, .8, .9][n])
     } else {
-      const slope = (h(i + 1, j) - h(i - 1, j) + h(i, j + 1) - h(i, j - 1)) / (2 * metres)
-      const light = Math.max(.42, Math.min(1.35, .84 - slope * .34)), t = Math.min(1, v / Math.max(400, top)) ** .7
-      c = lowTone.map((low, q) => (low + (highTone[q] - low) * t) * light)
-      const band = Math.floor(v / contour)
-      if (band !== Math.floor(h(i + 1, j) / contour) || band !== Math.floor(h(i, j + 1) / contour)) c = c.map(q => q + 20)
+      const fine = fbm(x * 38, z * 38), raise = units * lift / (2 * pixel)
+      const nx = (h(i - 1, j) - h(i + 1, j)) * raise, nz = (h(i, j - 1) - h(i, j + 1)) * raise, n = Math.hypot(nx, 1, nz), up = 1 / n
+      const face = mix(fbm((x + z * .7) * 26, y * 4), fbm(y * 24 + grain * 1.6, grain * 2), look.strata)
+      const covered = smoothstep(.42, .8, up + (fine - .5) * .42) * mix(look.grow, 1, smoothstep(.93, .99, up)), level = smoothstep(.9, 1, up)
+      const key = Math.max(0, (nx * -.659 + .659 + nz * .361) / n), rim = Math.max(0, (nx * .802 + .267 - nz * .535) / n)
+      const open = clamp(1 - (hollow[k] - v) * units * lift * 1.5, .38, 1.12)
+      c = look.shade.map((shade, q) => {
+        const rock = mix(shade, look.light[q], clamp(face * 1.5 - .22)), cover = mix(look.growth[q], look.flat[q], level) * (.62 + .85 * fine)
+        return mix(rock, cover, covered) * ([.22, .27, .31][q] + key * [1.1, 1.08, 1.02][q] + rim * [.1, .14, .17][q]) * open
+      })
     }
-    if (antenna && seen(i, j, Math.max(0, v) + 120)) c = [c[0] * .8 + 52, c[1] * .72 + 9, c[2] * .72 + 9]
-    // The canyon map ends at 5,500 m. Past it the picture fades into the panel.
-    if (stage.field === 'crimson') {
-      const [x, z] = toGround(i, j), past = Math.max(Math.abs(x), Math.abs(z)) - 5400, fade = Math.max(0, Math.min(1, past / 250))
-      c = c.map((q, n) => q + ([9, 14, 18][n] - q) * fade)
-    }
-    for (let q = 0; q < 3; q++) rgb[k + q] = Math.max(0, Math.min(255, c[q]))
+    if (antenna && seen(i, j, Math.max(0, v) + 120)) c = [c[0] * .8 + .2, c[1] * .7 + .03, c[2] * .7 + .03]
+    // The canyon map ends at 5,500 m, so the ground darkens towards its edge.
+    if (stage.field === 'crimson') { const [gx, gz] = toGround(i, j), past = smoothstep(4700, 5600, Math.max(Math.abs(gx), Math.abs(gz))); c = c.map((q, n) => mix(q, [.035, .055, .07][n], past)) }
+    c.forEach((q, n) => { rgba[k * 4 + n] = clamp(q) * 255 })
+    rgba[k * 4 + 3] = 255 * (1 - smoothstep(.68, 1.04, Math.hypot((i / W - .5) * 2.3, (j / H - .51) * 2.15) + (grain - .5) * .12))
   }
-  writeFileSync(`${pngDir}/${stage.id}.png`, png(rgb))
+  writeFileSync(`${pngDir}/${stage.id}.png`, png(rgba, W, H, 4))
+  const gw = W / every, gh = H / every, grey = new Uint8Array(gw * gh * 3)
+  for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) grey.fill(Math.round(Math.max(0, h(i * every + 1, j * every + 1)) / peak * 255), (j * gw + i) * 3, (j * gw + i) * 3 + 3)
+  writeFileSync(`${pngDir}/${stage.id}-height.png`, png(grey, gw, gh, 3))
 
-  const chart: Record<string, unknown> = { up: stage.up, metresPerPixel: round(metres, 3) }
+  const chart: Record<string, unknown> = { up: stage.up, metresPerPixel: round(metres, 3), peak: round(peak), lift: round(lift, 2), steep: stage.steep }
   if (stage.route) {
     const line = smooth(stage.route), run = [0]
     for (let i = 1; i < line.length; i++) run.push(run[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]))
@@ -212,14 +265,17 @@ for (const stage of stages) {
       const n = 120, sample = Array.from({ length: n + 1 }, (_, i) => {
         const want = length * i / n, k = Math.min(line.length - 2, run.findIndex((r, q) => r <= want && (run[q + 1] ?? Infinity) >= want))
         const [a, b] = [line[k], line[k + 1]], d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, side: P = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d]
-        let walls = 0
-        for (let u = -400; u <= 400; u += 40) walls = Math.max(walls, field(a[0] + side[0] * u, a[1] + side[1] * u))
-        return { at: a, ground: field(a[0], a[1], 90), walls }
+        const highest = (reach: number) => { let top = 0; for (let u = -reach; u <= reach; u += 40) top = Math.max(top, field(a[0] + side[0] * u, a[1] + side[1] * u)); return top }
+        const walls = highest(400)
+        return { far: highest(720), at: a, ground: field(a[0], a[1], 90), walls }
       })
       let flight = sample.map((_, i) => Math.max(...sample.slice(Math.max(0, i - 2), i + 3).map(s => s.ground)) + stage.low!)
+      // Terrain Hugging: an example flight that is not equally low all the way.
+      const example = !stage.radar
       if (stage.pop) flight = flight.map((y, i) => { const t = (i / n - stage.pop![0]) / (stage.pop![1] - stage.pop![0]); return t > 0 && t < 1 ? y + 520 * Math.sin(Math.PI * t) : y })
       for (let pass = 0; pass < 2; pass++) flight = flight.map((y, i) => Math.max(sample[i].ground + 10, ((flight[i - 1] ?? y) + 2 * y + (flight[i + 1] ?? y)) / 4))
-      chart.profile = { ground: sample.map(s => round(s.ground)), walls: sample.map(s => round(s.walls)), flight: flight.map(y => round(y)) }
+      if (example) flight = flight.map((y, i) => Math.max(sample[i].ground + 5, y - stage.low! + Math.exp(3.1 + .7 * Math.sin(i / n * 17) + .5 * Math.sin(i / n * 41 + 1))))
+      chart.profile = { far: sample.map(s => round(s.far)), ground: sample.map(s => round(s.ground)), walls: sample.map(s => round(s.walls)), flight: flight.map(y => round(y)) }
       if (antenna) {
         // The strike is the closest point to the radar; past it there is no radar left to see.
         const away = sample.map(s => { const q = toPicture(s.at); return Math.hypot(q.x - antenna.x, q.y - antenna.y) }), strike = away.indexOf(Math.min(...away))
@@ -251,4 +307,4 @@ for (const stage of stages) {
   charts[stage.id] = chart
   console.log(stage.id, chart.length ?? '', stage.low !== undefined ? `max wall ${Math.max(...(chart.profile as { walls: number[] }).walls)}` : '', chart.seen ? `seen ${(chart.seen as number[]).reduce((a, b) => a + b)}/121 ${(chart.seen as number[]).join('')}` : '')
 }
-writeFileSync(jsonFile, '{\n' + Object.entries(charts).map(([id, chart]) => `${JSON.stringify(id)}: ${JSON.stringify(chart)}`).join(',\n') + '\n}\n')
+writeFileSync(jsonFile, JSON.stringify({ order: stages.map(stage => stage.id), charts }))

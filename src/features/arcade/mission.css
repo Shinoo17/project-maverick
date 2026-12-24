@@ -1,119 +1,147 @@
-/* Arcade map page. The same slanted frame as the challenge cards (arcade.css): map bands on the
-   left, the mission panel on the right. Cyan is the player, red the threat. */
+/* Arcade map page. A small 3D map fills the window and the text floats over it: no panels, only
+   shade at the edges. Cyan is the player and the selection, red the threat. */
 
-.mission-maps { flex: 0 0 30%; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
-.mission-map { position: relative; flex: 1 0 132px; display: flex; flex-direction: column; justify-content: flex-end; min-width: 0; padding: 0 52px 16px 46px; overflow: hidden; color: var(--menu-text); text-align: left; }
-.mission-map img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(0.5) saturate(0.6); transition: filter 220ms ease-out; }
-.mission-map::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(5, 7, 9, 0.82), transparent 70%); }
-.mission-map:hover img { filter: brightness(0.85); }
-.mission-map[aria-pressed='true'] img { filter: none; }
-.mission-map :is(strong, small) { position: relative; z-index: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mission-map strong { align-self: flex-start; max-width: 100%; margin-left: -6px; padding: 0 6px; font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.2; letter-spacing: 0.02em; }
-.mission-map small { font-size: 14px; line-height: 1.4; color: var(--menu-text-soft); }
-/* The chosen map: a cyan bar along its foot. */
-.mission-map::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; height: 3px; background: var(--menu-accent); transform: scaleX(0); transform-origin: left; transition: transform 300ms var(--ease-out); }
-.mission-map[aria-pressed='true']::before { transform: none; }
-.menu .mission-map:focus-visible { outline: none; }
-.mission-map:focus-visible strong { outline: 2px solid var(--menu-accent); outline-offset: 0; }
+/* ---------- 3D map ---------- */
+.mission-map { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(ellipse 60% 62% at 46% 42%, #0b1a22, var(--menu-void)); text-shadow: 0 0 4px #04080b, 0 0 10px #04080b, 0 1px 2px #04080b; }
+.mission-map::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgba(5, 7, 9, 0.88), rgba(5, 7, 9, 0.5) 15%, transparent 27%, transparent calc(100% - 520px * var(--ui-scale)), rgba(5, 7, 9, 0.86) calc(100% - 370px * var(--ui-scale)), var(--menu-void)), linear-gradient(transparent 68%, rgba(5, 7, 9, 0.82) 84%, var(--menu-void)); }
+.mission-flat { position: absolute; left: 14%; top: 4%; width: 66%; height: 76%; object-fit: contain; }
+.mission-map-status { position: absolute; left: 47%; top: 40%; transform: translateX(-50%); color: var(--menu-text-soft); }
 
-.mission-panel { flex: 1; min-width: 0; margin-left: calc(8px - var(--slant)); display: flex; flex-direction: column; background: rgba(6, 10, 13, 0.92); clip-path: polygon(var(--slant) 0, 100% 0, calc(100% - var(--slant)) 100%, 0 100%); }
+.mission-labels { position: absolute; inset: 0; z-index: 1; pointer-events: none; font-family: var(--font-display); }
+.mission-labels > span { position: absolute; left: 0; top: 0; opacity: 0; transition: opacity 220ms ease-out; }
+/* A pin stands on the place, its text beside the top. */
+.mission-labels > span::before { content: ''; position: absolute; left: 0; bottom: 0; height: 40px; border-left: 1px solid #fff; }
+.mission-labels > span::after { content: ''; position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 50%; background: #fff; }
+.mission-labels b { position: absolute; left: 8px; bottom: 24px; font-weight: 600; font-size: calc(17px * var(--ui-scale)); line-height: 1.1; color: #fff; white-space: nowrap; }
+.mission-labels [data-role='finish'] b { left: auto; right: 8px; }
+.mission-labels [data-role='jet']::before { height: 56px; }
+.mission-labels [data-role='jet']::after { display: none; }
+.mission-labels [data-role='jet'] b { bottom: 20px; font-size: calc(26px * var(--ui-scale)); }
+.mission-labels [data-role='jet'] b::after { content: attr(data-detail); display: block; font-family: var(--font-body); font-weight: 400; font-size: calc(14px * var(--ui-scale)); line-height: 1.3; }
+.mission-labels [data-alert] b { color: var(--menu-hostile); }
+.mission-labels [data-role='distance']::before, .mission-labels [data-role='point']::before, .mission-labels [data-role='point']::after, .mission-labels [data-role='wave']::before, .mission-labels [data-role='wave']::after, .mission-labels [data-role='zone']::before, .mission-labels [data-role='zone']::after { display: none; }
+.mission-labels [data-role='distance'] b { left: -4px; top: 9px; bottom: auto; }
+.mission-labels [data-role='zone'] b { left: 0; bottom: auto; top: 14px; transform: translateX(-50%); }
+.mission-labels [data-role='point'] b { left: -13px; top: -13px; bottom: auto; width: 26px; height: 26px; border: 2px solid var(--menu-accent); border-radius: 50%; background: #071016; line-height: 22px; text-align: center; }
+.mission-labels [data-role='wave'] b { left: 0; top: 0; bottom: auto; transform: translate(-50%, -50%); font-size: calc(22px * var(--ui-scale)); }
+.mission-labels :is([data-role='wave'], [data-role='radar']) b { color: var(--menu-hostile); }
+.mission-labels [data-role='radar']::before { border-color: var(--menu-hostile); }
+.mission-labels [data-role='radar']::after { background: var(--menu-hostile); }
 
-/* ---------- Chart ---------- */
-.mission-chart { container-type: size; position: relative; flex: 1; min-height: 0; overflow: hidden; animation: arcade-in 360ms ease-out; }
-.mission-chart :is(img, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
-.mission-chart > img { object-fit: cover; }
-.mission-chart svg { fill: none; }
-.mission-chart text { font-family: var(--font-display); font-weight: 600; font-size: 27px; text-anchor: middle; }
-.chart-own { --mark: var(--menu-accent); }
-.chart-hostile { --mark: var(--menu-hostile); }
-.chart-hostile text { fill: var(--mark); }
-.chart-route-shade { stroke: rgba(3, 6, 8, 0.6); stroke-width: 11; }
-.chart-route { stroke: var(--mark); stroke-width: 4; stroke-linejoin: round; }
-.chart-jet { fill: var(--mark); stroke: rgba(3, 6, 8, 0.85); stroke-width: 5; paint-order: stroke; scale: 1.5; }
-.chart-point circle { fill: #071016; stroke: var(--menu-accent); stroke-width: 3; }
-.chart-point text { fill: #fff; font-size: 25px; }
-.chart-dot { stroke: #fff; stroke-width: 3; }
-.chart-zone { stroke: rgba(218, 226, 230, 0.75); stroke-width: 3; stroke-dasharray: 16 11; }
-.chart-zone.is-held { fill: rgba(154, 215, 232, 0.16); stroke: var(--menu-accent); stroke-dasharray: none; }
-.chart-radar, .chart-wave { stroke: var(--mark); stroke-width: 4; }
-.chart-site { fill: var(--mark); stroke: rgba(3, 6, 8, 0.8); stroke-width: 5; paint-order: stroke; }
-.chart-missile { stroke: var(--mark); stroke-width: 4; stroke-dasharray: 24 200; }
-.arcade[data-still] .chart-missile { stroke-dasharray: none; opacity: 0.6; }
+.mission-bearings { position: absolute; z-index: 1; right: calc(420px * var(--ui-scale)); top: 20px; display: flex; align-items: center; gap: 18px; }
+.mission-compass { width: 78px; height: 78px; fill: none; stroke: var(--menu-secondary); }
+.mission-compass g:first-child path { fill: #fff; stroke: none; }
+.mission-compass text { font-family: var(--font-display); font-weight: 600; font-size: 11px; text-anchor: middle; fill: var(--menu-text-soft); stroke: none; }
+.mission-scale { border: 1px solid var(--menu-text-soft); border-top: 0; padding-bottom: 3px; font-family: var(--font-display); font-weight: 600; font-size: 14px; line-height: 1; text-align: center; color: var(--menu-text-soft); white-space: nowrap; }
 
-.chart-north { position: absolute; right: 22px; top: 18px; display: flex; align-items: center; gap: 7px; font-family: var(--font-display); font-weight: 600; font-size: 15px; color: var(--menu-text); }
-.chart-north i { width: 0; height: 0; border: 5px solid transparent; border-top: 0; border-bottom: 12px solid var(--menu-text); }
-.chart-north[data-up='west'] { flex-direction: row-reverse; }
-.chart-north[data-up='west'] i { transform: rotate(90deg); }
-/* Dark behind the north mark and the scale, which stand on pale rock in some charts. */
-.chart-north, .chart-scale { filter: drop-shadow(0 0 3px #04090ce6) drop-shadow(0 0 6px #04090ccc); }
-/* The picture covers the panel, so its drawn width is the panel's or 2.4 × the panel's height. */
-.chart-scale { width: calc(max(100cqw, 240cqh) * var(--km)); position: absolute; right: 34px; bottom: 14px; padding-bottom: 4px; border-bottom: 2px solid var(--menu-text); font-family: var(--font-display); font-size: 14px; line-height: 1; text-align: center; color: var(--menu-text); white-space: nowrap; }
+/* ---------- Text ---------- */
+.mission { --column: 304px; }
+.mission > .menu-topbar { right: calc(var(--gutter) + var(--column)); }
+.mission > .menu-hints { position: absolute; left: var(--gutter); bottom: 40px; color: var(--menu-text-soft); }
 
-/* ---------- Readout ---------- */
-.mission-readout { flex: 0 0 204px; display: grid; grid-template-columns: minmax(230px, 36%) minmax(0, 1fr); gap: 36px; padding: 18px calc(var(--slant) + 20px) 18px 34px; border-top: 1px solid var(--menu-line); text-shadow: none; }
-.mission-text { display: flex; flex-direction: column; min-width: 0; }
-.mission-text h2 { font-family: var(--font-display); font-weight: 700; font-size: 32px; line-height: 1.1; letter-spacing: 0.01em; color: #fff; }
-.mission-text > p { margin-top: 6px; font-size: 14px; line-height: 1.45; color: var(--menu-text-soft); }
-.mission-text .menu-facts { flex-direction: row; gap: 22px; margin-top: auto; }
-.mission-text .menu-facts div { display: flex; flex-direction: column-reverse; gap: 0; padding: 0; border: 0; }
-.mission-text .menu-facts dt { font-size: 13px; letter-spacing: 0; line-height: 1.3; text-transform: none; color: var(--menu-secondary); white-space: nowrap; }
-.mission-text .menu-facts dd { font-family: var(--font-display); font-weight: 600; font-size: 25px; line-height: 1.1; color: var(--menu-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mission-stages { position: absolute; left: var(--gutter); top: 13.5%; bottom: 130px; display: flex; flex-direction: column; align-items: flex-start; overflow-y: auto; scrollbar-width: none; }
+.mission-stages button { position: relative; flex: none; min-height: 44px; padding: 0; font-family: var(--font-display); font-weight: 600; font-size: 23px; line-height: 1.2; letter-spacing: 0.02em; text-align: left; white-space: nowrap; color: var(--menu-secondary); transition: color 140ms ease-out; }
+.mission-stages button:hover { color: #fff; }
+.mission-stages [aria-pressed='true'] { min-height: 54px; padding-left: 18px; font-size: 34px; color: #fff; }
+.mission-stages [aria-pressed='true']::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 4px; background: var(--menu-accent); }
+.menu .mission-stages button:focus-visible { outline-offset: -2px; }
 
-.mission-graphic { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; }
-.mission-graphic figcaption { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; line-height: 1.4; color: var(--menu-secondary); white-space: nowrap; }
-.readout-profile { position: relative; flex: 1; min-height: 0; border-bottom: 1px solid var(--menu-line); }
-.readout-profile svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
-.readout-profile :is(path, line) { vector-effect: non-scaling-stroke; }
-.readout-walls { fill: rgba(174, 201, 211, 0.13); }
-.readout-ground { fill: rgba(174, 201, 211, 0.38); }
-.readout-flight { fill: none; stroke: var(--menu-accent); stroke-width: 2; }
-.readout-seen { fill: none; stroke: var(--menu-hostile); stroke-width: 3; }
-.readout-cursor { stroke: rgba(255, 255, 255, 0.55); stroke-width: 1; }
-.readout-strike { position: absolute; top: 0; transform: translateX(8px); font-family: var(--font-display); font-size: 14px; line-height: 1.2; color: var(--menu-text); }
-.readout-strike::before { content: ''; position: absolute; left: -8px; top: 0; height: 200px; border-left: 1px dashed rgba(218, 226, 230, 0.5); }
-.readout-profile:has(.readout-strike) { overflow: hidden; }
-.readout-scoring { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--menu-secondary); white-space: nowrap; }
-.readout-scoring b { margin-right: 6px; font-weight: 600; color: var(--menu-text); }
-.readout-axis { display: flex; justify-content: space-between; font-size: 13px; line-height: 1.3; color: var(--menu-secondary); font-variant-numeric: tabular-nums; }
+.mission-detail { position: absolute; right: var(--gutter); top: max(56px, 9%); width: var(--column); }
+.mission-place { font-size: 15px; line-height: 1.4; color: var(--menu-secondary); }
+.mission-detail h2 { margin: 2px 0 4px; font-family: var(--font-display); font-weight: 700; font-size: 48px; line-height: 1; letter-spacing: 0.01em; text-transform: uppercase; color: #fff; }
+.mission-level { font-family: var(--font-display); font-weight: 600; font-size: 19px; line-height: 1.25; letter-spacing: 0.03em; color: var(--menu-launch-hover); }
+.mission-brief { margin-top: 10px; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.mission-detail .menu-facts { flex-direction: row; margin: clamp(12px, 3.2vh, 34px) 0; }
+.mission-detail .menu-facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 2px; padding: 0; border: 0; }
+.mission-detail .menu-facts div + div { margin-left: 16px; padding-left: 16px; border-left: 1px solid var(--menu-line); }
+.mission-detail .menu-facts dt { font-family: var(--font-body); font-size: 13px; letter-spacing: 0; line-height: 1.4; text-transform: none; white-space: nowrap; color: var(--menu-secondary); }
+.mission-detail .menu-facts dd { font-family: var(--font-display); font-weight: 600; font-size: 29px; line-height: 1.1; white-space: nowrap; color: #fff; font-variant-numeric: tabular-nums; }
 
-.readout-dials { flex: 1; min-height: 0; display: flex; justify-content: space-between; margin: 0; padding: 0; list-style: none; }
-.readout-dials li { flex: 0 1 92px; display: grid; grid-template-columns: 1fr 1fr; align-content: start; column-gap: 8px; min-width: 0; font-size: 14px; }
-.readout-dials svg { grid-column: 1 / -1; width: 100%; height: 96px; margin-bottom: 6px; fill: none; }
-.readout-dials circle { stroke: var(--menu-outline); stroke-width: 2; }
-.readout-horizon { stroke: var(--menu-secondary); stroke-width: 2; }
-.readout-wings { fill: var(--menu-accent); }
-.readout-dials b { font-family: var(--font-display); font-weight: 600; font-size: 17px; text-align: right; white-space: nowrap; }
-.readout-dials span { font-family: var(--font-display); font-size: 17px; color: var(--menu-secondary); }
+.mission-scoring { width: 100%; border-collapse: collapse; font-family: var(--font-display); font-weight: 600; font-size: 19px; line-height: 1.25; color: var(--menu-text-soft); font-variant-numeric: tabular-nums; }
+.mission-scoring caption { padding-bottom: 4px; font-family: var(--font-body); font-weight: 400; font-size: 14px; text-align: left; color: var(--menu-secondary); }
+.mission-scoring tr { border-bottom: 1px solid var(--menu-line); }
+.mission-scoring tr:last-child { border: 0; }
+.mission-scoring :is(th, td) { padding: clamp(3px, 0.85vh, 9px) 0; font-weight: 600; text-align: left; }
+.mission-scoring th { transition: padding 220ms var(--ease-out); }
+.mission-scoring td { text-align: right; }
+.mission-scoring [data-now] { color: #fff; background: linear-gradient(90deg, rgba(154, 215, 232, 0.16), transparent); }
+.mission-scoring [data-now] th { padding-left: 12px; box-shadow: inset 3px 0 var(--menu-accent); }
 
-.readout-launch { fill: none; stroke: #ffd08a; stroke-width: 3; }
-.readout-launch.is-radar { stroke: var(--menu-hostile); }
-.readout-legend { display: flex; align-items: center; gap: 7px; }
-.readout-legend i { width: 3px; height: 10px; background: #ffd08a; }
-.readout-legend i[data-radar] { height: 15px; margin-left: 10px; background: var(--menu-hostile); }
+.mission-best { display: grid; grid-template-columns: 1fr auto; align-items: baseline; margin: clamp(10px, 3.4vh, 36px) 0 0; }
+.mission-best dt { font-size: 14px; color: var(--menu-secondary); }
+.mission-best dd { margin: 0; font-size: 14px; color: var(--menu-text-soft); }
+.mission-best dt + dd { grid-column: 2; grid-row: 1 / span 2; font-family: var(--font-display); font-weight: 600; font-size: 29px; line-height: 1; color: #fff; }
 
-.readout-approach { position: relative; flex: 1; min-height: 0; }
-.readout-track { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed rgba(255, 138, 128, 0.5); }
-.readout-zone { position: absolute; right: 0; top: 8%; bottom: 8%; border-left: 2px solid var(--menu-accent); background: rgba(154, 215, 232, 0.16); }
-.readout-targets { position: absolute; left: 0; top: calc(50% - 32px); width: 76px; height: 64px; transform: translateX(-75%); fill: var(--menu-hostile); animation: readout-approach linear infinite; }
-@keyframes readout-approach { from { left: 0; } to { left: 100%; } }
-.arcade[data-still] .readout-targets { left: 30%; }
+.mission-start { position: absolute; right: var(--gutter); bottom: 40px; width: var(--column); }
+.mission-start p { margin-bottom: 10px; font-size: 14px; line-height: 1.4; color: var(--menu-secondary); }
+.mission-start .menu-launch { width: 100%; height: 60px; font-size: 20px; letter-spacing: var(--track-tight); }
 
-.readout-waves { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
-.readout-waves li { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; align-items: baseline; column-gap: 8px; }
-.readout-waves li > span { grid-column: 1 / -1; align-self: end; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 8px; }
-.readout-waves svg { width: 100%; max-height: 40px; fill: var(--menu-hostile); }
-.readout-waves li { border-bottom: 1px solid var(--menu-line); }
-.readout-waves b { font-family: var(--font-display); font-weight: 600; font-size: 19px; }
-.readout-waves small { font-size: 13px; color: var(--menu-secondary); }
+/* ---------- Graphic along the bottom ---------- */
+.mission-strip { position: absolute; left: calc(var(--gutter) + 316px); right: calc(var(--gutter) + var(--column) + 84px); bottom: 40px; height: clamp(118px, 19vh, 176px); display: flex; flex-direction: column; gap: 8px; margin: 0; font-size: 13px; line-height: 1.4; }
+.mission-strip figcaption { display: flex; justify-content: space-between; gap: 16px; white-space: nowrap; color: var(--menu-secondary); }
+.strip-plot { position: relative; flex: 1; min-height: 0; border-bottom: 1px solid var(--menu-outline); }
+.strip-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden; }
+.strip-plot path { vector-effect: non-scaling-stroke; }
+.strip-far { fill: rgba(174, 201, 211, 0.11); }
+.strip-walls { fill: rgba(174, 201, 211, 0.2); }
+.strip-ground { fill: rgba(174, 201, 211, 0.42); }
+.strip-flight { fill: none; stroke: var(--menu-accent); stroke-width: 2; }
+.strip-seen { fill: none; stroke: var(--menu-hostile); stroke-width: 3; }
+.strip-height { position: absolute; right: calc(100% + 10px); transform: translateY(50%); white-space: nowrap; color: var(--menu-secondary); }
+.strip-cursor { position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(255, 255, 255, 0.45); }
+.strip-cursor i { position: absolute; left: -5px; bottom: calc(var(--height) - 4px); width: 9px; height: 9px; border-radius: 50%; background: #fff; }
+.strip-strike { position: absolute; top: 0; bottom: 0; padding-left: 7px; border-left: 1px dashed rgba(218, 226, 230, 0.6); color: var(--menu-text); }
+.strip-axis { position: relative; flex: none; height: 18px; color: var(--menu-text-soft); font-variant-numeric: tabular-nums; }
+.strip-axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 
-@media (max-height: 760px) { .mission-readout { flex-basis: 192px; padding-block: 14px; } .mission-text h2 { font-size: 28px; } .readout-dials svg { height: 84px; } }
-@media (max-width: 1400px) { .mission-readout { gap: 26px; } .mission-text .menu-facts { gap: 16px; } .mission-text .menu-facts dd { font-size: 22px; } }
+.strip-dials { flex: 1; min-height: 0; display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.strip-dials li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.strip-dials svg { flex: none; height: 100%; max-height: 92px; aspect-ratio: 1; fill: none; }
+.strip-dials circle { stroke: var(--menu-outline); stroke-width: 2; }
+.strip-dials p { display: flex; flex-direction: column; font-family: var(--font-display); font-weight: 600; font-size: 19px; line-height: 1.2; white-space: nowrap; }
+.strip-dials :is(small, span) { font-size: 16px; color: var(--menu-secondary); }
+.strip-horizon { stroke: var(--menu-secondary); stroke-width: 2; }
+.strip-wings { fill: var(--menu-accent); }
+
+.strip-launch { fill: none; stroke: var(--menu-launch-hover); stroke-width: 3; }
+.strip-launch.is-radar { stroke: var(--menu-hostile); }
+.strip-legend { display: flex; align-items: center; gap: 7px; }
+.strip-legend i { width: 3px; height: 10px; background: var(--menu-launch-hover); }
+.strip-legend i[data-radar] { height: 15px; margin-left: 10px; background: var(--menu-hostile); }
+
+.strip-approach { position: relative; flex: 1; min-height: 0; }
+.strip-track { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px dashed rgba(255, 138, 128, 0.5); }
+.strip-zone { position: absolute; right: 0; top: 8%; bottom: 8%; border-left: 2px solid var(--menu-accent); background: rgba(154, 215, 232, 0.16); }
+.strip-targets { position: absolute; top: calc(50% - 32px); }
+.strip-targets svg { display: block; width: 76px; height: 64px; transform: translateX(-75%); fill: var(--menu-hostile); }
+
+.strip-waves { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px; margin: 0; padding: 0; list-style: none; }
+.strip-waves li { display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; border-bottom: 1px solid var(--menu-line); }
+.strip-waves li > span { display: flex; flex-wrap: wrap; gap: 3px; }
+.strip-waves svg { width: 26px; height: 26px; fill: var(--menu-hostile); }
+.strip-waves p { display: flex; align-items: baseline; gap: 8px; }
+.strip-waves b { font-family: var(--font-display); font-weight: 600; font-size: 19px; }
+.strip-waves small { font-size: 13px; color: var(--menu-secondary); }
+
+/* Interface › Reduced motion. */
+.mission[data-still] * { animation: none; transition: none; }
+
+/* Thai stacks marks above and below the letters. */
+html[lang='th'] .mission-detail h2 { font-size: 40px; line-height: 1.3; }
+html[lang='th'] .mission-stages button { line-height: 1.4; }
+
+@media (max-height: 740px) {
+  .mission-detail h2 { font-size: 40px; }
+  html[lang='th'] .mission-detail h2 { font-size: 32px; }
+  .mission-brief { font-size: 15px; }
+}
+@media (max-width: 1400px) { .strip-dials svg { max-height: 60px; } .strip-dials li { gap: 6px; } }
+@media (max-width: 1250px) { .strip-dials svg { display: none; } }
 @media (max-width: 900px) {
-  .mission-maps { flex: none; clip-path: none; overflow: visible; }
-  .mission-map { flex-basis: 96px; padding-left: 20px; }
-  .mission-panel { margin-left: 0; clip-path: var(--clip-sm); }
-  .mission-chart { flex: none; height: 260px; }
-  .mission-readout { flex: none; grid-template-columns: 1fr; padding: 20px; }
-  .mission-graphic { height: 180px; }
-  .mission-text .menu-facts { margin-top: 16px; }
+  /* The map stays behind the scrolling text, without its labels. */
+  .mission-map { position: fixed; opacity: 0.4; }
+  :is(.mission-labels, .mission-bearings) { display: none; }
+  .mission-stages { overflow: visible; }
+  .mission { --column: 100%; }
+  .menu .mission > .mission-strip { height: 170px; margin-left: 46px; }
 }

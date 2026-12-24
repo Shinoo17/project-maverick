@@ -5,7 +5,7 @@ import { firstOperation } from '../src/content/campaign/firstOperation'
 import { missionStatus, nextMission } from '../src/content/campaign/missionStatus'
 import type { MissionDefinition, OperationDefinition } from '../src/content/campaign/types'
 import { validateOperation } from '../src/content/campaign/validateOperation'
-import { arcadeChartPicture, arcadeExamplePicture, arcadeModePicture, arcadeModes, arcadeStagePicture } from '../src/content/arcade/modes'
+import { arcadeChartPicture, arcadeExamplePicture, arcadeHeightPicture, arcadeModePicture, arcadeModes } from '../src/content/arcade/modes'
 import { canPlayPve, findMap, getMap, pveMaps } from '../src/content/maps'
 import { armamentRows, armamentSummary, stepSelection, validSelection } from '../src/features/hangar/armament'
 import { performanceBars, statRanges, toPercent } from '../src/features/hangar/performance'
@@ -95,7 +95,6 @@ describe('arcade', () => {
       expect(new Set(mode.stages.map(stage => stage.id)).size).toBe(mode.stages.length)
       for (const stage of mode.stages) {
         expect(findMap(stage.mapId), stage.id).toBeDefined()
-        expect(existsSync(`public${arcadeStagePicture(stage)}`), stage.id).toBe(true)
       }
     }
     for (const mode of selectedModes) expect(existsSync(`public/assets/menu/mode-${mode}.webp`), mode).toBe(true)
@@ -108,6 +107,7 @@ describe('arcade', () => {
     for (const mode of arcadeModes) for (const stage of mode.stages) {
       const chart = getStageChart(stage.id)
       expect(existsSync(`public${arcadeChartPicture(stage)}`), stage.id).toBe(true)
+      expect(existsSync(`public${arcadeHeightPicture(stage)}`), stage.id).toBe(true)
       for (const mark of needs[mode.id]) expect(chart?.[mark], `${stage.id} ${mark}`).toBeDefined()
     }
   })
