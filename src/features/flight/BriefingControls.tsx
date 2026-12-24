@@ -4,6 +4,8 @@ language in DESIGN.md: segmented plates, cyan marks the selection.
 
 - BriefingChoice: a row of options as native radio buttons, so arrow keys move between
   them. Each option has a name and an optional detail line in mono (heights, speeds).
+- BriefingToggles: a row of options that turn on and off on their own (native checkboxes).
+- BriefingActions: a row of buttons, each doing one thing at once.
 - BriefingStepper: one value stepped with arrows, for long lists (lessons).
 A label's part after " · " ("resets flight") is drawn as a quiet note at the right.
 */
@@ -26,6 +28,35 @@ export function BriefingChoice<T extends string>({ label, hideLabel, stacked, hi
     </div>
     {hint && <p className="briefing-hint">{hint}</p>}
   </fieldset>
+}
+
+export function BriefingToggles<T extends string>({ label, hint, options, onChange }:
+  { label: string; hint?: string; options: readonly (ChoiceOption<T> & { on: boolean; disabled?: boolean })[]; onChange: (value: T, on: boolean) => void }) {
+  return <fieldset className="briefing-field">
+    <BriefingLabel text={label} as="legend" />
+    <div className="briefing-choice" style={{ '--choices': options.length } as CSSProperties}>
+      {options.map(option => <label key={option.value} className="briefing-option">
+        <input type="checkbox" checked={option.on} disabled={option.disabled} onChange={event => onChange(option.value, event.target.checked)} />
+        <span className="briefing-option-name">{option.name}</span>
+        {option.detail && <span className="briefing-option-detail">{option.detail}</span>}
+      </label>)}
+    </div>
+    {hint && <p className="briefing-hint">{hint}</p>}
+  </fieldset>
+}
+
+export function BriefingActions<T extends string>({ label, options, onPress }:
+  { label: string; options: readonly (ChoiceOption<T> & { disabled?: boolean })[]; onPress: (value: T) => void }) {
+  const id = useId()
+  return <div className="briefing-field" role="group" aria-labelledby={id}>
+    <BriefingLabel text={label} id={id} />
+    <div className="briefing-choice" style={{ '--choices': options.length } as CSSProperties}>
+      {options.map(option => <button key={option.value} type="button" className="briefing-option" disabled={option.disabled} onClick={() => onPress(option.value)}>
+        <span className="briefing-option-name">{option.name}</span>
+        {option.detail && <span className="briefing-option-detail">{option.detail}</span>}
+      </button>)}
+    </div>
+  </div>
 }
 
 export function BriefingStepper({ label, values, index, disabled, previousLabel, nextLabel, onChange }:

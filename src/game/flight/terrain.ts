@@ -27,6 +27,14 @@ export function hitsTerrain(map: TerrainMap, x: number, y: number, z: number, ma
   return !!map.canyon && hitsRange(x, y, z, margin)
 }
 
+/** Whether a flying jet cannot be at a place. The gear owns the runway and stepSurface the water. */
+export function blocksFlight(map: TerrainMap & Pick<AircraftState, 'airfield'>, x: number, y: number, z: number) {
+  if (map.airfield && inRect(map.airfield.field, x, z)) {
+    return map.islands ? hitsBuilding(x, y, z) : !!map.canyon && hitsRangeStructure(x, y, z)
+  }
+  return hitsTerrain(map, x, Math.max(waterLevel(map, x, z) + terrainClearance + .001, y), z)
+}
+
 /** Test the whole step in intervals shorter than the narrowest obstacles,
  * then bisect only the first occupied interval. In flight the gear owns the
  * runway and stepSurface owns the water. Weapons reach the actual surface
@@ -41,10 +49,7 @@ export function terrainEntry(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 1.5))
   const occupied = (t: number) => {
     const x = from.x + dx * t, y = from.y + dy * t, z = from.z + dz * t
-    if (mode === 'flight' && map.airfield && inRect(map.airfield.field, x, z)) {
-      return map.islands ? hitsBuilding(x, y, z) : map.canyon && hitsRangeStructure(x, y, z)
-    }
-    return hitsTerrain(map, x, mode === 'flight' ? Math.max(waterLevel(map, x, z) + terrainClearance + .001, y) : y, z, weapon ? 0 : terrainClearance)
+    return mode === 'flight' ? blocksFlight(map, x, y, z) : hitsTerrain(map, x, y, z, weapon ? 0 : terrainClearance)
   }
   if (weapon && occupied(0)) return 0
   for (let i = 1; i <= steps; i++) {

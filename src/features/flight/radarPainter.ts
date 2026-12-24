@@ -8,7 +8,8 @@ with a short stick along their course: ours a hollow off-white dot, another's a 
 ringed and blinking while it chases the player.
 STORY: The jet sits in the middle pointing up. The wedge is what the radar paints: anything inside
 it can be locked. Outside it only the lock (for its grace time) and aircraft within visual range
-show, dashed. Contacts beyond the scope ride its rim. The dashed arc is the range boundary.
+show, dashed. Contacts beyond the scope ride its rim. The dashed line is the edge of the flight zone,
+and the red past it is where the player has ten seconds to turn back (game/flight/flightEdge.ts).
 MOTION: Redrawn every frame from the render loop, never through React state. Only the lock's
 "LOST IN" countdown and a missile chasing the player blink, timed in simulation seconds so pause
 freezes them.
@@ -19,7 +20,7 @@ import type { RadarPicture } from '../../render/radarFrame'
 
 /** Metres from the middle to the rim. Provisional: a gun fight lives inside 2 km, a merge starts at 3. */
 export const SCOPE_RANGE = 5000
-const INK = '#f2f4ee', DIM = 'rgba(242, 244, 238, 0.62)', FAINT = 'rgba(242, 244, 238, 0.18)', HOSTILE = '#ff5c5c', HOSTILE_DIM = 'rgba(255, 92, 92, 0.6)', FRIENDLY = '#9ad7e8'
+const INK = '#f2f4ee', DIM = 'rgba(242, 244, 238, 0.62)', FAINT = 'rgba(242, 244, 238, 0.18)', HOSTILE = '#ff5c5c', HOSTILE_DIM = 'rgba(255, 92, 92, 0.6)', RED_ZONE = 'rgba(255, 70, 50, 0.24)', FRIENDLY = '#9ad7e8'
 const FONT = '"Barlow Condensed", "IBM Plex Sans Thai", "Arial Narrow", sans-serif'
 /** Above or below by more than this (metres), a contact carries an up or down tick. */
 const LEVEL_BAND = 150
@@ -84,13 +85,16 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
       const half = picture.boundaryHalfWidth * scale
       stroke(HOSTILE_DIM, 1.2, [6, 5])
       ctx.translate(centre.x, centre.y); ctx.rotate(-picture.heading * radians)
-      if (picture.redZone) {
-        ctx.fillStyle = 'rgba(255, 70, 50, 0.24)'
-        ctx.beginPath(); ctx.rect(-4 * half, -4 * half, 8 * half, 8 * half); ctx.rect(-half, -half, half * 2, half * 2); ctx.fill('evenodd')
-      }
+      ctx.fillStyle = RED_ZONE
+      ctx.beginPath(); ctx.rect(-4 * half, -4 * half, 8 * half, 8 * half); ctx.rect(-half, -half, half * 2, half * 2); ctx.fill('evenodd')
       ctx.strokeRect(-half, -half, half * 2, half * 2)
     }
-    if (picture.boundaryRadius !== null) { stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, picture.boundaryRadius * scale, 0, Math.PI * 2); ctx.stroke() }
+    if (picture.boundaryRadius !== null) {
+      const edge = picture.boundaryRadius * scale
+      ctx.fillStyle = RED_ZONE
+      ctx.beginPath(); ctx.rect(centre.x - 4 * edge, centre.y - 4 * edge, 8 * edge, 8 * edge); ctx.arc(centre.x, centre.y, edge, 0, Math.PI * 2); ctx.fill('evenodd')
+      stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, edge, 0, Math.PI * 2); ctx.stroke()
+    }
     ctx.restore()
     // The player: a chevron pointing up.
     stroke(INK, 1.6, [])

@@ -7,7 +7,7 @@ import { FixedClock, FLIGHT_STEP, WORLD_STEP } from './clock'
 import { commandSchemaVersion, neutralCommand, type PilotCommand } from './commands'
 import { getFlightCore, type FlightCore } from '../flight/core'
 import { createCoreFlight } from '../flightCore/step'
-import { arcadeSpawnSpeed, arcadeSpawnSpeeds, createArcadeFlight } from '../arcadeCore/step'
+import { arcadeSpawnSpeed, arcadeSpawnSpeeds, createArcadeFlight, repathArcadeFlight } from '../arcadeCore/step'
 import { coreAssistOf, coreProfileOf, validateCoreAssist, validateCoreProfile, type CoreTuning } from '../flightCore/profile'
 import { botSpawnPose, combatBot, createPracticeState, droneRespawnPose, facing, practiceSpawns, stepPractice, targetDrone, type PracticePreset } from '../playground/practice'
 import { circleFrom, dronePaths, droneFlares, dronePose, racetrackFrom, type TargetDroneMode } from '../playground/dronePath'
@@ -39,6 +39,8 @@ import { airfield } from '../../content/maps/archipelago'
 import { createLandingState, groundStart, toggleGear } from '../arcadeCore/landing'
 import { traceTerrain } from '../flight/terrain'
 import { stepCourse, type CourseLevel } from '../playground/course'
+import { copyPlayerStatus, createPlayerCare, isDefaultStatus, PLAYER_ID, playerGun, refillPlayer, stepPlayerStatus, type PlayerStatus, type RegenKind } from '../playground/playerStatus'
+import { slide } from '../playground/slide'
 import { isHostile } from '../combat/teams'
 import { slotId, type MatchSlot } from '../match/config'
 import { createMatch, dueRespawns, isProtected, mayFire, recordDeaths, recordHits, respawned, stepPhase, weaponsHot, type Killer, type MatchChange, type MatchDeath } from '../match/match'
@@ -83,6 +85,8 @@ export class GameRuntime {
   // a session setting, exported with the replay. `tunedTick` is the last tick it changed on.
   private coreTuning: CoreTuning = {}
   private tunedTick = 0
+  // The last tick the player status changed on, or a refill was taken; 0 = the whole flight ran on the config's status.
+  private statusTick = 0
   // What the map adds to the simulation (MapDefinition.world): limits, terrain and courses.
   private mapWorld: NonNullable<MapDefinition['world']>
   // The map's match spawns (MapDefinition.match); read only by match sessions.
@@ -97,6 +101,7 @@ export class GameRuntime {
       ...(config.targetDrone ? { targetDrone: config.targetDrone === true ? 'still' as const : config.targetDrone } : {}),
       ...(config.bot === undefined ? {} : { bot: { ...config.bot } }),
       ...(config.course === undefined ? {} : { course: config.course }),
+      ...(config.playerStatus === undefined || isDefaultStatus(config.playerStatus) ? {} : { playerStatus: copyPlayerStatus(config.playerStatus) }),
       ...(config.match === undefined ? {} : { match: structuredClone(config.match) }),
       ...(config.flightOverrides === undefined ? {} : { flightOverrides: structuredClone(config.flightOverrides) }),
       // Absent and 'legacy' are the same core; only another one is kept, so older sessions and replays read unchanged.
@@ -155,7 +160,7 @@ export class GameRuntime {
       const { position, heading, orientation } = droneRespawnPose(aircraft[0])
       aircraft.push(this.createDrone(position, heading, orientation, 0))
     }
-    return { tick: 0, practice: createPracticeState(this.config.course), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1 }
+    return { tick: 0, practice: createPracticeState(this.config.course), aircraft, projectiles: [], missiles: [], decoys: [], nextProjectileId: 1, ...(this.config.playerStatus ? { playerCare: createPlayerCare() } : {}) }
   }
   /** A match: one aircraft per roster slot, each team on its own spawn points, and the match state. */
   private createMatchWorld(): WorldState {
@@ -334,30 +339,42 @@ export class GameRuntime {
         }
         if (match && !weaponsHot(match)) dispenses.delete(entity.id)
         if (entity.id === 'aircraft-1' && this.track.length < 3600) this.track.push(structuredClone(safe))
+        // The surface an immortal player slid along this tick, if any.
+        let surface: Vec3 | null = null
         for (let substep = 0; substep < 2; substep++) {
           const previous = { ...entity.position }
           if (!entity.alive) break
           this.core.step(entity, safe, FLIGHT_STEP, this.coreTuning)
           // Preserve the first contact for the wreck, including a building
           // reached on the runway. The flight cores judge touchdown and water.
+          let contact: Vec3 | null = null
+          const wanted = { ...entity.position }
           if (entity.alive || entity.stopReason === 'terrain') {
             const hit = traceTerrain(entity, previous, entity.position, 'flight')
             if (hit) {
+              contact = hit
               entity.position = { x: hit.x, y: hit.y, z: hit.z }
               entity.alive = false
               entity.stopReason = 'terrain'
             }
           }
+          if (entity.id === PLAYER_ID && this.config.playerStatus?.immortal && (entity.stopReason === 'terrain' || entity.stopReason === 'water')) {
+            surface = slide(entity, contact, wanted, FLIGHT_STEP)
+            repathArcadeFlight(entity)
+          }
           if (entity.id !== 'aircraft-1' || match) continue
           stepPractice(this.world.practice, entity, safe, previous.x, FLIGHT_STEP)
           if (entity.alive && this.world.practice.course) stepCourse(this.world.practice.course, previous, entity.position, FLIGHT_STEP)
         }
+        if (surface) this.emit({ type: 'player-sliding', entityId: entity.id, normal: surface })
       }
       // After every aircraft has moved, and before missiles fly, so seekers see this tick's decoys.
       this.stepDecoys(dispenses)
       // After every aircraft has moved, so rounds see each one at the start and end of the same tick.
       const { killers, damage } = this.stepGuns(before, triggers, launches)
       const deaths = this.reportDeaths(wasAlive, killers)
+      const { playerStatus } = this.config, { playerCare } = this.world
+      if (playerStatus && playerCare) stepPlayerStatus(playerStatus, playerCare, this.world.aircraft[0], damage.some(hit => hit.targetId === PLAYER_ID), WORLD_STEP)
       if (match) { recordHits(match, damage, this.world.tick); this.emitMatch(recordDeaths(match, deaths, this.world.tick)) }
       // After deaths, so a target shot down this tick is never still selected.
       this.world.aircraft.forEach((entity, index) => {
@@ -409,7 +426,8 @@ export class GameRuntime {
       const firstShot = entity.gun.shots
       // Spread follows the heat the gun had when the tick began.
       const heat = entity.gun.heat
-      stepGun(entity.gun, gun.profile, triggers.get(entity.id) ?? false, WORLD_STEP).forEach((birth, index) => {
+      const profile = this.config.playerStatus && entity.id === PLAYER_ID ? playerGun(this.config.playerStatus, entity.gun, gun.profile) : gun.profile
+      stepGun(entity.gun, profile, triggers.get(entity.id) ?? false, WORLD_STEP).forEach((birth, index) => {
         const round = spawnRound(world.nextProjectileId++, world.tick, shooter, birth / WORLD_STEP, gun.muzzle, gun.weapon.id, gun.profile, heat, firstShot + index, gun.elevationDeg)
         if (fly(round, birth)) world.projectiles.push(round)
       })
@@ -423,6 +441,7 @@ export class GameRuntime {
     // end (rounds and missiles still in the air then do nothing).
     const match = world.match
     const canHurt = (target: AircraftState, sourceId: string) => {
+      if (this.config.playerStatus?.immortal && target.id === PLAYER_ID) return false
       const source = world.aircraft.find(entity => entity.id === sourceId)
       return (!source || isHostile(source, target)) && !(match && (match.phase === 'ended' || isProtected(match, target.id, world.tick)))
     }
@@ -460,8 +479,12 @@ export class GameRuntime {
       const missile = selectedMissile(entity.aircraftId, seeker.slot)
       const store = missile && entity.stores.find(entry => entry.stationId === missile.station.id && entry.count > 0)
       if (!seeker.locked || !target || !missile || !store) continue
-      const point = hardpointOf(missile.station, store.count)
-      store.count--
+      // Unlimited ammo takes nothing from the station, and still leaves each hardpoint in turn.
+      const launched = this.config.playerStatus?.unlimited && entity.id === PLAYER_ID ? world.playerCare?.launched : undefined
+      const spent = launched?.[missile.station.id] ?? 0
+      const point = hardpointOf(missile.station, launched ? missile.station.capacity - spent % missile.station.capacity : store.count)
+      if (launched) launched[missile.station.id] = spent + 1
+      else store.count--
       entity.launchReadyTick = world.tick + Math.round(missileRules.interval / WORLD_STEP)
       const fired = launchMissile(world.nextProjectileId++, world.tick, entity, missile.weapon.id, target,
         { stationId: missile.station.id, mount: missile.station.launch!.kind, point }, missile.weapon.kind === 'radar')
@@ -500,9 +523,11 @@ export class GameRuntime {
   exportReplay() {
     // A tuning changed mid-flight cannot be replayed from one patch: `coreTunedTick` marks it.
     const tuned = Object.keys(this.coreTuning).length ? { coreTuning: structuredClone(this.coreTuning), ...(this.tunedTick > 0 ? { coreTunedTick: this.tunedTick } : {}) } : {}
-    return { schemaVersion: commandSchemaVersion, profileVersion: flightProfileVersion, config: structuredClone(this.config), preset: this.preset, hz: 60, durationTicks: this.track.length, truncated: this.world.tick > this.track.length, commands: structuredClone(this.track), ...tuned } as {
+    return { schemaVersion: commandSchemaVersion, profileVersion: flightProfileVersion, config: structuredClone(this.config), preset: this.preset, hz: 60, durationTicks: this.track.length, truncated: this.world.tick > this.track.length, commands: structuredClone(this.track), ...tuned, ...(this.statusTick > 0 ? { statusChangedTick: this.statusTick } : {}) } as {
       schemaVersion: number; profileVersion: string; config: SessionConfig; preset: PracticePreset; hz: number; durationTicks: number; truncated: boolean; commands: PilotCommand[]
       coreTuning?: CoreTuning; coreTunedTick?: number
+      /** The player status changed, or a refill was taken, in mid-flight, so one config cannot replay this flight. */
+      statusChangedTick?: number
     }
   }
   /** Flight Lab: the new core's profile patch, applied from the next step without a reset.
@@ -532,9 +557,28 @@ export class GameRuntime {
     this.config = next
     this.reset()
   }
+  /** Playground modifier: the player's status, from the next tick and without a restart. A match never has one. */
+  setPlayerStatus(status: PlayerStatus) {
+    if (this.status === 'disposed' || this.config.match) return
+    const { playerStatus: _, ...rest } = this.config
+    const next: SessionConfig = isDefaultStatus(status) ? rest : { ...rest, playerStatus: copyPlayerStatus(status) }
+    validateSession(next)
+    this.config = next
+    if (next.playerStatus) this.world.playerCare ??= createPlayerCare()
+    else delete this.world.playerCare
+    this.statusTick = this.world.tick
+  }
+  /** Playground: fills the player's HP, cools the gun, or reloads the missiles or flares, once and at once. */
+  refill(kind: RegenKind) {
+    const player = this.world.aircraft[0]
+    if (this.status === 'disposed' || this.config.match || !player.alive) return
+    refillPlayer(player, kind)
+    // Not a pilot command, so a replay cannot repeat it.
+    this.statusTick = this.world.tick
+  }
   reset(preset: PracticePreset = this.preset) {
     if (this.status === 'disposed') return
-    this.preset = preset; this.track = []; this.tunedTick = 0; this.hits = []; this.events = []; this.nextEventId = 1; this.steering.clear()
+    this.preset = preset; this.track = []; this.tunedTick = 0; this.statusTick = 0; this.hits = []; this.events = []; this.nextEventId = 1; this.steering.clear()
     this.world = this.createWorld()
     this.clock.reset()
     this.clock.droppedSeconds = 0

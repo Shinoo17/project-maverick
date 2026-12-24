@@ -169,6 +169,11 @@ describe('Sea & Islands', () => {
     expect(flightEdge(me)).toBeCloseTo(10000 - me.position.z)
     me.position.z = 9999.9
     world.advance(1/60)
+    expect(flightEdge(me)).toBeLessThan(0)
+    expect(me.alive).toBe(true)
+    // The ten seconds outside are nearly up (tests/flightZone.test.ts counts them all).
+    me.outsideSeconds = 9.99
+    world.advance(1/60)
     expect(me.stopReason).toBe('boundary')
     world.reset(); world.start()
     const pilot = (world as unknown as { world: WorldState }).world.aircraft[0]

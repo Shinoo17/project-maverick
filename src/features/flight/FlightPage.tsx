@@ -39,6 +39,8 @@ import { flightWarning, holdWarning, warningSeverity, type HeldWarning } from '.
 import { practiceSpawns, targetDrone as droneSpawn, type PracticePreset } from '../../game/playground/practice'
 import { arcadeSpawnSpeeds } from '../../game/arcadeCore/step'
 import type { TargetDroneMode } from '../../game/playground/dronePath'
+import { AIRCRAFT_HP } from '../../game/combat/damage'
+import { copyPlayerStatus, defaultPlayerStatus, regenKinds, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
 import { flightCoreAvailable, flightCoreIds, type FlightCoreId } from '../../game/flight/core'
 import type { CoreTuning } from '../../game/flightCore/profile'
 import { CoreTuningPanel } from './CoreFlightLab'
@@ -46,6 +48,7 @@ import { setCoreTuning } from './coreTuning'
 import { CameraTrace } from '../../render/cameraTrace'
 import { buildMatchConfig } from './matchSession'
 import { MatchHud } from './MatchHud'
+import { ZoneWarning, zoneCountdown, zoneGrey } from './ZoneWarning'
 import { MatchResults } from './MatchResults'
 import { matchRecord, saveMatchRecord } from './matchHistory'
 import type { MatchState } from '../../game/match/match'
@@ -86,7 +89,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const [match] = useState(() => isMatch ? buildMatchConfig(settings) : null)
   const reducedMotion = useReducedMotion(), uiScale = useUiScale()
   const [aircraftId, setAircraftId] = useState(selectedAircraftId)
-  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion, match }), [])
+  const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, playerStatus: copyPlayerStatus(defaultPlayerStatus), flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion, match }), [])
   // Development builds only: the live session for browser checks (window.__flight).
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __flight?: FlightSession }).__flight = session }, [session])
   const [practicePreset, setPracticePreset] = useState<PracticePreset>('free')
@@ -100,6 +103,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   // The opponent slot: a target drone or the combat bot, never both (one drone entity in the runtime).
   const [drone, setDrone] = useState<DroneChoice>('off'), [bot, setBot] = useState<BotChoice>('off'), [loadout, setLoadout] = useState<BotLoadout>(defaultBotSetup.loadout)
   const targetDrone: TargetDroneMode | null = bot !== 'off' ? 'bot' : drone === 'off' ? null : drone
+  const [playerStatus, setPlayerStatus] = useState<PlayerStatus>(session.playerStatus)
   const [flightCore, setFlightCore] = useState<FlightCoreId>('arcade'), [tracing, setTracing] = useState(false)
   const [cameraRig, setCameraRig] = useState<CameraRigId>('arcade')
   const [coreTuning, setTuning] = useState<CoreTuning>({})
@@ -280,6 +284,15 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
     setCourse(level); session.course = level
     session.runtime?.setCourse(level); resetFlight()
   }
+  /** The player's status changes in the flight under way: no restart. */
+  function chooseStatus(next: PlayerStatus) {
+    setPlayerStatus(next); session.playerStatus = next
+    session.runtime?.setPlayerStatus(next)
+  }
+  /** One refill, at once; the menu and the HUD behind it show it straight away. */
+  function refill(kind: RegenKind) {
+    session.runtime?.refill(kind); setTelemetry(session.runtime?.snapshot().aircraft[0] ?? null); session.invalidate?.()
+  }
   function download(data: unknown, name: string) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
     const link = document.createElement('a'); link.href = url; link.download = name; link.click()
@@ -296,15 +309,30 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const stopped = !match && telemetry && !telemetry.alive
   heldWarning.current = holdWarning(heldWarning.current, flightWarning(telemetry), performance.now())
   const warning = heldWarning.current.warning
+  // Outside the flight zone: the picture goes grey, and the countdown takes the place of the warning plate.
+  const grey = zoneGrey(telemetry), leaving = zoneCountdown(telemetry) !== null
   const inSettings = view === 'settings', inVapor = view === 'vapor'
   // The title's tone: a stopped or failed flight reads as failure.
   const briefState = !webgl || failed || stopped ? 'stopped' : hasStarted ? 'paused' : 'ready'
   const mapName = getMap(mapId).name[locale]
   // What flies against the player, for the line that stays on screen in flight.
   const opponentLabel = bot !== 'off' ? `${t('combatBot')} · ${t(`botLevel_${bot}`)} · ${t(`botLoadout_${loadout}`)}` : drone !== 'off' ? `${t('targetDrone')} · ${t(`drone_${drone}`)}` : null
+  // The player status under way, for the same line: what is on, and nothing when it is an ordinary flight.
+  const regen = regenKinds.filter(kind => playerStatus.regen[kind] && (kind === 'hp' || kind === 'flares' || !playerStatus.unlimited))
+  const statusLabel = [playerStatus.immortal && t('statusImmortal'), playerStatus.unlimited && t('statusUnlimitedLine'), regen.length > 0 && `${t('statusRegen')} ${regen.map(kind => t(`regen_${kind}`)).join(' + ')}`].filter(Boolean).join(' · ')
+  // What the refill buttons show. Before the first telemetry, or once the jet is lost, there is nothing to refill.
+  const slots = weaponSlots(aircraftId, telemetry), missileSlots = slots.filter(slot => slot.kind === 'ir' || slot.kind === 'radar'), flares = slots[slots.length - 1]
+  const loaded = missileSlots.reduce((sum, slot) => sum + slot.count, 0), capacity = missileSlots.reduce((sum, slot) => sum + slot.capacity, 0)
+  const hp = telemetry?.hp ?? AIRCRAFT_HP, heat = telemetry?.gun.heat ?? 0, lost = telemetry?.alive === false
+  const stock = {
+    hp: { text: `${Math.round(hp)} / ${AIRCRAFT_HP}`, full: lost || hp >= AIRCRAFT_HP },
+    gun: { text: t('refillHeat', { heat: Math.round(heat * 100) }), full: lost || heat <= 0 },
+    missiles: { text: `${loaded} / ${capacity}`, full: lost || loaded >= capacity },
+    flares: { text: `${flares.count} / ${flares.capacity}`, full: lost || flares.count >= flares.capacity },
+  }
   // Names the keys actually bound, so the hint stays right after a rebind.
   const controlsHint = t('controlsHint', bindingNames(keyboard.bindings))
-  return <main className="flight-root" data-settings={inSettings || inVapor || undefined} style={{ '--ui-scale': uiScale } as CSSProperties}>
+  return <main className="flight-root" data-settings={inSettings || inVapor || undefined} data-grey={grey > 0 || undefined} style={{ '--ui-scale': uiScale, '--zone-grey': grey } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t('flightTitle')}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
         <FlightScene weather={forecast} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
@@ -319,19 +347,20 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
       <div className="flight-actions">{graphics.showFps && <span ref={indicators.fps} className="flight-fps" aria-hidden="true" />}<span>{t(cameraModeOption(camera.mode).labelKey)}</span><button onClick={pause}>{t('pauseFlight')} · Esc</button></div>
       <FlightSystemStatus state={telemetry} />
       {/* The Flight Lab readout takes the same corner, so the column steps aside while it is open. */}
-      {!lab && <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={telemetryTick} refusals={refusals} preset={preset} bindings={keyboard.bindings} reducedMotion={reducedMotion} />}
+      {!lab && <WeaponPanel aircraftId={aircraftId} state={telemetry} tick={telemetryTick} refusals={refusals} preset={preset} bindings={keyboard.bindings} reducedMotion={reducedMotion} status={match ? undefined : playerStatus} />}
       {match && <MatchHud match={matchState} state={telemetry} tick={telemetryTick} />}
       {course && !match && <CourseHud progress={session.runtime?.snapshot().practice.course ?? null} position={telemetry?.position ?? null} />}
       {!match && <PlaygroundHud state={telemetry} practice={session.runtime?.snapshot().practice} lesson={0} cameraChanged={cameraChanged} lab={lab} input={session.input} />}
-      {running && warning && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning)}</p>}
+      {running && warning && !leaving && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning)}</p>}
       {/* The PSM virtual stick (Space + mouse): shown by the scene only while the mouse flies it. */}
       {running && preset === 'mouse' && <div ref={indicators.stick} className="flight-stick" aria-hidden="true" hidden>
         <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" pathLength="96" /><path d="M50 14V8M86 50H92M50 86V92M14 50H8" /></svg>
       </div>}
       {/* Active practice modifiers stay on screen while flying (docs/game-design/10-playground.md). */}
-      {!match && (timeScale !== 1 || opponentLabel) && <p className="flight-timescale">{[timeScale !== 1 && `${t('practiceSpeed')} ×${timeScale}`, opponentLabel].filter(Boolean).join(' · ')}</p>}
+      {!match && (timeScale !== 1 || opponentLabel || statusLabel) && <p className="flight-timescale">{[timeScale !== 1 && `${t('practiceSpeed')} ×${timeScale}`, opponentLabel, statusLabel].filter(Boolean).join(' · ')}</p>}
       <p className="flight-controls">{controlsHint}</p>
     </div>
+    {running && <ZoneWarning state={telemetry} />}
     <dialog ref={dialog} className={inSettings ? 'flight-settings' : inVapor ? 'flight-menu is-vapor' : 'flight-menu'} aria-labelledby={inSettings ? 'settings-title' : 'flight-menu-title'} onCancel={e => { e.preventDefault(); if (inVapor) setView('pause') }}
       onClose={() => { if (closingDialog.current) closingDialog.current = false; else if (!session.running) dialog.current?.showModal() }}>
       {inVapor ? <VaporLab session={session} close={() => setView('pause')} />
@@ -354,6 +383,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}
         loadout={loadout} onLoadout={value => chooseOpponent(drone, bot, value)}
+        status={playerStatus} onStatus={chooseStatus} stock={stock} onRefill={refill}
         spawn={practicePreset} onSpawn={value => { setPracticePreset(value as PracticePreset); resetFlight(value as PracticePreset) }}
         spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[])
           .filter(id => id === 'runway' ? flightCore === 'arcade' && !!getMap(mapId).world?.airfield : id !== 'strike' || !!getMap(mapId).world?.alps)

@@ -8,6 +8,7 @@ import { hitboxes, validateHitboxes } from './hitboxes'
 import { getAircraft } from './aircraft'
 import { defaultFlightMapId, findMap, flightMapIds } from './maps'
 import { isCourseLevel } from '../game/playground/course'
+import { isPlayerStatus } from '../game/playground/playerStatus'
 import { isBotDifficulty, isBotLoadout } from '../game/bot/botSetup'
 import { matchWeapons, teams } from '../game/match/config'
 import { presentationIds, type AircraftDefinition, type SessionConfig } from './schemas'
@@ -132,6 +133,10 @@ export function validateSession(config: SessionConfig) {
     if (!isCourseLevel(config.course)) throw new Error('session.course: expected easy, normal or hard')
     if (config.mode !== 'playground') throw new Error('session.course: Playground only')
     if (!findMap(config.mapId ?? defaultFlightMapId)?.world?.courses) throw new Error('session.course: this map has no ring courses')
+  }
+  if (config.playerStatus !== undefined) {
+    if (!isPlayerStatus(config.playerStatus)) throw new Error('session.playerStatus: expected immortal, unlimited and regen (hp, gun, missiles, flares) as booleans')
+    if (config.mode !== 'playground') throw new Error('session.playerStatus: Playground only')
   }
   if (config.match !== undefined) validateMatch(config)
   if (config.flightCore !== undefined && !isFlightCoreId(config.flightCore)) throw new Error('session.flightCore: expected legacy or new')

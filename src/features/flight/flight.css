@@ -72,6 +72,17 @@
 .flight-hud:has(.radar-scope) .flight-controls { left: 264px; }
 /* RWR scope (rwrPainter.ts): above the radar scope. */
 .rwr-scope { position: absolute; left: 24px; bottom: 252px; width: 132px; aspect-ratio: 1; }
+/* Out of the flight zone (ZoneWarning.tsx): the picture drains to grey, then its colour comes back at once. */
+.flight-scene, .flight-hud { transition: filter 500ms ease-out; }
+.flight-root[data-grey] :is(.flight-scene, .flight-hud) { filter: grayscale(var(--zone-grey)) brightness(calc(1 - 0.3 * var(--zone-grey))); transition: filter 120ms linear; }
+.zone-warning { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; gap: 10px; width: max-content; max-width: 92%; color: #ff5a4a; font-family: 'DIN Alternate', 'Arial Narrow', 'Aptos Narrow', sans-serif; text-align: center; text-shadow: 0 0 10px rgba(0, 0, 0, 0.85), 0 1px 3px rgba(0, 0, 0, 0.9); pointer-events: none; }
+.zone-warning p { display: grid; gap: 6px; margin: 0; }
+.zone-warning strong { font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: 0.08em; text-transform: uppercase; }
+.zone-warning span { color: #fff; font-size: 18px; font-weight: 700; line-height: 1.35; letter-spacing: 0.04em; }
+.zone-warning output { font-size: 112px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; animation: zone-tick 260ms var(--ease-out) both; }
+@keyframes zone-tick { from { transform: scale(1.22); opacity: 0.4; } }
+.zone-warning i { width: 240px; height: 4px; background: linear-gradient(currentColor, currentColor) left / calc(var(--left) * 100%) 100% no-repeat rgba(0, 0, 0, 0.55); }
+@media (prefers-reduced-motion: reduce) { .zone-warning output { animation: none; } }
 .flight-timescale { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); margin: 0; padding: 3px 10px; border: 1px solid var(--hud-green-soft); border-radius: 2px; background: var(--hud-plate); font-size: 10px; font-weight: 700; letter-spacing: 0.14em; }
 @media (max-height: 760px) {
   .flight-controls { display: none; }
@@ -220,7 +231,11 @@ html[lang='th'] .pause h1 { line-height: 1.2; }
 .briefing-option:has(input:checked) .briefing-option-name::before { content: ''; width: 7px; height: 7px; flex-shrink: 0; background: var(--menu-accent); }
 .briefing-option:has(input:checked) .briefing-option-detail { color: var(--menu-secondary); }
 .briefing-option:has(input:focus-visible) { outline: 2px solid var(--menu-accent); outline-offset: -2px; }
-.briefing-field:disabled .briefing-option { cursor: not-allowed; }
+.briefing-field:disabled .briefing-option, .briefing-option:has(input:disabled), button.briefing-option:disabled { cursor: not-allowed; }
+button.briefing-option { align-items: flex-start; text-align: left; }
+button.briefing-option:focus-visible { outline: 2px solid var(--menu-accent); outline-offset: -2px; }
+button.briefing-option:disabled { opacity: 0.45; pointer-events: none; }
+.briefing-field:not(:disabled) .briefing-option:has(input:disabled) { opacity: 0.45; }
 .briefing-hint { margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: var(--menu-text-soft); }
 
 /* Flight Lab: developer tools, in the LAB drawer. */

@@ -10,6 +10,8 @@ export type GameEvent =
   /** A match (src/game/match): its phase changed, a death was scored, a slot flew again, or it ended. */
   | { id: string; tick: number; type: 'match-phase'; phase: MatchPhase }
   | { id: string; tick: number; type: 'match-kill'; victimId: string; killerId: string | null; weaponId: string | null; cause: StopReason }
+  /** Playground, immortal player: a tick of sliding along a surface instead of crashing (playground/slide.ts). `normal` points out of it. */
+  | { id: string; tick: number; type: 'player-sliding'; entityId: string; normal: { x: number; y: number; z: number } }
   | { id: string; tick: number; type: 'pilot-respawned'; entityId: string; life: number }
   /** `winner` null is a draw. */
   | { id: string; tick: number; type: 'match-ended'; winner: Team | null; reason: 'score' | 'time' }

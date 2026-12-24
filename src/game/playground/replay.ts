@@ -8,7 +8,7 @@ export function runFlightReplay(replay: FlightReplay) {
   if (replay.schemaVersion !== commandSchemaVersion || replay.profileVersion !== flightProfileVersion || replay.hz !== 60
     || replay.config.mode !== 'playground' || replay.config.aircraftIds.length !== 1
     || replay.durationTicks !== replay.commands.length || replay.commands.length > 3600
-    || replay.coreTunedTick !== undefined) throw new Error('Unsupported flight replay')
+    || replay.coreTunedTick !== undefined || replay.statusChangedTick !== undefined) throw new Error('Unsupported flight replay')
   const runtime = new GameRuntime(replay.config)
   try {
     if (replay.coreTuning) runtime.tuneCore(replay.coreTuning)

@@ -63,8 +63,6 @@ export interface RadarPicture {
   /** The range's horizontal edge (m from the centre); null on a map without one. */
   boundaryRadius: number | null
   boundaryHalfWidth?: number
-  /** Fill the ground past the boundary red: the map goes on, the flight does not. */
-  redZone?: boolean
   coneDeg: number
   rangeM: number
   contacts: RadarContactMark[]
@@ -119,7 +117,7 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
   }
   return {
     heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands || self.alps ? null : trainingMap.radius,
-    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth, redZone: true } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

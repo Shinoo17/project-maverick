@@ -86,14 +86,14 @@ describe('damage and death in the runtime', () => {
   it.each([
     // Nose down for a second, then hold the dive.
     ['terrain', (tick: number) => tick < 120 ? -0.6 : 0],
-    // Straight and level until the range ends.
+    // Straight and level past the zone's edge, and on until its ten seconds are up.
     ['boundary', () => 0],
   ] as const)('reports a stop at the %s once, with no source', (cause, pitch) => {
     // The flat range has no edge; a dev-grid map keeps the 8 km one.
     const runtime = new GameRuntime({ mode: 'playground', mapId: cause === 'boundary' ? 'mountains' : 'flat-range', aircraftIds: ['f22'] })
     runtime.start()
     const events: GameEvent[] = []
-    for (let frame = 0; frame < 60 * 70; frame++) {
+    for (let frame = 0; frame < 60 * 80; frame++) {
       runtime.advance(1 / 60, (tick, id) => ({ ...neutralCommand(tick, id), pitch: pitch(tick) }))
       events.push(...runtime.drainEvents())
     }

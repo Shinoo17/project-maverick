@@ -1,5 +1,6 @@
 import type { ThrustVectoringState } from '../flight/thrustVectoring'
 import type { PracticeState } from '../playground/practice'
+import type { PlayerCare } from '../playground/playerStatus'
 import type { ManeuverState } from '../flight/maneuvers'
 import type { WeaponStore } from '../../content/weapons'
 import type { AircraftId } from '../../content/schemas'
@@ -85,7 +86,9 @@ export interface AircraftState {
   airfield?: AirfieldSurface
   /** Landing gear and ground roll (src/game/arcadeCore/landing.ts); set with `airfield`. */
   landing?: LandingState
-  /** Why the aircraft stopped: shot down, hit land or water, or left the range. Set with `alive = false`. */
+  /** Seconds the player has been outside the flight zone (game/flight/flightEdge.ts); absent inside it. */
+  outsideSeconds?: number
+  /** Why the aircraft stopped: shot down, hit land or water, or stayed outside the zone. Set with `alive = false`. */
   stopReason?: StopReason
   /** Hit points, 0 to AIRCRAFT_HP (src/game/combat/damage.ts). */
   hp: number
@@ -112,6 +115,8 @@ export interface WorldState {
   nextProjectileId: number
   /** Playground target drone shot down: the tick it comes back on. */
   droneRespawnTick?: number
+  /** Playground player status: its timers (src/game/playground/playerStatus.ts). Absent while the status is ordinary. */
+  playerCare?: PlayerCare
   /** Offline match sessions only (src/game/match/match.ts). */
   match?: MatchState
 }

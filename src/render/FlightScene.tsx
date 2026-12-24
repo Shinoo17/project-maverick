@@ -189,7 +189,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
     const runtime = new GameRuntime(session.match ? matchSessionConfig(session.match, mapId, flightCore)
-      : { mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}) })
+      : { mode: 'playground', mapId, aircraftIds: [aircraftId], flightCore, ...(session.targetDrone ? { targetDrone: session.targetDrone } : {}), ...(session.targetDrone === 'bot' ? { bot: session.bot } : {}), ...(session.course ? { course: session.course } : {}), playerStatus: session.playerStatus })
     session.runtime = runtime; runtime.start(); runtime.pause()
     // The new core starts on the Flight Lab's tuning: patch, then rebuild the world on it.
     applyCoreTuning(session, aircraftId); if (flightCore === 'new') runtime.reset()
@@ -401,6 +401,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     session.input.cursorRay = steerAt ? cursorRay(steerView, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
     session.input.setLens(lens.fov)
     const hits = runtime.drainHits(), events = runtime.drainEvents()
+    // Sliding along the ground (immortal): the aim eases out of the surface with the nose, or it would look and steer into it.
+    for (const event of events) if (event.type === 'player-sliding') session.input.slideAim(event.normal, WORLD_STEP)
     // The player's bay doors open for each missile leaving them.
     for (const event of events) if (event.type === 'missile-launched' && event.entityId === state.id) bayDoors.current?.open(event.stationId, event.hardpoint.z, simClock)
     bayDoors.current?.update(simClock)

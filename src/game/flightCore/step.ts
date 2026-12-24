@@ -2,7 +2,7 @@ import { stepSurface } from '../flight/water'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
-import { flightEdge } from '../flight/flightEdge'
+import { stepZone } from '../flight/flightEdge'
 import { GRAVITY, aeroScale, flowAxes, liftCoefficient, liftSlope, observeAir } from './aero'
 import { coreAssistOf, coreProfileOf, type CoreTuning } from './profile'
 import { stepRotation } from './rotation'
@@ -114,7 +114,5 @@ export function stepCoreFlight(state: AircraftState, command: PilotCommand, dt: 
   })
 
   stepSurface(state, dt)
-  if (flightEdge(state) <= 0) {
-    state.alive = false; state.stopReason = 'boundary'
-  }
+  stepZone(state, dt)
 }

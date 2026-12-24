@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AIRCRAFT_HP } from '../../game/combat/damage'
+import { gunCooling, type PlayerStatus } from '../../game/playground/playerStatus'
 import type { InputPreset, KeyBindings } from '../../game/input/keyBindings'
 import type { AircraftState } from '../../game/state/WorldState'
 import { bindingNames } from '../settings/KeyPrompt'
@@ -64,8 +65,8 @@ export function Profile({ radar }: { radar: boolean }) {
   </svg>
 }
 
-export function Station({ slot, keys, mouse, refusal, compact = false }: {
-  slot: WeaponSlot; keys: Keys; mouse: boolean; refusal?: SlotRefusal; compact?: boolean
+export function Station({ slot, keys, mouse, refusal, compact = false, unlimited = false }: {
+  slot: WeaponSlot; keys: Keys; mouse: boolean; refusal?: SlotRefusal; compact?: boolean; unlimited?: boolean
 }) {
   const denied = useRefusal(refusal?.count ?? 0)
   const reason = denied && refusal?.reason
@@ -90,7 +91,7 @@ export function Station({ slot, keys, mouse, refusal, compact = false }: {
         {slot.selected && !!slot.count && <span>{mouse && keys[slot.fire].length <= 3 && 'RMB / '}{keys[slot.fire]}</span>}
       </div>
     </div>
-    <strong>{digits(slot.count)}</strong>
+    <strong>{unlimited ? '∞' : digits(slot.count)}</strong>
   </div>
 }
 
@@ -118,9 +119,9 @@ export function Cannon({ active }: { active: boolean }) {
   </svg>
 }
 
-function GunGauge({ gun, firing, fireKey, refusal }: { gun: WeaponSlot; firing: boolean; fireKey: string; refusal?: SlotRefusal }) {
+function GunGauge({ gun, firing, fireKey, refusal, cooling }: { gun: WeaponSlot; firing: boolean; fireKey: string; refusal?: SlotRefusal; cooling: number }) {
   const denied = useRefusal(refusal?.count ?? 0)
-  const { heat, seconds, locked, hot, active, label } = gunReadout(gun, firing)
+  const { heat, seconds, locked, hot, active, label } = gunReadout(gun, firing, cooling)
   return <div className="wpn-gun" data-denied={denied} data-refused={denied && refusal?.reason} data-hot={hot || undefined} data-locked={locked || undefined} data-firing={active || undefined}
     style={{ '--heat': heat + '%' } as CSSProperties}>
     <Cannon active={active} />
@@ -171,7 +172,7 @@ export function panelReadings(state: AircraftState | null) {
   return { hp, health, motion: { '--bank': bank + 'deg' } as CSSProperties }
 }
 
-export function WeaponPanel({ aircraftId, state, tick, refusals = {}, missiles, preset, bindings, reducedMotion, previewFiring }: {
+export function WeaponPanel({ aircraftId, state, tick, refusals = {}, missiles, preset, bindings, reducedMotion, previewFiring, status }: {
   aircraftId: string; state: AircraftState | null
   /** The world tick `state` was taken on; without it nothing reads as waiting. */
   tick?: number
@@ -180,6 +181,8 @@ export function WeaponPanel({ aircraftId, state, tick, refusals = {}, missiles, 
   /** Preview only: missile stations in place of the aircraft's own. */
   missiles?: readonly MissileRow[]
   previewFiring?: boolean
+  /** The Playground player status: ∞ in place of missile counts, and the faster cooling countdown. */
+  status?: PlayerStatus
   preset: InputPreset; bindings: KeyBindings; reducedMotion: boolean
 }) {
   const { t } = useTranslation()
@@ -209,9 +212,9 @@ export function WeaponPanel({ aircraftId, state, tick, refusals = {}, missiles, 
       data-many={stations.length > 2 || undefined} data-still={reducedMotion || undefined}>
       <div className="wpn-stack" style={motion}>
         <Health hp={hp} health={health} />
-        {stations.map(slot => <Station key={slot.id} slot={slot} keys={keys} mouse={mouse} refusal={refusals[slot.id]} />)}
+        {stations.map(slot => <Station key={slot.id} slot={slot} keys={keys} mouse={mouse} refusal={refusals[slot.id]} unlimited={status?.unlimited} />)}
         <div className="wpn-aux">
-          <GunGauge gun={gun} fireKey={keys.fireGun} firing={firing} refusal={refusals[gun.id]} />
+          <GunGauge gun={gun} fireKey={keys.fireGun} firing={firing} refusal={refusals[gun.id]} cooling={gunCooling(status)} />
           <Flares cm={cm} fireKey={keys.countermeasure} refusal={refusals[cm.id]} />
         </div>
       </div>

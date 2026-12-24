@@ -3,7 +3,7 @@ import { Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
 import { trainingMap } from '../../content/maps'
-import { flightEdge } from '../flight/flightEdge'
+import { stepZone } from '../flight/flightEdge'
 import type { PracticePreset } from '../playground/practice'
 import type { ControlState } from '../control/ControlAxes'
 import { INPUT } from '../control/config'
@@ -31,7 +31,7 @@ the arithmetic: each step loads that memory, steps, and saves it back. Position,
 attitude are the AircraftState's own; the attitude is turned into the example's body frame
 (forward +Z) and back with EXAMPLE_BODY.
 
-Ground and the training boundary end the flight as in the other cores, except on a map's airfield:
+Ground and too long outside the flight zone end the flight as in the other cores, except on a map's airfield:
 there the gear decides between a touchdown and a crash, and a jet on its wheels rolls (landing.ts).
 
 One addition of this project's: the gun lock's magnet. While the command carries gunTrack
@@ -69,6 +69,18 @@ export function createArcadeFlight(state: AircraftState): ArcadeFlightState {
   model.setProfile(psmProfileOf(state.aircraftId))
   model.place(position, attitude, velocity)
   return { model: model.save(), fcs: control.save(), afterburner: 0, airbrake: 0, pathRateDeg: 0 }
+}
+
+/** Tells the model that its velocity and attitude were changed from outside (an immortal player's
+ * slide, playground/slide.ts), so nothing is worked out from the old path. Engine, PSM and rates carry on. */
+export function repathArcadeFlight(state: AircraftState) {
+  const data = state.arcadeFlight
+  if (!data) return
+  const model = load(state, data)
+  airData(model.velocity, model.quaternion, model.air)
+  data.model = model.save()
+  const speed = model.velocity.length()
+  if (speed > 1) data.model.path = [model.velocity.x / speed, model.velocity.y / speed, model.velocity.z / speed]
 }
 
 /** Loads the shared model and FCS with an aircraft's state. Returns the model. */
@@ -142,9 +154,7 @@ export function stepArcadeFlight(state: AircraftState, command: PilotCommand, dt
 
   if (crashed) { state.alive = false; state.stopReason = 'terrain' }
   if (!landing?.onGround && !overField(state.position.x, state.position.z)) stepSurface(state, dt)
-  if (flightEdge(state) <= 0) {
-    state.alive = false; state.stopReason = 'boundary'
-  }
+  stepZone(state, dt)
 }
 
 const goal = new Vector3(), nose = new Vector3(), axis = new Vector3(), pull = new Quaternion(), limits = new Vector3()

@@ -2,7 +2,7 @@ import { stepSurface } from '../flight/water'
 import { MathUtils, Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
-import { flightEdge } from '../flight/flightEdge'
+import { stepZone } from '../flight/flightEdge'
 import { getFlightProfile } from './profile'
 import { stepManeuvers } from './maneuvers'
 import { poweredThrustForces, solveTvcAngles, stepThrustVectoring } from './thrustVectoring'
@@ -147,7 +147,5 @@ export function stepFlight(state: AircraftState, command: PilotCommand, dt: numb
   Object.assign(state.velocity, velocity)
   state.position.x += velocity.x * dt; state.position.y += velocity.y * dt; state.position.z += velocity.z * dt
   stepSurface(state, dt)
-  if (flightEdge(state) <= 0) {
-    state.alive = false; state.stopReason = 'boundary'
-  }
+  stepZone(state, dt)
 }

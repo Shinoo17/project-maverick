@@ -30,6 +30,8 @@ twice it nothing is taken off. Fine aim is left: the reticle still closes on the
 over the last tenth of a degree.
 */
 const REST_DEG = 0.35
+/** How fast (1/s) a world aim leaves a surface the jet slides along (slideAim). Provisional. */
+const SLIDE_AIM_RATE = 6
 const REST_NOSE = new Vector3()
 function restOnNose(aim: Vector3, pose: AircraftState) {
   const o = pose.orientation, x = o.x, y = o.y, z = o.z, w = o.w
@@ -222,6 +224,16 @@ export class FlightInput {
 
   /** Put the aim back on the nose at the next command. */
   resyncAim() { this.resync = true }
+  /** World aim while an immortal player slides along a surface (game/playground/slide.ts): an aim
+   * that points into it eases onto it. Under screen steering the × is a place on the screen, and stays. */
+  slideAim(normal: { x: number; y: number; z: number }, dt: number) {
+    if (this.screenAim || !this.aim.synced) return
+    const dir = this.mixer.aim.dir, depth = dir.x * normal.x + dir.y * normal.y + dir.z * normal.z
+    // Pointing straight in there is no way along it to ease to: the nose, on its way out, finds one.
+    if (depth >= 0) return
+    if (depth < -0.95) { this.resyncAim(); return }
+    dir.addScaledVector(this.scratch.set(normal.x, normal.y, normal.z), -depth * (1 - Math.exp(-SLIDE_AIM_RATE * dt))).normalize()
+  }
   /** The surface has taken the pointer: the aim starts on the nose. */
   engage() { this.resync = true }
   clear() {

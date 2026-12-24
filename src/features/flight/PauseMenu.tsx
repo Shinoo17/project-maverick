@@ -6,14 +6,14 @@ blurred, paused flight. Little on screen at rest; detail only when asked for.
             the amber launch button (start / resume / respawn / retry), Restart,
             Settings, Exit
   bottom    the sortie strip: one cell per subject showing what is set now
-            (AIRCRAFT · MAP · WEATHER · COURSE · OPPONENT · SPAWN, and LAB for developer tools;
+            (AIRCRAFT · MAP · WEATHER · COURSE · OPPONENT · STATUS · SPAWN, and LAB for developer tools;
             COURSE only on a map with ring courses)
   right     the drawer, only while a cell is open: that subject's choices
 
 Aircraft and Map open a grid of cards that wraps and scrolls, with a search field once
 the list is long, so the roster and the map list can grow without a new layout. Picking
-a card applies it and closes the drawer. Opponent and Spawn keep the drawer open.
-Esc closes the drawer. Weather changes in place. Other setup choices restart the flight.
+a card applies it and closes the drawer. Opponent, Status and Spawn keep the drawer open.
+Esc closes the drawer. Weather and Status change in place. Other setup choices restart the flight.
 In a match (`match`) the setup is fixed: no strip, no drawers, no LAB; a line names the match
 under the title, and Restart restarts the whole match.
 The drone and the bot share one opponent slot: FlightPage turns one off when the other
@@ -30,13 +30,14 @@ import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } fro
 import { dronePaths } from '../../game/playground/dronePath'
 import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem'
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
+import { regenKinds, regenRules, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
 import { MenuTile } from '../menu/parts'
-import { BriefingChoice, type ChoiceOption } from './BriefingControls'
+import { BriefingActions, BriefingChoice, BriefingToggles, type ChoiceOption } from './BriefingControls'
 
 export type DroneChoice = 'off' | 'circle' | 'flares'
 export type BotChoice = 'off' | BotDifficulty
 export type WeatherChoice = WeatherKind | 'clearing' | 'map'
-type PanelId = 'weather' | 'aircraft' | 'map' | 'course' | 'opponent' | 'spawn' | 'lab'
+type PanelId = 'weather' | 'aircraft' | 'map' | 'course' | 'opponent' | 'status' | 'spawn' | 'lab'
 /** The search field appears once a list is longer than this. */
 const SEARCH_FROM = 9
 
@@ -72,6 +73,12 @@ interface Props {
   onBot: (value: BotChoice) => void
   loadout: BotLoadout
   onLoadout: (value: BotLoadout) => void
+  /** The player's own practice status; it changes in mid-flight. */
+  status: PlayerStatus
+  onStatus: (value: PlayerStatus) => void
+  /** What the player has now, for the refill buttons; `full` = nothing to refill. */
+  stock: Record<RegenKind, { text: string; full: boolean }>
+  onRefill: (kind: RegenKind) => void
   spawn: string
   spawnOptions: readonly ChoiceOption<string>[]
   onSpawn: (value: string) => void
@@ -93,6 +100,8 @@ export function PauseMenu(props: Props) {
   const reaction = (id: BotDifficulty) => difficulties.find(item => item.id === id)?.reaction
   const opponent = props.bot !== 'off' ? { value: `${t('combatBot')} · ${t(`botLevel_${props.bot}`)}`, sub: t(`botLoadout_${props.loadout}`) }
     : props.drone !== 'off' ? { value: t('targetDrone'), sub: t(`drone_${props.drone}`) } : { value: t('drone_off'), sub: t('pauseOpponentNone') }
+  const { status } = props
+  const statusNotes = [status.unlimited && t('statusUnlimited'), regenKinds.some(kind => status.regen[kind]) && t('statusRegen')].filter(Boolean).join(' · ')
   const spawn = props.spawnOptions.find(option => option.value === props.spawn)
 
   // Esc closes the drawer. The dialog itself ignores Esc (FlightPage), so nothing else hears it.
@@ -103,7 +112,7 @@ export function PauseMenu(props: Props) {
     return () => removeEventListener('keydown', onKeyDown, true)
   }, [panel])
 
-  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), weather: t('weather'), course: t('courseTitle'), opponent: t('pauseOpponent'), spawn: t('pauseSpawn'), lab: t('flightLab') }
+  const titles: Record<PanelId, string> = { aircraft: t('pauseAircraft'), map: t('pauseMap'), weather: t('weather'), course: t('courseTitle'), opponent: t('pauseOpponent'), status: t('statusTitle'), spawn: t('pauseSpawn'), lab: t('flightLab') }
   return <div className="settings-scope pause" data-state={state} data-panel={panel ?? undefined}>
     <div className="pause-side">
       <p className="pause-eyebrow"><span aria-hidden="true" />{flown ? `${flown.designation} ${flown.name}` : props.aircraftId}<i aria-hidden="true">/</i>{map.name[locale]}</p>
@@ -127,7 +136,7 @@ export function PauseMenu(props: Props) {
     {panel && !props.match && <section className="pause-drawer mv-panel" aria-label={titles[panel]} key={panel}>
       <header className="pause-drawer-top">
         <h2>{titles[panel]}</h2>
-        {panel !== 'lab' && <small>{t(panel === 'weather' ? 'weatherLive' : 'pauseRestarts')}</small>}
+        {panel !== 'lab' && <small>{t(panel === 'weather' || panel === 'status' ? 'weatherLive' : 'pauseRestarts')}</small>}
         <button type="button" className="pause-close" aria-label={t('pauseClose')} onClick={() => setPanel(null)}><kbd className="mv-key" aria-hidden="true">ESC</kbd><X size={18} aria-hidden="true" /></button>
       </header>
       <div className="pause-drawer-body">
@@ -159,17 +168,31 @@ export function PauseMenu(props: Props) {
           {props.bot !== 'off' && <BriefingChoice label={t('botLoadout')} value={props.loadout} onChange={props.onLoadout}
             options={botLoadouts.map(id => ({ value: id, name: t(`botLoadout_${id}`), detail: t(`botLoadoutDetail_${id}`) }))} />}
         </>}
+        {panel === 'status' && <>
+          <BriefingChoice label={t('statusMode')} value={status.immortal ? 'immortal' : 'normal'} onChange={value => props.onStatus({ ...status, immortal: value === 'immortal' })}
+            hint={status.immortal ? t('statusImmortalHint') : undefined}
+            options={[{ value: 'normal', name: t('statusNormal'), detail: t('statusNormalDetail') }, { value: 'immortal', name: t('statusImmortal'), detail: t('statusImmortalDetail') }]} />
+          <BriefingChoice label={t('statusAmmo')} value={status.unlimited ? 'unlimited' : 'normal'} onChange={value => props.onStatus({ ...status, unlimited: value === 'unlimited' })}
+            options={[{ value: 'normal', name: t('statusNormal'), detail: t('statusAmmoNormalDetail') }, { value: 'unlimited', name: t('statusUnlimited'), detail: t('statusUnlimitedDetail') }]} />
+          <BriefingToggles label={t('statusRegen')} onChange={(kind, on) => props.onStatus({ ...status, regen: { ...status.regen, [kind]: on } })}
+            hint={status.unlimited ? t('statusRegenUnlimitedHint') : undefined}
+            options={regenKinds.map(kind => ({ value: kind, name: t(`regen_${kind}`), on: status.regen[kind], disabled: status.unlimited && (kind === 'gun' || kind === 'missiles'),
+              detail: t(`regenDetail_${kind}`, { rate: regenRules.hpPerSecond, times: regenRules.gunCooling, seconds: kind === 'flares' ? regenRules.flareSeconds : regenRules.missileSeconds }) }))} />
+          <BriefingActions label={t('statusRefill')} onPress={props.onRefill}
+            options={regenKinds.map(kind => ({ value: kind, name: t(`regen_${kind}`), detail: props.stock[kind].text, disabled: props.stock[kind].full }))} />
+        </>}
         {panel === 'spawn' && <BriefingChoice label={t('pauseSpawn')} hideLabel stacked value={props.spawn} onChange={props.onSpawn} options={props.spawnOptions} />}
         {panel === 'lab' && <div className="flight-lab-settings">{props.children}</div>}
       </div>
     </section>}
 
-    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': 4 + Number(props.weatherAvailable) + Number(props.courseAvailable) } as CSSProperties}>
+    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': 5 + Number(props.weatherAvailable) + Number(props.courseAvailable) } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
       {props.weatherAvailable && <StripCell label={titles.weather} value={t(`weather_${props.weather}`)} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />}
       {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
+      <StripCell label={t('statusTitle')} value={t(status.immortal ? 'statusImmortal' : 'statusNormal')} sub={statusNotes || undefined} open={panel === 'status'} disabled={!ready} onClick={() => toggle('status')} />
       <StripCell label={t('pauseSpawn')} value={spawn?.name ?? props.spawn} sub={spawn?.detail} open={panel === 'spawn'} disabled={!ready} onClick={() => toggle('spawn')} />
       {props.children && <button type="button" className="pause-cell is-lab" aria-expanded={panel === 'lab'} onClick={() => toggle('lab')}><small>DEV</small><strong>LAB</strong></button>}
     </div>}

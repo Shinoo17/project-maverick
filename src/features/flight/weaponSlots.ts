@@ -86,16 +86,17 @@ export function weaponSlots(aircraftId: string, state: AircraftState | null, tic
   return slots
 }
 
-/** The corner readout counts down to the active lock's release point.
+/** The corner readout counts down to the active lock's release point. `cooling`: how many times
+ * faster than its profile the gun cools (playerStatus.ts gunCooling).
  * The sight continues to display heat until the barrel is cold. */
-export function gunReadout(gun: WeaponSlot, firing: boolean) {
+export function gunReadout(gun: WeaponSlot, firing: boolean, cooling = 1) {
   const heat = Math.round(gun.fill * 100)
   const profile = gun.weapon?.gun
   if (!profile) throw new Error('Gun readout requires a gun slot')
   const locked = gun.blocked === 'wait'
   const target = gun.heat === 'overheat' ? profile.overheatResumeHeat : profile.resumeHeat
   // A lock still in effect must never read 0.0s. Ignore floating point noise at exact tenths.
-  const tenths = Math.ceil((gun.fill - target) / profile.coolRate * 10 - 1e-9)
+  const tenths = Math.ceil((gun.fill - target) / (profile.coolRate * cooling) * 10 - 1e-9)
   const seconds = locked ? Math.max(1, tenths) / 10 : 0
   const hot = gun.fill >= profile.lockHeat
   const active = firing && !locked

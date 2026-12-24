@@ -5,6 +5,7 @@ import type { Tuple3 } from './hitboxes'
 import type { FlightCoreId } from '../game/flight/core'
 import type { BotSetup } from '../game/bot/botSetup'
 import type { CourseLevel } from '../game/playground/course'
+import type { PlayerStatus } from '../game/playground/playerStatus'
 import type { MatchConfig } from '../game/match/config'
 export type AircraftId = string
 export const presentationIds = ['f22', 'su57'] as const
@@ -74,6 +75,8 @@ export interface SessionConfig {
   bot?: BotSetup
   /** Playground only, on a map with `world.courses`: the ring course flown (src/game/playground/course.ts). Absent = none. */
   course?: CourseLevel
+  /** Playground only: immortal, regeneration and unlimited ammo for the player (src/game/playground/playerStatus.ts). Absent = an ordinary flight. */
+  playerStatus?: PlayerStatus
   /** Per aircraft type, in the same ARCADE km/h units as its profile. */
   flightOverrides?: Record<AircraftId, FlightSpeedOverride>
   /** Developer setting: which flight core flies every aircraft (src/game/flight/core.ts). Absent = 'legacy'. */
