@@ -1,2 +1,4 @@
 /** Towards the sun. The same direction as the range's projected shadows and the vapor shader. */
 export const SUN_POSITION = [100, 600, 300] as const
+/** Alps Valley's low morning sun: 27° up, so one side of every valley is lit. */
+export const ALPS_SUN = [787, 454, 418] as const

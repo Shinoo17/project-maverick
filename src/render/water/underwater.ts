@@ -13,7 +13,7 @@ import { daylight, lapLevel, lapShader, mediumShader, mediumUniforms, setMedium,
 import type { WaterImpact } from './impact'
 
 /*
-The flight maps stop at y=0. A separate, enclosed underwater view keeps sky, rain, distant terrain
+The flight maps stop at the water. A separate, enclosed underwater view keeps sky, rain, distant terrain
 and engine effects out of the shot. It draws in two steps:
 
 1. The hull, bed, rocks and reef in plain daylight, with depth, into a target. The air view shows
@@ -23,8 +23,8 @@ and engine effects out of the shot. It draws in two steps:
    splits the picture along the waterline while the lens is going under.
 */
 
-// Signed height on the actual near plane, including pitch, roll and FOV. The map surface is level
-// at y=0, and waves lap over the lens by `level`. `margin` allows for the water's slope across the glass.
+// Signed height on the actual near plane, including pitch, roll and FOV. The surface is level at y=0
+// here, whatever the height of the lake (WaterImpact.base), and waves lap over the lens by `level`. `margin` allows for the water's slope across the glass.
 const lip = .024
 export function lensCoverage(camera: PerspectiveCamera, level = 0, margin = lip) {
   camera.updateMatrixWorld()
@@ -236,6 +236,7 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       }
       bubbles.uniforms.share.value = water === 'high' ? 1 : .45
     },
+    /** `aircraft` and `camera` in the shot's own heights, above and below its water at y=0. */
     update(hit: WaterImpact, aircraft: Group, now: number, camera: PerspectiveCamera, reduced: boolean) {
       if (shot !== hit) {
         shot = hit
@@ -299,7 +300,9 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
     },
     cross(renderer: WebGLRenderer, camera: PerspectiveCamera, transmission: ReturnType<typeof transmissionUniforms>, drawAir?: () => void) {
       const { uHullView, uHullColor, uHullDepth } = transmission
-      const y = camera.position.y
+      const base = shot?.base ?? 0, y = camera.position.y - base
+      camera.position.y = y
+      camera.updateMatrixWorld()
       const previous = renderer.getRenderTarget(), auto = renderer.autoClear
       renderer.getDrawingBufferSize(size)
       target.setSize(size.x, size.y)
@@ -326,7 +329,7 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
           // The drawn sea is level near the lens, but the lapping water is not. Ride the air view on it, so the
           // sea starts right behind the line, and ease that in before the lens is wet.
           const near = 1 - MathUtils.smoothstep(y, .45, 1.5)
-          camera.position.y = Math.max(near ? .002 : y, y + near * (margin - level))
+          camera.position.y = base + Math.max(near ? .002 : y, y + near * (margin - level))
           camera.updateMatrixWorld()
           drawAir()
           camera.position.y = y
@@ -341,7 +344,7 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       } finally {
         uHullView.value.set(0,0,0,0)
         uHullColor.value = uHullDepth.value = null
-        camera.position.y = y
+        camera.position.y = base + y
         camera.updateMatrixWorld()
         renderer.autoClear = auto
         renderer.setRenderTarget(previous)

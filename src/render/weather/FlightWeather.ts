@@ -13,7 +13,6 @@ import { rainParameters } from './rainConfig'
 import { createRain } from './rain'
 
 export { SUN_POSITION }
-const sun = new Vector3(...SUN_POSITION).normalize()
 const clearHaze = new Color('#c4d4de'), cloudHaze = new Color('#a9b6c1')
 const rainHaze = new Color('#8194a3'), stormHaze = new Color('#565f69')
 const clearSky = new Color('#2366ac'), cloudSky = new Color('#788999')
@@ -47,9 +46,13 @@ export class FlightWeather {
   /** Rain drift towards the right of the view, m/s. */
   private crossWind = 0
 
-  constructor(private readonly clearDensity = .00016) {
+  /** Towards the sun, unit length. */
+  readonly sun: Vector3
+
+  constructor(private readonly clearDensity = .00016, sun: readonly [number, number, number] = SUN_POSITION) {
+    this.sun = new Vector3(...sun).normalize()
     this.uniforms.uDensity.value = this.fog.density = clearDensity
-    this.light.position.set(...SUN_POSITION)
+    this.light.position.set(...sun)
   }
 
   update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean, spray = 0, coverage?: number) {
@@ -88,7 +91,7 @@ export class FlightWeather {
     u.zenith.value.copy(clearSky).lerp(cloudSky, cover).lerp(stormSky, rain)
     u.uCover.value = cover
     // A sunken camera draws no landscape, so there is room for real waves on the surface above it.
-    this.waves.update(conditions, dt, reset, graphics.waterEffects === 'high' || camera.position.y < -.6)
+    this.waves.update(conditions, dt, reset, graphics.waterEffects === 'high' || camera.position.y - this.uniforms.uWaterLevel.value < -.6)
     u.uLight.value = light
     u.uFlash.value = flash
     u.uSunlight.value = sunlight
@@ -118,7 +121,7 @@ export class FlightWeather {
     }
     else this.glass.dispose()
 
-    const uv = this.lens.sunUV.value.copy(sun).transformDirection(camera.matrixWorldInverse)
+    const uv = this.lens.sunUV.value.copy(this.sun).transformDirection(camera.matrixWorldInverse)
     // Full strength inside 3°, gone by 12°. Also reject off-screen suns at high zoom.
     const alignment = MathUtils.smoothstep(-uv.z, .97815, .99863)
     this.lens.lensGhosts.value = graphics.lensFlare === 'high'

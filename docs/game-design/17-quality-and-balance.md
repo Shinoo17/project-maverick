@@ -18,7 +18,7 @@
 - เมนูและการบันทึกค่า — [gameShell](../../tests/gameShell.test.ts), [settings](../../tests/settings.test.ts), [hangar](../../tests/hangar.test.ts)
 - การบิน — [arcadeCore](../../tests/arcadeCore.test.ts), [landingApproach](../../tests/landingApproach.test.ts), [course](../../tests/course.test.ts)
 - การรบ — [match](../../tests/match.test.ts), [damage](../../tests/damage.test.ts), [missiles](../../tests/missiles.test.ts), [radarMissiles](../../tests/radarMissiles.test.ts), [datalink](../../tests/datalink.test.ts)
-- แผนที่และน้ำ — [saltwind](../../tests/saltwind.test.ts), [islands](../../tests/islands.test.ts), [crimson](../../tests/crimson.test.ts), [terrainMasking](../../tests/terrainMasking.test.ts), [water](../../tests/water.test.ts), [wind](../../tests/wind.test.ts), [weaponEnvironment](../../tests/weaponEnvironment.test.ts)
+- แผนที่และน้ำ — [saltwind](../../tests/saltwind.test.ts), [islands](../../tests/islands.test.ts), [crimson](../../tests/crimson.test.ts), [alps](../../tests/alps.test.ts), [terrainMasking](../../tests/terrainMasking.test.ts), [water](../../tests/water.test.ts), [wind](../../tests/wind.test.ts), [weaponEnvironment](../../tests/weaponEnvironment.test.ts)
 
 ## ตรวจด้วยการเล่น
 

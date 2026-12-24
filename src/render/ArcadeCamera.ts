@@ -3,6 +3,7 @@ import type { AircraftState } from '../game/state/WorldState'
 import { readFlight } from '../game/flight/readout'
 import { cameraFovRange, type CameraSettings } from '../game/camera/cameraSettings'
 import { toExampleFrame } from '../game/control/controlAircraft'
+import { alpsElevation } from '../content/maps/alpsWorld'
 import { ArcadeChase, CHASE_JET_LENGTH } from './arcade/ArcadeChase'
 import { visibility } from './targetVisibility'
 import type { CameraTrace } from './cameraTrace'
@@ -31,6 +32,7 @@ The camera only reads: it never writes the state or the aim it is given.
 */
 /** How fast the gun zoom eases in and out (1/s): about 95 % of the way in 0.35 s. */
 const ZOOM_RATE = 8.5
+const seaLevel = () => 0
 
 export class ArcadeCamera implements CameraRig {
   baseFov: number = cameraFovRange.default
@@ -70,8 +72,8 @@ export class ArcadeCamera implements CameraRig {
     rig.mode = view.mode
     rig.reducedMotion = reducedMotion
     rig.lookBackCut = view.lookBack === 'cut'
-    // The flat range: ground at sea level everywhere.
-    rig.ground ??= () => 0
+    // Clear of the slopes in Alps Valley; elsewhere the ground is sea level everywhere.
+    rig.ground = state.alps ? alpsElevation : seaLevel
     if (bounds && !bounds.isEmpty()) rig.sizeScale = MathUtils.clamp(bounds.getSize(this.size).x / CHASE_JET_LENGTH, 0.5, 2)
     if (rig.camera.aspect !== camera.aspect) rig.setAspect(camera.aspect)
     const { yaw, pitch } = this.lookTurn

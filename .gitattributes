@@ -1,3 +1,5 @@
 *.glb filter=lfs diff=lfs merge=lfs -text
 # Original sounds that scripts/build-audio.mjs builds public/assets/audio/ from.
 sound-source/select_sound/** filter=lfs diff=lfs merge=lfs -text
+# Baked ground of Alps Valley, written by scripts/alps/build.py.
+public/alps/terrain.bin filter=lfs diff=lfs merge=lfs -text

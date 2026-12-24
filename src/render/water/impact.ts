@@ -1,6 +1,7 @@
 import { MathUtils, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import { matchRules } from '../../game/match/config'
 import { SUN_POSITION } from '../weather/sun'
+import { waterLevel } from '../../game/flight/terrain'
 import { bedHeight } from '../../game/flight/seabed'
 import { hardImpact, waterAt, type WaterMap } from '../../game/flight/water'
 import type { Quat, Vec3 } from '../../game/state/WorldState'
@@ -16,11 +17,14 @@ const contactPoints = [
 ]
 
 /** All motion after a loss is presentation only. Work in seconds from impact
- * so pausing, slow motion and handing a wreck off at respawn are continuous. */
+ * so pausing, slow motion and handing a wreck off at respawn are continuous.
+ * Heights in the shot count from its own water surface; `base` is that surface in the world. */
 export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boolean, shotDown = false, fallSeconds = 0) {
   const origin = new Vector3().copy(pose.position)
   const surface = waterAt(map, origin.x, origin.z)
   if (!surface) return null
+  const base = waterLevel(map, origin.x, origin.z)
+  origin.y -= base
   const initial = new Quaternion().copy(pose.orientation)
   const forward = new Vector3(pose.velocity.x, 0, pose.velocity.z)
   const speed = forward.length()
@@ -51,7 +55,7 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   const clear = (d: Vector3, offset: number) => !!waterAt(map, end.x + d.x * offset, end.z + d.z * offset)
   const bank = !clear(side, 26) && clear(side, -26) ? -1 : 1
   side.multiplyScalar(bank)
-  const terrain: WaterMap = { islands: map.islands, crimson: map.crimson, canyon: map.canyon }
+  const terrain: WaterMap = { islands: map.islands, crimson: map.crimson, canyon: map.canyon, ...(map.alps ? { alps: true as const } : {}) }
   const depth = -bedHeight(terrain, end.x, end.z)
   const deep = surface === 'sea' && depth >= 12 && [forward, side].every(d => clear(d, 30) && clear(d, -30))
   // A match counts from destruction, including any time in free fall.
@@ -59,7 +63,7 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   const duration = match ? Math.max(3, matchRules.respawnSeconds - fallSeconds) : deep ? 9 : 6
   const heel = Math.abs(wing.y) > .035 ? -Math.sign(wing.y) : bank
   const slideRate = travel ? Math.min(hard ? 8 : 2.1, speed / travel) : 0
-  return { start, duration, match, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel,
+  return { base, start, duration, match, terrain, depth, bank, hard, deep, origin, end, initial, level, forward, side, travel,
     slideRate, severity, entryPitch, inverted, heel }
 }
 export type WaterImpact = NonNullable<ReturnType<typeof waterImpact>>
@@ -107,7 +111,7 @@ export function sampleImpact(hit: WaterImpact, clock: number) {
   return { position, orientation, velocity, t, submerged: deep && position.y < 0 }
 }
 
-/** Keep the player's azimuth. A mouse gesture takes over from the current
+/** `camera` in the shot's own heights, here and in frameImpact. Keep the player's azimuth. A mouse gesture takes over from the current
  * elevation and range, so the automatic move never fights a manual orbit. */
 export function impactEntry(camera: PerspectiveCamera, hit: WaterImpact) {
   const arm = camera.position.clone().sub(hit.origin)

@@ -84,6 +84,10 @@ export function createRadarPainter(canvas: HTMLCanvasElement) {
       const half = picture.boundaryHalfWidth * scale
       stroke(HOSTILE_DIM, 1.2, [6, 5])
       ctx.translate(centre.x, centre.y); ctx.rotate(-picture.heading * radians)
+      if (picture.redZone) {
+        ctx.fillStyle = 'rgba(255, 70, 50, 0.24)'
+        ctx.beginPath(); ctx.rect(-4 * half, -4 * half, 8 * half, 8 * half); ctx.rect(-half, -half, half * 2, half * 2); ctx.fill('evenodd')
+      }
       ctx.strokeRect(-half, -half, half * 2, half * 2)
     }
     if (picture.boundaryRadius !== null) { stroke(HOSTILE_DIM, 1.2, [6, 5]); ctx.beginPath(); ctx.arc(centre.x, centre.y, picture.boundaryRadius * scale, 0, Math.PI * 2); ctx.stroke() }

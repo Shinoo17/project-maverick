@@ -180,6 +180,7 @@ export const en = {
   spawn_highG: "Hard turn · 900 m / 155 m/s",
   spawn_recovery: "Low energy · 700 m / 45 m/s",
   spawn_runway: "Runway · at rest, gear down",
+  spawn_strike: "Strike route · 6 km before the target clearing",
   gearWarning: "GEAR · lower the gear (G)",
   groundRoll: "On the wheels · W throttle · S brakes · pull past 250 km/h to rotate",
   labAllocatedAero: 'Allocated aero P/Y/R',

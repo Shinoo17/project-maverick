@@ -1,3 +1,4 @@
+import { alpsApproach, alpsCrest, alpsElevation, alpsStrikeRun } from '../../content/maps/alpsWorld'
 import { crimsonApproach } from '../../content/maps/crimson'
 import type { SessionConfig } from '../../content/schemas'
 import { validateSession } from '../../content/validate'
@@ -8,8 +9,8 @@ import { getFlightCore, type FlightCore } from '../flight/core'
 import { createCoreFlight } from '../flightCore/step'
 import { arcadeSpawnSpeed, arcadeSpawnSpeeds, createArcadeFlight } from '../arcadeCore/step'
 import { coreAssistOf, coreProfileOf, validateCoreAssist, validateCoreProfile, type CoreTuning } from '../flightCore/profile'
-import { botSpawnPose, combatBot, createPracticeState, droneRespawnPose, practiceSpawns, stepPractice, targetDrone, type PracticePreset } from '../playground/practice'
-import { circleFrom, droneFlares, dronePose, racetrackFrom, type TargetDroneMode } from '../playground/dronePath'
+import { botSpawnPose, combatBot, createPracticeState, droneRespawnPose, facing, practiceSpawns, stepPractice, targetDrone, type PracticePreset } from '../playground/practice'
+import { circleFrom, dronePaths, droneFlares, dronePose, racetrackFrom, type TargetDroneMode } from '../playground/dronePath'
 import { defaultBotSetup, type BotSetup } from '../bot/botSetup'
 import { createThrustVectoringState } from '../flight/thrustVectoring'
 import { createPilotIntent } from '../flight/intent'
@@ -113,6 +114,9 @@ export class GameRuntime {
     // The runway start needs the arcade core and an airfield; elsewhere it is the free flight spawn.
     const field = this.config.flightCore === 'arcade' ? this.mapWorld.airfield : undefined
     const onRunway = this.preset === 'runway' && field !== undefined
+    // Alps Valley starts low over its south lake, or on the strike route before the clearing.
+    const valley = !this.mapWorld.alps ? null : this.preset === 'strike' ? alpsStrikeRun(6000, spawn.altitude)
+      : this.preset === 'free' ? alpsApproach : { ...alpsApproach, y: alpsElevation(alpsApproach.x, alpsApproach.z) + spawn.altitude }
     const aircraft = this.config.aircraftIds.map((aircraftId, index) => {
       if (onRunway && index === 0) {
         const entity = this.createAircraft(`aircraft-${index + 1}`, aircraftId, { x: 0, y: 0, z: 0 }, 0)
@@ -125,12 +129,20 @@ export class GameRuntime {
         ? { x: crimsonApproach.x, y: this.preset === 'free' ? crimsonApproach.y : spawn.altitude, z: crimsonApproach.z + index * 40 }
         : this.mapWorld.islands
           ? { x: airfield.x, y: spawn.altitude, z: airfield.z - airfield.length / 2 - 1500 + index * 40 }
-          : { x: index * 40, y: spawn.altitude, z: 0 }
+          : valley
+            ? { x: valley.x, y: valley.y, z: valley.z + index * 40 }
+            : { x: index * 40, y: spawn.altitude, z: 0 }
       const entity = this.createAircraft(`aircraft-${index + 1}`, aircraftId, position)
       if (this.mapWorld.islands || this.mapWorld.crimson) {
         // Arrive from the west looking down the runway or towards the first arch (+Z).
         entity.orientation = { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 }
         entity.velocity = { x: 0, y: 0, z: entity.velocity.x }
+        if (entity.arcadeFlight) entity.arcadeFlight = createArcadeFlight(entity)
+      }
+      if (valley) {
+        const { x, z } = valley.heading, speed = entity.velocity.x
+        entity.orientation = facing(x, z)
+        entity.velocity = { x: x * speed, y: 0, z: z * speed }
         if (entity.arcadeFlight) entity.arcadeFlight = createArcadeFlight(entity)
       }
       return entity
@@ -196,6 +208,8 @@ export class GameRuntime {
   /** A still drone keeps `orientation`; a moving one starts its path at `position`, heading `heading`, on `tick`. */
   private createDrone(position: Vec3, heading: Vec3, orientation: AircraftState['orientation'], tick: number) {
     const mode = this.config.targetDrone as TargetDroneMode
+    // Alps Valley: not inside a hillside.
+    if (this.mapWorld.alps) position = { ...position, y: Math.max(position.y, alpsCrest(position.x, position.z, 800) + 300) }
     const drone = this.createAircraft('drone-1', targetDrone.aircraftId, position, mode === 'bot' ? this.spawnSpeed(combatBot.speed) : undefined)
     drone.control = 'hold'; drone.velocity = { x: 0, y: 0, z: 0 }; drone.orientation = orientation
     if (mode === 'bot') {
@@ -207,13 +221,20 @@ export class GameRuntime {
       this.steering.set(drone.id, createBotSteering())
     } else if (mode !== 'still') {
       drone.control = 'path'
-      drone.path = mode === 'racetrack' ? racetrackFrom(position, heading, tick) : circleFrom(position, position.y, tick)
+      drone.path = mode === 'racetrack' ? racetrackFrom(position, heading, tick)
+        : this.mapWorld.alps ? this.alpsCircle(position, tick) : circleFrom(position, position.y, tick)
       Object.assign(drone, dronePose(drone.path, 0))
       if (mode === 'flares') drone.countermeasures.bursts = droneFlares.bursts
     }
     // Made again on the drone's own pose, now that it has one.
     if (this.config.flightCore === 'arcade') drone.arcadeFlight = createArcadeFlight(drone)
     return drone
+  }
+  /** The other maps' circle runs around the map centre. This one runs around the place ahead of the player, above the ridges it crosses. */
+  private alpsCircle(centre: Vec3, tick: number) {
+    const path = circleFrom({ x: 0, y: 0, z: 0 }, alpsCrest(centre.x, centre.z, dronePaths.circleRadius + 100) + 150, tick)
+    path.start.x += centre.x; path.start.z += centre.z
+    return path
   }
   /** Brings a shot-down drone back, fresh, in front of the player once its wait is over. */
   private respawnDrone() {
@@ -234,6 +255,7 @@ export class GameRuntime {
     const aircraft: AircraftState = {
       id, aircraftId, control: 'pilot', speedLimits,
       ...(this.mapWorld.crimson ? { crimson: this.config.match ? 'match' as const : 'free' as const } : {}),
+      ...(this.mapWorld.alps ? { alps: true as const } : {}),
       ...(this.mapWorld.canyon ? { canyon: true as const } : {}),
       ...(this.mapWorld.islands ? { islands: true as const } : {}),
       // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.

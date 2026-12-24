@@ -60,6 +60,8 @@ interface Props {
   onMap: (id: string) => void
   weather: WeatherChoice
   onWeather: (value: WeatherChoice) => void
+  /** False on a map that draws a clear sky only (MapDefinition.world.clearSky). */
+  weatherAvailable: boolean
   /** The ring course (null for none); offered only where the map has courses. */
   course: CourseLevel | null
   onCourse: (value: CourseLevel | null) => void
@@ -162,10 +164,10 @@ export function PauseMenu(props: Props) {
       </div>
     </section>}
 
-    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': props.courseAvailable ? 6 : 5 } as CSSProperties}>
+    {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': 4 + Number(props.weatherAvailable) + Number(props.courseAvailable) } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
-      <StripCell label={titles.weather} value={t(`weather_${props.weather}`)} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />
+      {props.weatherAvailable && <StripCell label={titles.weather} value={t(`weather_${props.weather}`)} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />}
       {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
       <StripCell label={t('pauseSpawn')} value={spawn?.name ?? props.spawn} sub={spawn?.detail} open={panel === 'spawn'} disabled={!ready} onClick={() => toggle('spawn')} />
@@ -221,6 +223,7 @@ const gridLines = 'linear-gradient(90deg, rgba(0, 0, 0, 0.32) 1px, transparent 1
 /** A map's swatch: its ground colours under a survey grid. */
 function mapSwatch(map: MapDefinition) {
   if (map.flight?.scene === 'crimson') return 'linear-gradient(138deg, #4d2020, #c0502b 32%, #ffba79 44%, #186569 46%, #56bbb6 51%, #bc542c 54%, #6c2b28 74%, #eb9a55)'
+  if (map.flight?.scene === 'alps') return 'linear-gradient(142deg, #e9f0f6, #a9b7c6 18%, #6d7175 34%, #4d6236 52%, #263d25 68%, #2b7f86 71%, #14566a)'
   if (map.flight?.scene === 'islands') return 'linear-gradient(136deg, #0a4670, #1aafbc 33%, #ebdcac 38%, #427047 45%, #193d36 60%, #f3e5bc 63%, #24b6bd 66%, #0a4670)'
   if (map.flight?.scene !== 'dev-grid') return `linear-gradient(128deg, #24647b, #52aba6 32%, #e4d8b2 35%, #78895b 43%, #a99a72 66%, #984e37 76%, #d28958)`
   const [low, mid, high, peak] = map.flight.palette.bands

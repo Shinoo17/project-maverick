@@ -17,13 +17,8 @@ void main() {
 }
 `
 
-export const skyFragment = /* glsl */ `
-uniform bool uLinearSky;
-uniform vec3 zenith, uHaze, sunColor, sunDirection;
-uniform vec2 uCloudDrift;
-uniform float uCover, uSunlight, uFlash, uLight;
-varying vec3 vWorld;
-uniform sampler2D uSurface;
+/** The composite's ACES curve, for a sky that bypasses it. */
+export const rangeAces = /* glsl */ `
 vec3 rangeAces(vec3 color) {
   const mat3 inputMat = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
   const mat3 outputMat = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
@@ -31,7 +26,16 @@ vec3 rangeAces(vec3 color) {
   vec3 a = color * (color + .0245786) - .000090537, b = color * (.983729 * color + .4329510) + .238081;
   return clamp(outputMat * (a / b), 0., 1.);
 }
-// Two projected cloud layers, with windward highlights and a cooler base.
+`
+
+export const skyFragment = /* glsl */ `
+uniform bool uLinearSky;
+uniform vec3 zenith, uHaze, sunColor, sunDirection;
+uniform vec2 uCloudDrift;
+uniform float uCover, uSunlight, uFlash, uLight;
+varying vec3 vWorld;
+uniform sampler2D uSurface;
+${rangeAces}// Two projected cloud layers, with windward highlights and a cooler base.
 // Fade near the sheet and horizon, where the planar approximation breaks down.
 vec4 clouds(vec3 dir) {
   float h = mix(3200. - cameraPosition.y, max(1200., 2600. - cameraPosition.y), uCover);

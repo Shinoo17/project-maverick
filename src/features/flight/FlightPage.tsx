@@ -14,6 +14,7 @@ import { SettingsPanel } from '../settings/SettingsPanel'
 import { bindingNames } from '../settings/KeyPrompt'
 import { flightReturnRoute, routes } from '../../app/routes'
 import { aircraft as roster, getAircraft, modelUrl, playgroundAircraft } from '../../content/aircraft'
+import { alpsApproach } from '../../content/maps/alpsWorld'
 import { crimsonApproach } from '../../content/maps/crimson'
 import { defaultFlightMapId, getMap, weatherForFlight } from '../../content/maps'
 import { defaultBotSetup, type BotLoadout } from '../../game/bot/botSetup'
@@ -348,18 +349,19 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={match ? routes.pve : routes[flightReturnRoute()]} onLeave={pause}
         match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${[...new Set(enemyIds)].map(id => getAircraft(id).designation).join(' + ')} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
-        weather={weather === 'map' && typeof mapWeather === 'string' ? mapWeather : weather} onWeather={setWeather}
+        weather={weather === 'map' && typeof mapWeather === 'string' ? mapWeather : weather} onWeather={setWeather} weatherAvailable={!getMap(mapId).world?.clearSky}
         course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}
         loadout={loadout} onLoadout={value => chooseOpponent(drone, bot, value)}
         spawn={practicePreset} onSpawn={value => { setPracticePreset(value as PracticePreset); resetFlight(value as PracticePreset) }}
         spawnOptions={(Object.keys(practiceSpawns) as PracticePreset[])
-          .filter(id => id !== 'runway' || (flightCore === 'arcade' && !!getMap(mapId).world?.airfield))
+          .filter(id => id === 'runway' ? flightCore === 'arcade' && !!getMap(mapId).world?.airfield : id !== 'strike' || !!getMap(mapId).world?.alps)
           .map(id => {
             const [name, description] = t(`spawn_${id}`).split(' · ')
-            const detail = id === 'free' && getMap(mapId).world?.crimson
-              ? description.replace(/^\d+/, String(crimsonApproach.y)) : description
+            const { crimson, alps } = getMap(mapId).world ?? {}
+            const approach = crimson ? crimsonApproach : alps ? alpsApproach : null
+            const detail = id === 'free' && approach ? description.replace(/^\d+/, String(approach.y)) : description
             return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail }
           })}>
         {/* Developer tools: the LAB drawer, not part of the sortie setup. */}

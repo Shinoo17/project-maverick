@@ -181,6 +181,7 @@ export const th: Translation = {
   spawn_highG: "เลี้ยวแรง · 900 ม. / 155 m/s",
   spawn_recovery: "พลังงานต่ำ · 700 ม. / 45 m/s",
   spawn_runway: "รันเวย์ · จอดนิ่ง ล้อกาง",
+  spawn_strike: "เส้นทางโจมตี · 6 กม. ก่อนถึงลานเป้าหมาย",
   gearWarning: "GEAR · กางล้อ (G)",
   groundRoll: "อยู่บนล้อ · W เร่ง · S เบรก · ดึงหัวขึ้นเมื่อเกิน 250 km/h",
   labAllocatedAero: 'แรงควบคุม Aero P/Y/R',

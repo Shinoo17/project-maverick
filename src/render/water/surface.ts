@@ -1,4 +1,5 @@
 import { DoubleSide, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, PlaneGeometry, ShaderMaterial, Vector3 } from 'three'
+import { waterLevel } from '../../game/flight/terrain'
 import { waterAt, type WaterMap } from '../../game/flight/water'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import { randomStream, type EffectLayers } from '../vfx/effects'
@@ -25,6 +26,8 @@ interface TrailOptions {
   jetAxis?: Vector3
   flat?: boolean
   map?: WaterMap
+  /** Height of the water surface. The positions given are heights above it. */
+  level?: number
 }
 
 /** Water-plane stamps expand sideways from their world-space points of origin.
@@ -43,12 +46,15 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
   const detail = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage)
   geometry.setAttribute('path', path)
   geometry.setAttribute('detail', detail)
+  const levels = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage)
+  geometry.setAttribute('surface', levels)
   geometry.instanceCount = 0
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false, side: DoubleSide,
     uniforms: { clock: { value: 0 }, light: { value: 1 } },
     vertexShader: `
       attribute vec4 path, detail;
+      attribute float surface;
       uniform float clock;
       varying vec2 point, world;
       varying float alpha, ring;
@@ -67,7 +73,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
           if(ring < 1.) alpha *= 1.-smoothstep(.1,.85,age);
         }
         world = p;
-        vec4 eye = viewMatrix*vec4(p.x,.13,p.y,1.);
+        vec4 eye = viewMatrix*vec4(p.x,surface+.13,p.y,1.);
         gl_Position = projectionMatrix*eye;
       }`,
     fragmentShader: `
@@ -103,24 +109,26 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
   let next = 0, last = -Infinity
   const random = randomStream(73)
   const tracks = new Map<string, { at: Vector3; clock: number }>()
+  /** `p.y` is the water surface. */
   function stamp(now: number, p: Vec3, dx: number, dz: number, side: number, power: number, width = 0, ringScale = 1) {
     path.setXYZW(next, p.x, p.z, dx, dz)
+    levels.setX(next, p.y)
     detail.setXYZW(next, now, side, power, width ? -width : side ? 0 : ringScale)
     geometry.instanceCount = Math.max(geometry.instanceCount, next + 1)
     next = (next + 1) % capacity
     last = now
-    path.needsUpdate = detail.needsUpdate = true
+    path.needsUpdate = detail.needsUpdate = levels.needsUpdate = true
   }
   function splashParticle(p: Vec3, velocity: Vector3, now: number, power: number, jet: boolean) {
     layers.smoke.spawn({
-      sprite: jet ? Sprite.streak : Sprite.smoke, position: { x: p.x, y: .15, z: p.z }, velocity,
+      sprite: jet ? Sprite.streak : Sprite.smoke, position: { x: p.x, y: p.y + .15, z: p.z }, velocity,
       drag: .9, lift: -13, life: jet ? .9 : 1.22, color: [foam, mistColor], alpha: power * (jet ? .92 : .56),
       size: jet ? [.24, .09] : [1.4, 5.2], stretch: jet ? .072 : 0,
       fadeIn: 0, rotation: jet ? 0 : random.between(0, 6.28),
     }, now)
   }
   function splash(hit: WaterImpact) {
-    const { origin, start, hard } = hit
+    const { start, hard } = hit, origin = hit.origin.clone().setY(hit.base)
     if (quality !== 'off') for (let i = 0; i < 3; i++) stamp(start + i * .24, origin, 1, 0, 0, 1 - i * .2)
     for (let i = 0; i < (hard ? 420 : 210) * (quality === 'high' ? 1 : .35); i++) {
       const angle = random.between(0, 6.28), r = random.between(4, 24)
@@ -146,20 +154,20 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
       const birth = now + (i ? random.between(0, missile ? .14 : .035) : 0)
       const mist = i % 3 === 0
       layers.smoke.spawn({
-        sprite: mist ? Sprite.smoke : Sprite.streak, position: { x: point.x, y: .15, z: point.z }, velocity,
+        sprite: mist ? Sprite.smoke : Sprite.streak, position: { x: point.x, y: point.y + .15, z: point.z }, velocity,
         drag: mist ? 1.6 : .8, lift: mist ? -5 : -13, life: missile ? (mist ? 1.9 : 1.35) : (mist ? .64 : .46),
         color: [foam, mistColor], alpha: mist ? .64 : .94, fadeIn: 0,
         size: mist ? (missile ? [3, 11] : [.85, 2.8]) : (missile ? [.48, .15] : [.18, .06]),
         minPx: mist ? 3 : 1, stretch: mist ? 0 : .09, rotation: mist ? angle : 0,
       }, birth)
-      if (high && !mist) spray.emit(point.x, point.z, birth, velocity.x, rise * .75, velocity.z, .92, false)
+      if (high && !mist) spray.emit(point.x, point.y, point.z, birth, velocity.x, rise * .75, velocity.z, .92, false)
     }
   }
 
   // Resample by metres, not frames. A discontinuity (reset, crossing a bank,
   // or moving a nozzle sharply) must not draw a line across intervening land.
   function trail(id: string, p: Vector3, now: number, strength: number, options: TrailOptions = {}) {
-    const { sides = both, plume = strength, lod = 1, width = 0, jetAxis, flat, map } = options
+    const { sides = both, plume = strength, lod = 1, width = 0, jetAxis, flat, map, level = 0 } = options
     if (quality === 'off' || (strength < .003 && plume < .003)) { tracks.delete(id); return }
     const previous = tracks.get(id)
     const spacing = (quality === 'high' ? 3 : 5) / Math.max(.25, lod)
@@ -184,7 +192,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
       for (const side of sides) {
         const spread = sides.length === 2 ? 3.1 : 0
         const x = mid.x + spread * side * dx, z = mid.z + spread * side * dz
-        if (strength > .003) stamp(birth, { x, y: 0, z }, dx, dz, jet ? 0 : side, strength, width)
+        if (strength > .003) stamp(birth, { x, y: level, z }, dx, dz, jet ? 0 : side, strength, width)
         for (let j = 0; j < count; j++) {
           const mist = j < (fine ? 3 : 1)
           const along = random.between(-.5, .5) * stride
@@ -193,7 +201,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
             * (jet ? (flat ? 22 : 16) : 38) * Math.sqrt(plume)
           const rise = (jet ? (flat ? 21 : 26) : 20) * plume * random.between(.26, 1.14)
           const push = jet ? random.between(5, 24) * plume : 0
-          spray.emit(x + delta.x * along + dx * across, z + delta.z * along + dz * across, birth,
+          spray.emit(x + delta.x * along + dx * across, level, z + delta.z * along + dz * across, birth,
             dx * outward + (jetAxis?.x ?? 0) * push, rise, dz * outward + (jetAxis?.z ?? 0) * push,
             Math.min(1, plume) * (mist ? (fine ? .67 : 1) : .87), mist)
         }
@@ -203,8 +211,11 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
     previous.clock = MathUtils.lerp(previous.clock, now, steps * stride)
   }
 
-  function flyby(state: AircraftState, p: Vector3, now: number, nozzles?: ExhaustNozzles, distance = 0) {
+  function flyby(state: AircraftState, position: Vector3, now: number, nozzles?: ExhaustNozzles, distance = 0) {
     const own = state.control === 'pilot'
+    // From here on, heights are above the water.
+    const level = waterLevel(state, position.x, position.z), p = position.clone()
+    p.y -= level
     if (!state.alive || p.y >= 100 || state.landing?.onGround || !waterAt(state, p.x, p.z)) return 0
     const speed = Math.hypot(state.velocity.x, state.velocity.z)
     const wake = wakeResponse(p.y, speed)
@@ -218,7 +229,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
     const aft = new Vector3(-4, 0, 0).applyQuaternion(state.orientation).add(p)
     if (draw && own && wake.ripple > 0) ripples.add(aft, now, wake.ripple)
     if (p.y >= 40) return 0
-    if (draw) trail(state.id, aft, now, wake.foam * lod * .71, { plume: wake.spray * particles, lod, map: state })
+    if (draw) trail(state.id, aft, now, wake.foam * lod * .71, { plume: wake.spray * particles, lod, map: state, level })
     let touch = 0
     for (const sign of both) {
       const tip = new Vector3(-5, -.95, sign * 6.8).applyQuaternion(state.orientation).add(p)
@@ -227,7 +238,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
       if (proximity && waterAt(state, tip.x, tip.z)) {
         const skim = 1 - smooth(tip.y, 0, 1)
         if (draw) trail(id, tip, now, proximity * (.2 + .8 * skim) * lod,
-          { sides: [sign], plume: skim * particles, lod, width: .64, map: state })
+          { sides: [sign], plume: skim * particles, lod, width: .64, map: state, level })
         touch = Math.max(touch, skim)
       } else tracks.delete(id)
     }
@@ -256,7 +267,7 @@ export function createSurface(layers: EffectLayers, uniforms = rippleUniforms())
       if (draw && own) ripples.jets[sign === -1 ? 0 : 1].set(jet.point.x, jet.point.z, width * 1.7, drive)
       const mist = drive * particles * (1 - smooth(p.y, 12, 25))
       if (draw) trail(id, jet.point, now, .67 * drive,
-        { sides: [sign], plume: mist, lod, width, jetAxis: jet.axis, flat: jet.flat, map: state })
+        { sides: [sign], plume: mist, lod, width, jetAxis: jet.axis, flat: jet.flat, map: state, level })
       wash = Math.max(wash, mist)
     }
     return Math.min(1, Math.max(touch, sound + .48 * wash * close))

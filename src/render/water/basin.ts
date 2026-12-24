@@ -5,7 +5,7 @@ export const basinShader = /* glsl */ `
 float openWater(vec2 p) {
   #ifdef TROPICAL
     return 1.;
-  #elif defined(CRIMSON)
+  #elif defined(CRIMSON) || defined(ALPS)
     return 0.;
   #else
     return smoothstep(.86,1.04,length((p-vec2(${coastline.x.toFixed(1)},0.))/vec2(${coastline.rx.toFixed(1)},${coastline.rz.toFixed(1)})));

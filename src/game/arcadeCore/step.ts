@@ -186,4 +186,4 @@ works there: free flight at the example's cruise; Cobra ready at 500 km/h, the t
 curve (PSM.wPeakKmh, w = 1; above 780 km/h Space opens nothing); hard turn at 900 km/h; low
 energy just under the 60 m/s stall (PSM.recovery.stallSpeed).
 */
-export const arcadeSpawnSpeeds: Record<PracticePreset, number> = { free: FLIGHT.cruiseSpeed, cobra: 500 / 3.6, highG: 250, recovery: 55, runway: 0 }
+export const arcadeSpawnSpeeds: Record<PracticePreset, number> = { free: FLIGHT.cruiseSpeed, cobra: 500 / 3.6, highG: 250, recovery: 55, runway: 0, strike: FLIGHT.cruiseSpeed }

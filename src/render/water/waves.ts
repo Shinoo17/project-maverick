@@ -30,6 +30,9 @@ export class WeatherWaves {
     ...this.wind.uniforms, uRain: { value: 0 },
     uWaveTime: { value: 0 }, uWaveHeight: { value: 0 }, uWaveReady: { value: false },
     uWaveLength: { value: new Vector3(...oceanLengths) },
+    /** Height of the water surface near the camera. 0 at sea; a lake lies higher. */
+    uWaterLevel: { value: 0 },
+    /** The aircraft, with its height above the water. */
     uWaveAircraft: { value: new Vector3(0, 1000, 0) },
     uDisp0: texture(), uDisp1: texture(), uDisp2: texture(),
     uSlope0: texture(), uSlope1: texture(), uSlope2: texture(),
@@ -86,6 +89,9 @@ export class WeatherWaves {
 export const waveShader = /* glsl */ `
 ${gridFragment}
 uniform float uWaveTime, uWaveHeight;
+#ifndef ALPS // Alps Valley declares it with its shore.
+uniform float uWaterLevel;
+#endif
 uniform bool uWaveReady;
 uniform vec3 uWaveLength;
 uniform sampler2D uDisp0, uDisp1, uDisp2, uSlope0, uSlope1, uSlope2;
@@ -106,7 +112,7 @@ float oceanWaves(vec2 p, float fw, float depth, vec3 V, float gust, inout vec2 t
   // Limit grazing rays to keep the displaced lookup stable at lens height.
   vec3 d = textureLod(uDisp0, p / uWaveLength.x, lod.x + .5).xyz * swell
          + textureLod(uDisp1, p / uWaveLength.y, lod.y + .8).xyz * chop;
-  vec2 ray = V.xz / max(.48, V.y) * smoothstep(.25, 4., cameraPosition.y);
+  vec2 ray = V.xz / max(.48, V.y) * smoothstep(.25, 4., cameraPosition.y - uWaterLevel);
   vec2 q = p + ray * d.y - d.xz;
   #ifdef WAVE_GRID
     q = mix(q, vWaveCoord.xy, vWaveCoord.z);

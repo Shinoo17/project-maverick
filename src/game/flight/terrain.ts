@@ -2,13 +2,20 @@ import { Vector3 } from 'three'
 import { hitsBuilding, hitsIsland, islandElevation } from '../../content/maps/archipelago'
 import { skyline } from '../../content/maps/islandSight'
 import { ROCK_MARGIN } from '../../content/maps/canyon'
+import { alpsElevation, alpsSkyline, alpsWater, hitsAlps } from '../../content/maps/alpsWorld'
 import { crimsonElevation, hitsCrimson } from '../../content/maps/crimson'
 import { hitsRange, hitsRangeStructure, rangeElevation } from '../../content/maps/saltwind'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { inRect } from '../arcadeCore/landing'
 
-export type TerrainMap = Pick<AircraftState, 'islands' | 'crimson' | 'canyon'>
+export type TerrainMap = Pick<AircraftState, 'islands' | 'crimson' | 'canyon' | 'alps'>
 export const terrainClearance = ROCK_MARGIN
+
+/** Height of the water surface at a place: sea level, or a lake or river of the Alps in its own
+ * valley. 0 as well where there is no water; ask waterAt (water.ts) for that. */
+export function waterLevel(map: TerrainMap, x: number, z: number) {
+  return map.alps ? alpsWater(x, z) ?? 0 : 0
+}
 
 /** Includes the sea-level plane. Use the altitude-aware volumes to keep the
  * space under arches, tunnel ceilings and bridge decks open. */
@@ -16,18 +23,19 @@ export function hitsTerrain(map: TerrainMap, x: number, y: number, z: number, ma
   if (y <= margin) return true
   if (map.islands) return hitsIsland(x, y, z, margin)
   if (map.crimson) return hitsCrimson(x, y, z, margin)
+  if (map.alps) return hitsAlps(x, y, z, margin)
   return !!map.canyon && hitsRange(x, y, z, margin)
 }
 
 /** Test the whole step in intervals shorter than the narrowest obstacles,
  * then bisect only the first occupied interval. In flight the gear owns the
- * runway and stepSurface owns sea level. Weapons reach the actual surface
+ * runway and stepSurface owns the water. Weapons reach the actual surface
  * without the aircraft clearance, including the underside of a roof. */
 export function terrainEntry(map: TerrainMap & Pick<AircraftState, 'airfield'>, from: Vec3, to: Vec3, mode: 'flight' | 'wreck' | 'weapon') {
   const weapon = mode === 'weapon'
   if (weapon) {
     const low = Math.min(from.y, to.y)
-    if (low > 2600 || (map.islands && low > skyline)) return null
+    if (low > (map.alps ? alpsSkyline : 2600) || (map.islands && low > skyline)) return null
   }
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 1.5))
@@ -36,7 +44,7 @@ export function terrainEntry(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
     if (mode === 'flight' && map.airfield && inRect(map.airfield.field, x, z)) {
       return map.islands ? hitsBuilding(x, y, z) : map.canyon && hitsRangeStructure(x, y, z)
     }
-    return hitsTerrain(map, x, mode === 'flight' ? Math.max(terrainClearance + .001, y) : y, z, weapon ? 0 : terrainClearance)
+    return hitsTerrain(map, x, mode === 'flight' ? Math.max(waterLevel(map, x, z) + terrainClearance + .001, y) : y, z, weapon ? 0 : terrainClearance)
   }
   if (weapon && occupied(0)) return 0
   for (let i = 1; i <= steps; i++) {
@@ -67,7 +75,7 @@ export function traceTerrain(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
 export function surfaceNormal(map: TerrainMap, p: Vec3, velocity: Vec3, margin = terrainClearance) {
   const { x, y, z } = p
   const height = (a: number, b: number) => margin + (map.islands ? islandElevation(a, b, y)
-    : map.crimson ? crimsonElevation(a, b, y) : map.canyon ? rangeElevation(a, y, b) : 0)
+    : map.crimson ? crimsonElevation(a, b, y) : map.alps ? alpsElevation(a, b) : map.canyon ? rangeElevation(a, y, b) : 0)
   const floor = height(x, z)
   // At the foot of a wall a horizontal impact must not read as a flat
   // touchdown. Sample the wall just above the supporting floor.

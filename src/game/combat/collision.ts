@@ -15,7 +15,7 @@ Pure functions, no renderer: the runtime passes poses it took at the start and
 end of its tick.
 */
 import { Quaternion, Vector3 } from 'three'
-import { terrainEntry, type TerrainMap } from '../flight/terrain'
+import { terrainEntry, waterLevel, type TerrainMap } from '../flight/terrain'
 import { waterAt } from '../flight/water'
 import type { HitShape } from '../../content/hitboxes'
 import type { Quat, Vec3 } from '../state/WorldState'
@@ -155,9 +155,12 @@ export function castSegment(start: Vec3, end: Vec3, world: { groundY: number; ma
   if (world.map) {
     const t = terrainEntry(world.map, start, end, 'weapon')
     if (t !== null && (!best || t < best.t)) best = { kind: 'ground', t, point: at(t) }
-    if (best && best.point.y <= 1e-8 && waterAt(world.map, best.point.x, best.point.z)) {
-      best.kind = 'water'
-      best.point.y = 0
+    if (best) {
+      const level = waterLevel(world.map, best.point.x, best.point.z)
+      if (best.point.y <= level + 1e-8 && waterAt(world.map, best.point.x, best.point.z)) {
+        best.kind = 'water'
+        best.point.y = level
+      }
     }
   }
   for (const target of world.targets) {

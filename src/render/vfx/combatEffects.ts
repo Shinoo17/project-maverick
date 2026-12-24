@@ -32,7 +32,7 @@ import { createSurface } from '../water/surface'
 import { sampleImpact, waterImpact, type WaterImpact } from '../water/impact'
 import { Group, Quaternion, Vector3, type PerspectiveCamera } from 'three'
 import type { ProjectileHit } from '../../game/combat/projectiles'
-import { surfaceNormal } from '../../game/flight/terrain'
+import { surfaceNormal, waterLevel } from '../../game/flight/terrain'
 import { gearClearance } from '../../game/arcadeCore/landing'
 import type { GameEvent } from '../../game/runtime/events'
 import type { Vec3, WorldState } from '../../game/state/WorldState'
@@ -169,7 +169,8 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     view.skid = !!wreck.normal
     if (wreck.water) {
       const sample = sampleImpact(wreck.water, clock)
-      surface.trail('ownSlide', sample.position, clock, Math.max(0, 1 - 3 * sample.t))
+      surface.trail('ownSlide', sample.position, clock, Math.max(0, 1 - 3 * sample.t), { level: wreck.water.base })
+      sample.position.y += wreck.water.base
       return { ...view, ...sample, water: wreck.water }
     }
     if (view.landedNow && !view.skid) groundExplosion(layers, clock, wreck.position, random)
@@ -188,7 +189,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     match = !!world?.match
     eye.copy(frame.camera.position)
     for (const jet of world?.aircraft ?? []) {
-      if (water === 'off' || jet.control === 'pilot' || !jet.alive || jet.position.y >= 40) continue
+      if (water === 'off' || jet.control === 'pilot' || !jet.alive || jet.position.y - waterLevel(jet, jet.position.x, jet.position.z) >= 40) continue
       const distance = eye.distanceTo(jet.position)
       if (distance < (water === 'high' ? 1800 : 550)) surface.flyby(jet, at.copy(jet.position), clock, undefined, distance)
     }
@@ -282,6 +283,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
         if (model) {
           model.visible = sample.t < 1
           model.position.copy(sample.position)
+          model.position.y += wreck.water.base
           model.quaternion.copy(sample.orientation)
           model.scale.setScalar(1)
         }

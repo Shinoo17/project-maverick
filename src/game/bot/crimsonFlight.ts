@@ -1,5 +1,6 @@
 import { MathUtils, type Vector3 } from 'three'
 import { islandElevation } from '../../content/maps/archipelago'
+import { alpsElevation, alpsHalfWidth } from '../../content/maps/alpsWorld'
 import { crimsonCeiling, crimsonElevation, crimsonHalfWidth } from '../../content/maps/crimson'
 import type { AircraftState } from '../state/WorldState'
 
@@ -15,6 +16,7 @@ export const crimsonTerrain: BotTerrain = {
 }
 /** Sea & Islands: the ridges and karsts, and the fight kept over the islands (the bots' usual 5–6 km edge). */
 export const islandTerrain: BotTerrain = { elevation: (x, z) => islandElevation(x, z), halfWidth: 6000, ceiling: () => 8000 }
+export const alpsTerrain: BotTerrain = { elevation: alpsElevation, halfWidth: alpsHalfWidth, ceiling: () => 8000 }
 
 // The normal pilot assumes open sky. Over terrain look through a fan of possible
 // turns, allowing for the distance travelled while rolling into each turn.

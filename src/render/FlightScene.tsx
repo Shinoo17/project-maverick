@@ -1,6 +1,8 @@
 import { crimsonElevation } from '../content/maps/crimson'
 import type { FlightCoreId } from '../game/flight/core'
-import { memo, Suspense, useEffect, useMemo, useRef, type RefObject } from 'react'
+import { waterLevel } from '../game/flight/terrain'
+import { alpsLakeNear } from '../content/maps/alpsWorld'
+import { memo, Suspense, use, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
@@ -44,7 +46,9 @@ import { WORLD_STEP } from '../game/runtime/clock'
 import { ArcadeCamera } from './ArcadeCamera'
 import type { WeatherConfig } from '../game/weather/WeatherSystem'
 import { FlightWeather } from './weather/FlightWeather'
+import { ALPS_SUN } from './weather/sun'
 import { MapEnvironment } from './maps/MapEnvironment'
+import { loadAlpsAssets } from './maps/alps/AlpsValley'
 import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
 import { islandElevation } from '../content/maps/archipelago'
@@ -68,6 +72,8 @@ interface Props { weather: WeatherConfig; indicators: FlightIndicators; aircraft
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, atmosphere }: Props & { atmosphere: FlightWeather }) {
+  // The simulation reads this map's ground, so no flight is built before it is in.
+  if (findMap(mapId)?.world?.alps) use(loadAlpsAssets())
   const saltwind = findMap(mapId)?.world?.canyon
   const crimson = findMap(mapId)?.world?.crimson
   const definition = getAircraft(aircraftId)
@@ -319,12 +325,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     else waterPullback.current += (10 * spray - waterPullback.current) * (1 - Math.exp(-5 * rigDt))
     let submerged = false
     if (hit) {
-      const lens = camera as PerspectiveCamera
+      const lens = camera as PerspectiveCamera, jet = group.current.position
+      // The shot counts heights from its own water, which a lake holds above sea level.
+      lens.position.y -= hit.base; jet.y -= hit.base
       if (impactView.current?.hit !== hit) impactView.current = impactEntry(lens, hit)
       session.input.waterLook = impactView.current.turn
       frameImpact(lens, hit, simClock, session.reducedMotion, impactView.current)
       underwater.setQuality(water, session.graphics.antialias)
       underwater.update(hit, group.current, simClock, lens, session.reducedMotion)
+      lens.position.y += hit.base; jet.y += hit.base
       submerged = underwater.coverage > .5
     } else if (state.stopReason === 'water' && !wreck) {
       // Direct contact is delivered at the end of this frame. Hold the
@@ -339,7 +348,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       camera.translateZ(waterPullback.current)
       if (spray > 0 || waterPullback.current > .01) {
         if (!session.reducedMotion) camera.position.y += .055 * spray * Math.sin(simClock * 67)
-        camera.position.y = Math.max(.85, camera.position.y)
+        camera.position.y = Math.max(waterLevel(state, camera.position.x, camera.position.z) + .85, camera.position.y)
       }
     }
     const lab = session.vaporLab
@@ -357,12 +366,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       if (!lab.paused) invalidate()
     }
     camera.updateMatrixWorld()
+    const waves = atmosphere.uniforms
+    waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
     atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)
-    if (state.islands || state.canyon || state.crimson) {
-      atmosphere.uniforms.uWaveAircraft.value.copy(pose.position)
-      atmosphere.waves.render(gl, camera.position.y)
+    if (state.islands || state.canyon || state.crimson || state.alps) {
+      waves.uWaveAircraft.value.copy(pose.position)
+      waves.uWaveAircraft.value.y -= waves.uWaterLevel.value
+      atmosphere.waves.render(gl, camera.position.y - waves.uWaterLevel.value)
     }
     session.input.viewAway = rig.lookingAway
     // Mouse motion turns the aim about the view as drawn: right is right and up is up on screen.
@@ -526,8 +538,8 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 // Antialiasing comes from CondensationVolume's multisampled target, so the canvas carries none.
 // A frame-rate limit (Graphics settings) switches the running loop to on-demand frames paced by FrameLimiter.
 export default memo(function FlightScene(props: Props) {
-  const islands = findMap(props.mapId)?.world?.islands
-  const atmosphere = useMemo(() => new FlightWeather(islands ? .00011 : undefined), [islands])
+  const { islands, alps } = findMap(props.mapId)?.world ?? {}
+  const atmosphere = useMemo(() => new FlightWeather(islands ? .00011 : undefined, alps ? ALPS_SUN : undefined), [islands, alps])
   useEffect(() => () => atmosphere.dispose(), [atmosphere])
   const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
   return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false }} camera={{ fov: 69, near: 0.5, far: 14000 }}>

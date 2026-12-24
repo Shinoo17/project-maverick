@@ -1,5 +1,5 @@
 // Camera-centred polar mesh adapted from Ultra Water's OceanSurface.js.
-// The outer rings return to sea level before the static map takes over.
+// The outer rings return to the level surface before the static map takes over.
 import { BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, RGBAFormat, ShaderMaterial, Vector3 } from 'three'
 import { oceanSize } from './OceanSim'
 import { basinShader } from './basin'
@@ -66,6 +66,10 @@ export function waveField(tiles: BufferGeometry[], domain: WaveDomain) {
 }
 
 const fieldShader = /* glsl */ `
+#ifdef ALPS
+// The lakes have no lattice of their own: the map's shader knows the shore (alps/alpsScene.js).
+vec4 waveZone(vec2 p) { return vec4(-lakeShore(p),0.,0.,0.); }
+#else
 uniform sampler2D uWaveField;
 uniform vec3 uWaveDomain;
 vec4 waveZone(vec2 p) {
@@ -87,6 +91,7 @@ vec4 waveZone(vec2 p) {
   return corner * (1.-w.x-w.y) + w.x * texelFetch(uWaveField,i+ivec2(1,0),0)
        + w.y * texelFetch(uWaveField,i+ivec2(0,1),0);
 }
+#endif
 `
 
 // Leave a strip wider than each shader's shoreline noise on the original
@@ -100,6 +105,8 @@ float waveMargin(vec2 p, vec4 zone) {
     return min(-zone.x * 9. - 10., uWaveEdge - max(abs(p.x),abs(p.y)));
   #elif defined(TROPICAL)
     return -zone.x - 17.;
+  #elif defined(ALPS)
+    return -zone.x - 14.;
   #else
     float channel = zone.w > 0. ? zone.w - abs(p.y-zone.z) : 0.;
     return max(-zone.x, channel) - 32.;
@@ -126,13 +133,16 @@ ${boundsShader}
 #endif
 `
 
-const gridVertex = /* glsl */ `
+export const gridVertex = /* glsl */ `
 ${fieldShader}
 ${boundsShader}
 uniform sampler2D uDisp0, uDisp1, uDisp2;
 uniform vec3 uWaveLength;
 uniform vec3 uWaveAircraft;
 uniform float uGridStep;
+#ifndef ALPS
+uniform float uWaterLevel;
+#endif
 uniform vec4 uHullView;
 varying vec3 vWorld, vWaveCoord;
 varying float vDepth;
@@ -140,13 +150,14 @@ void main() {
   vec2 p = cameraPosition.xz + position.xz;
   float r = length(position.xz);
   float margin = waveMargin(p, waveZone(p));
+  float eyeHeight = cameraPosition.y - uWaterLevel;
   float blend = smoothstep(5.,55.,margin) * (1.-smoothstep(310.,560.,r))
-              * (1.-smoothstep(160.,${maxAltitude.toFixed(1)},cameraPosition.y));
+              * (1.-smoothstep(160.,${maxAltitude.toFixed(1)},eyeHeight));
   // Keep a dry pocket around a low lens. In the sinking shot the lens meets a level sea.
   // As the lens settles towards the surface, calm a wider patch around it.
-  float low = uHullView.x > 0. ? 1.-smoothstep(1.2,5.5,cameraPosition.y) : 0.;
+  float low = uHullView.x > 0. ? 1.-smoothstep(1.2,5.5,eyeHeight) : 0.;
   blend *= mix(smoothstep(1., 13., r), smoothstep(2., 46., r), low);
-  // Contact and spray use sea level. Soften the water directly underneath
+  // Contact and spray use the level surface. Soften the water directly underneath
   // the skimming aircraft, independently of the wake graphics setting.
   blend *= max(smoothstep(2.,9.,uWaveAircraft.y),
                smoothstep(11.,29.,distance(p,uWaveAircraft.xz)));
@@ -160,25 +171,26 @@ void main() {
       + textureLod(uDisp2, p / uWaveLength.z, lod.z).xyz;
   }
   vWaveCoord = vec3(p, blend);
-  vWorld = vec3(p.x, 0., p.y) + d * blend;
+  vWorld = vec3(p.x, uWaterLevel, p.y) + d * blend;
   vec4 eye = viewMatrix * vec4(vWorld, 1.);
   vDepth = -eye.z;
   gl_Position = projectionMatrix * eye;
 }
 `
 
-export function createWaveGrid(terrain: ShaderMaterial, tiles: BufferGeometry[], domain: WaveDomain) {
+/** `head`: declarations of the map that the vertex shader needs (Alps Valley: its shore). */
+export function createWaveGrid(terrain: ShaderMaterial, map: { tiles: BufferGeometry[]; domain: WaveDomain } | { head: string }) {
   const angular = terrain.defines.LOW_DETAIL ? 160 : 288
-  const field = waveField(tiles, domain)
+  const field = 'tiles' in map ? waveField(map.tiles, map.domain) : null
   // StrictMode may construct the grid twice for one terrain material.
   const active = terrain.uniforms.uGridActive ??= { value: false }
-  terrain.uniforms.uWaveEdge = { value: domain.east - domain.step }
+  if ('tiles' in map) terrain.uniforms.uWaveEdge = { value: map.domain.east - map.domain.step }
   const material = new ShaderMaterial({
     defines: { ...terrain.defines, WAVE_GRID: 1 },
-    vertexShader: gridVertex, fragmentShader: terrain.fragmentShader,
+    vertexShader: ('head' in map ? map.head : '') + gridVertex, fragmentShader: terrain.fragmentShader, glslVersion: terrain.glslVersion,
     uniforms: {
-      ...terrain.uniforms, uWaveField: { value: field },
-      uWaveDomain: { value: new Vector3(domain.west, domain.north, domain.step) },
+      ...terrain.uniforms,
+      ...('tiles' in map ? { uWaveField: { value: field }, uWaveDomain: { value: new Vector3(map.domain.west, map.domain.north, map.domain.step) } } : {}),
       uGridStep: { value: 2 * Math.PI / angular },
     },
     polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
@@ -188,12 +200,13 @@ export function createWaveGrid(terrain: ShaderMaterial, tiles: BufferGeometry[],
   mesh.visible = false
   return {
     mesh,
+    /** `altitude`: the camera's height above the water. */
     update(altitude: number) {
       mesh.visible = active.value = terrain.uniforms.uWaveReady.value && altitude > 0 && altitude < maxAltitude
     },
     dispose() {
       active.value = false
-      field.dispose()
+      field?.dispose()
       mesh.geometry.dispose()
       material.dispose()
     },

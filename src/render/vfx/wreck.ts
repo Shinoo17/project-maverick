@@ -5,7 +5,7 @@ preserve the same path. Direct crashes start at contact without the kick.
 */
 import { Quaternion, Vector3 } from 'three'
 import { FLIGHT_STEP as STEP } from '../../game/runtime/clock'
-import { terrainClearance, surfaceNormal, traceTerrain, type TerrainMap } from '../../game/flight/terrain'
+import { terrainClearance, surfaceNormal, traceTerrain, waterLevel, type TerrainMap } from '../../game/flight/terrain'
 import { waterAt } from '../../game/flight/water'
 import { inRect } from '../../game/arcadeCore/landing'
 import type { AircraftState } from '../../game/state/WorldState'
@@ -34,13 +34,13 @@ export interface Wreck {
 
 type Pose = TerrainMap & Pick<AircraftState, 'airfield' | 'position' | 'velocity' | 'orientation'>
 export function createWreck(pose: Pose, time: number, seed: number, cause: 'weapon' | 'terrain' | 'water' = 'weapon'): Wreck {
-  const { islands, crimson, canyon } = pose
+  const { islands, crimson, canyon, alps } = pose
   const wreck: Wreck = {
     position: new Vector3().copy(pose.position),
     velocity: new Vector3().copy(pose.velocity),
     orientation: new Quaternion().copy(pose.orientation),
     time, roll: (seed % 2 === 0 ? 1 : -1) * wreckFall.roll,
-    map: { islands, crimson, canyon }, normal: null, landed: false, waterContact: false,
+    map: { islands, crimson, canyon, alps }, normal: null, landed: false, waterContact: false,
   }
   if (cause === 'weapon') wreck.velocity.y -= wreckFall.kick
   else if (cause === 'water') wreck.landed = wreck.waterContact = true
@@ -59,8 +59,9 @@ const next = new Vector3(), up = new Vector3()
 function contact(wreck: Wreck, allowWater: boolean) {
   const { position: p, velocity: v, map } = wreck
   wreck.normal = null
-  if (p.y <= terrainClearance + .001) {
-    p.y = terrainClearance
+  const floor = waterLevel(map, p.x, p.z) + terrainClearance
+  if (p.y <= floor + .001) {
+    p.y = floor
     if (allowWater && waterAt(map, p.x, p.z)) {
       wreck.landed = wreck.waterContact = true
       return

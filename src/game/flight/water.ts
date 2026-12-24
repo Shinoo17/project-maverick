@@ -1,4 +1,5 @@
-import { hitsTerrain, terrainClearance, type TerrainMap } from './terrain'
+import { hitsTerrain, terrainClearance, waterLevel, type TerrainMap } from './terrain'
+import { alpsWater, hitsAlps, onAlpsLake } from '../../content/maps/alpsWorld'
 import { landscape, riverCentre, riverWidth } from '../../content/maps/saltwind'
 import { gearClearance } from '../arcadeCore/landing'
 import type { AircraftState, Quat } from '../state/WorldState'
@@ -9,6 +10,11 @@ export type Water = 'sea' | 'shallow'
 /** Probe just above the static 3 m collision margin. This excludes rocks, bridge
  * supports and buildings even where the shoreline shader paints water. */
 export function waterAt(map: WaterMap, x: number, z: number): Water | null {
+  if (map.alps) {
+    const level = alpsWater(x, z)
+    if (level === null || hitsAlps(x, level + terrainClearance + .001, z, terrainClearance)) return null
+    return onAlpsLake(x, z) ? 'sea' : 'shallow'
+  }
   if (hitsTerrain(map, x, terrainClearance + .001, z)) return null
   if (map.islands) return 'sea'
   if (map.crimson) return 'shallow'
@@ -27,21 +33,23 @@ export function hardImpact(q: Quat, verticalSpeed: number) {
   return -verticalSpeed > waterLimits.maxSink || nose < -waterLimits.maxNoseDown || up < waterLimits.minUp
 }
 
-/** Resolve the sea-level floor on every flight core. Vertical speed is in
+/** Resolve the water surface, and the sea-level floor, on every flight core. Vertical speed is in
  * simulation m/s. Preserve upward velocity so the pilot can pull away at once. */
 export function stepSurface(state: AircraftState, dt: number) {
   const p = state.position
-  if (p.y > terrainClearance || !state.alive) return
+  if (!state.alive || (!state.alps && p.y > terrainClearance)) return
+  const level = waterLevel(state, p.x, p.z)
+  if (p.y > level + terrainClearance) return
   if (!waterAt(state, p.x, p.z)) {
-    p.y = terrainClearance
+    p.y = level + terrainClearance
     state.alive = false
     state.stopReason = 'terrain'
     return
   }
   const { belly, wheels } = gearClearance(state.aircraftId)
   const clearance = belly + (wheels - belly) * (state.landing?.gear ?? 0)
-  if (p.y > clearance) return
-  p.y = clearance
+  if (p.y > level + clearance) return
+  p.y = level + clearance
   const v = state.velocity
   if (hardImpact(state.orientation, v.y) || Math.hypot(v.x, v.z) < waterLimits.minSpeed) {
     state.alive = false

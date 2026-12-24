@@ -9,6 +9,8 @@ export const practiceSpawns = {
   recovery: { altitude: 700, speed: 45 },
   /** At rest on the runway (arcade core, a map with an airfield); elsewhere the free flight spawn. */
   runway: { altitude: 400, speed: 130 },
+  /** Alps Valley only: on the strike route, 6 km before the clearing kept for its target. */
+  strike: { altitude: 150, speed: 130 },
 } as const
 export type PracticePreset = keyof typeof practiceSpawns
 export const trainingRings = [800, 1800, 2800]
@@ -27,7 +29,7 @@ function compassHeading(player: AircraftState) {
   return { fx: fx / length, fz: fz / length }
 }
 /** Level orientation with the nose along (fx, 0, fz): a yaw about world +Y. */
-function facing(fx: number, fz: number): Quat {
+export function facing(fx: number, fz: number): Quat {
   const yaw = Math.atan2(-fz, fx)
   return { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
 }

@@ -13,12 +13,15 @@ export function createSpray() {
   const impulse = new InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(DynamicDrawUsage)
   geometry.setAttribute('birth', origin)
   geometry.setAttribute('kick', impulse)
+  const surface = new InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(DynamicDrawUsage)
+  geometry.setAttribute('surface', surface)
   const material = new ShaderMaterial({
     transparent: true, depthWrite: false,
     uniforms: { clock: { value: 0 }, light: { value: 1 }, detail: { value: true } },
     vertexShader: `
       uniform float clock;
       attribute vec4 birth, kick;
+      attribute float surface;
       varying vec2 point;
       varying vec4 params;
       void main(){
@@ -28,7 +31,7 @@ export function createSpray() {
         if(t<0. || t>life){ gl_Position=vec4(2.,2.,2.,1.); return; }
         float drag=mist ? 2.6 : .8;
         float travel=(1.-exp(-drag*t))/drag;
-        vec3 p=vec3(birth.x,.13,birth.y)+kick.xyz*travel;
+        vec3 p=vec3(birth.x,surface+.13,birth.y)+kick.xyz*travel;
         p.y-=(mist ? 3.8 : 9.81)*(t-travel)/drag;
         vec4 eye=viewMatrix*vec4(p,1.);
         float size=abs(kick.w);
@@ -80,13 +83,15 @@ export function createSpray() {
     mesh.visible = false
   }
   clear()
-  function emit(x: number, z: number, now: number, vx: number, vy: number, vz: number, power: number, mist: boolean) {
+  /** `level`: height of the water surface there. */
+  function emit(x: number, level: number, z: number, now: number, vx: number, vy: number, vz: number, power: number, mist: boolean) {
     origin.setXYZW(next, x, z, now, power)
+    surface.setX(next, level)
     impulse.setXYZW(next, vx, vy, vz, (mist ? 1 : -1) * rng.between(.62, 1.32))
     geometry.instanceCount = Math.max(geometry.instanceCount, next + 1)
     next = (next + 1) % capacity
     last = now
-    origin.needsUpdate = impulse.needsUpdate = true
+    origin.needsUpdate = impulse.needsUpdate = surface.needsUpdate = true
   }
   function update(clock: number, light: number, detail: boolean) {
     if (clock - last > 1.22) { clear(); return }

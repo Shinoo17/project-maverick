@@ -32,7 +32,7 @@ export function mediumUniforms() {
 }
 export function setMedium(u: ReturnType<typeof mediumUniforms>, map: WaterMap, at: { x: number; z: number }) {
   // Beyond the coastline of Saltwind the water is open sea (basin.ts).
-  const offshore = !map.crimson && Math.hypot((at.x - coastline.x) / coastline.rx, at.z / coastline.rz) > .95
+  const offshore = !map.crimson && !map.alps && Math.hypot((at.x - coastline.x) / coastline.rx, at.z / coastline.rz) > .95
   const water = map.islands ? waters.sea : map.crimson ? waters.river : offshore ? waters.coast : waters.lake
   u.uBody.value.fromArray(water.body)
   u.uExtinction.value.fromArray(water.extinction)

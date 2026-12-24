@@ -1,3 +1,4 @@
+import { alpsHalfWidth } from '../content/maps/alpsWorld'
 import { crimsonHalfWidth } from '../content/maps/crimson'
 /*
 Builds the radar picture for one rendered frame: what the player's sensors show (radar.ts),
@@ -62,6 +63,8 @@ export interface RadarPicture {
   /** The range's horizontal edge (m from the centre); null on a map without one. */
   boundaryRadius: number | null
   boundaryHalfWidth?: number
+  /** Fill the ground past the boundary red: the map goes on, the flight does not. */
+  redZone?: boolean
   coneDeg: number
   rangeM: number
   contacts: RadarContactMark[]
@@ -115,8 +118,8 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
       bearing: Math.atan2(dz, dx) * degrees, range: Math.hypot(dx, position.y - p.y, dz), course: Math.atan2(velocity.z, velocity.x) * degrees })
   }
   return {
-    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands ? null : trainingMap.radius,
-    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands || self.alps ? null : trainingMap.radius,
+    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth, redZone: true } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

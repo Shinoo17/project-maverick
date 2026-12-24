@@ -5,6 +5,7 @@ export const reflectionShader = /* glsl */ `
 uniform vec3 zenith;
 uniform vec2 uCloudDrift;
 uniform float uCover, uFlash;
+#ifndef ALPS // Alps Valley mirrors its mountains instead (alps/alpsScene.js).
 vec3 reflectedSky(vec2 p, vec3 R, float lod, float roughness) {
   // Unresolved waves tilt a grazing mirror up, away from the horizon.
   float e = max(R.y,0.) + .35*roughness;
@@ -23,6 +24,7 @@ vec3 reflectedSky(vec2 p, vec3 R, float lod, float roughness) {
   sky = mix(sky,uHaze,uCover*uCover*(1.-smoothstep(.09,.41,e)));
   return sky/max(.2,uLight);
 }
+#endif
 // Light scattered back out of the water loses its colour under a closed cloud deck.
 vec3 weatheredWater(vec3 body) {
   float grey = dot(body,vec3(.25,.6,.15));

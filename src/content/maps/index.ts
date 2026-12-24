@@ -1,3 +1,4 @@
+import { alps } from './alps'
 import { crimson } from './crimson'
 import type { WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { PveModeId } from '../pve/modes'
@@ -20,6 +21,8 @@ export type { DevGridPalette, FlightSceneSpec, MapDefinition, MapStatus } from '
 export const maps: readonly MapDefinition[] = [
   // PVE maps (docs/game-design/20-game-shell.md, mockup 3b).
   flatRange, mountains, islands, crimson,
+  // Playground only: the Arcade terrain runs will use it.
+  alps,
   // Campaign theatre maps (docs/game-design/21-campaign.md). Names are placeholders.
   { id: 'coastal-ridge', status: 'planned', pveModes: [], name: { en: 'Coastal Ridge', th: 'สันเขาริมฝั่ง' }, info: { en: 'Campaign map', th: 'แผนที่ Campaign' } },
   { id: 'frontier-valley', status: 'planned', pveModes: [], name: { en: 'Frontier Valley', th: 'หุบเขาชายแดน' }, info: { en: 'Campaign map', th: 'แผนที่ Campaign' } },

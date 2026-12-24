@@ -45,7 +45,7 @@ describe('near water mesh', () => {
     land.setAttribute('zone', new Float32BufferAttribute(zones, 4))
     const ready = { value: false }
     const terrain = new ShaderMaterial({ uniforms: { uWaveReady: ready } })
-    const grid = createWaveGrid(terrain, [land], domain)
+    const grid = createWaveGrid(terrain, { tiles: [land], domain })
     expect(Array.from(grid.mesh.material.uniforms.uWaveField.value.image.data)).toEqual(zones)
     for (const [wet, altitude, expected] of [[false,3,false], [true,3,true], [true,320,false],
       [true,-2,false], [true,50,true], [false,50,false], [true,20,true]] as const) {

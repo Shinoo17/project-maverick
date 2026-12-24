@@ -8,7 +8,7 @@ export function WavePatch({ terrain, tiles, domain }: {
   tiles: BufferGeometry[]
   domain: WaveDomain
 }) {
-  const grid = useMemo(() => createWaveGrid(terrain, tiles, domain), [terrain, tiles, domain])
+  const grid = useMemo(() => createWaveGrid(terrain, { tiles, domain }), [terrain, tiles, domain])
   // After FlightWorld advances the FFT and camera, before FlightEffects draws.
   useFrame(({ camera }) => grid.update(camera.position.y), .5)
   useEffect(() => () => grid.dispose(), [grid])
