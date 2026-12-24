@@ -412,7 +412,7 @@ const F22: PsmProfile = {
 }
 
 const SU57: PsmProfile = {
-  // 3-D nozzles in a ±18° cone, matching the visual rig (su57-nozzle.js).
+  // FlightModel.updateTvc limits the combined nozzle deflection to an 18° cone.
   tvc: { pitch: true, yaw: true, roll: true, maxDeg: 18, rollDeg: 6, coneDeg: 18 },
   tvcRateDeg: { pitch: 45, yaw: 45, roll: 60 },
   // Was 140: 0.87 s to stand up, now 0.99 s. No lower: a half-second pull in a banked turn takes the nose

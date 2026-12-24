@@ -1,17 +1,30 @@
 # Project Maverick
 
-React + TypeScript aircraft studio with P3 aircraft profiles and full armament and a playable P2 Playground. See [MASTER_PLAN.md](MASTER_PLAN.md) for the full game roadmap and [P2 implementation notes](docs/phase-2-playground.md) for the scope and validation of this slice.
+Desktop flight game built with React, TypeScript and Three.js. Fly the F-22 or Su-57 in Training or play Team Deathmatch with bots from 1v1 to 5v5. The Campaign screen previews missions. See the [Thai documentation](docs/README.md) and [roadmap](MASTER_PLAN.md).
 
 ## Run
 
-Requires Node.js 22.12+.
+Use Node.js 22.12+ and a WebGL2 browser. If dependencies and local assets are already prepared, run `npm run dev`. For a fresh checkout, fetch Git LFS assets and supply the [local models](docs/game-design/13-assets.md) first.
+
+- Place `F22_compact.glb` and `SU57_compact.glb` in `model/`. The install script copies them to `public/assets/aircraft/` and installs the Three.js Basis decoders in `public/basis/`. Run `npm run assets:prepare` after replacing an aircraft.
+- Place `AIM9_compact.glb` and `AIM120_compact.glb` directly in `public/assets/missile/`. The install script handles aircraft and decoders only.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173/#/ for the hangar. Select Practice / Saltwind Range below the inspection panel and press Play, or open `#/flight` directly.
+Open http://127.0.0.1:5173/#/ for Home. Press **M → 4** for Training (`#/flight`), **M → 2** for [PVE Setup](docs/game-design/09-offline.md) or **H** for the [Hangar](docs/game-design/06-hangar.md). Enter launches the saved mode. The default is a 1v1 match on Saltwind Range.
+
+## Flight controls
+
+Use W/S for speed, Shift for afterburner and X for the airbrake. Hold Space and steer for PSM. Hold C for free look or R to look back. V cycles cameras, M switches input preset and L toggles the aim limit. G operates the landing gear in Arcade training on [maps with runways](docs/game-design/24-takeoff-landing.md). P or Esc pauses the game.
+
+Fire the gun with left click or J. T cycles targets. Select an available missile station with the number keys, wait for a lock and launch with right click or K. F releases flares and chaff together. See [all default bindings](docs/flight-control-port.md) and [combat](docs/game-design/07-weapons-and-damage.md).
+
+In [Playground](docs/game-design/10-playground.md), use the briefing or pause menu to set the map, weather, spawn and opponent. Dev Lab offers flight telemetry, slow motion, single-step, replay export and camera comparisons. The default flight core is Arcade.
+
+## Flight and maps
 
 ### Ground impacts
 
@@ -42,7 +55,7 @@ Two tributaries cut through the ridges. Try flying at 110 m above the water, in 
 - [Echo Creek](docs/images/crimson-canyon/echo-creek.jpg) branches left before the western arch. Follow it northeast [under the ridge](docs/images/crimson-canyon/inside-echo-creek.jpg) for about 990 m to reach the northern loop.
 - [Cathedral Wash](docs/images/crimson-canyon/cathedral-wash.jpg) branches right in the central basin, beyond the western arch. Its narrower tunnel curves southeast for about 790 m towards the southern loop.
 
-The 10 × 10 km square has an 8,000 m free-flight ceiling and a 3,000 m **PVE → Team Deathmatch** ceiling. The northern and southern detours each run about 10.1 km between the outer basins. The three basins reserve space for future Control Point play. The six arches, tunnel roofs and terrain are solid. Scattered boulders and shrubs are decorative.
+The 10 × 10 km square has an 8,000 m free-flight ceiling and a 3,000 m **PVE → Team Deathmatch** ceiling. The northern and southern detours each run about 10.1 km between the outer basins. The six arches, tunnel roofs and terrain are solid. Scattered boulders and shrubs are decorative.
 
 ### Sea & Islands
 
@@ -58,63 +71,20 @@ Islands and karsts mask sensors: an aircraft behind terrain cannot be painted, s
 
 ### Saltwind Range
 
-The original `flat-range` map ID now opens Saltwind. Turn left from the runway for the solar island and salt lake, right for the wind farm and fields, or follow the canyon river through the mesa to the delta. Follow the western inlet away from the lake to reach higher country. The terrain spans 57.3 × 41.0 km including shoreline and offshore islands. Open water continues beyond it.
+Saltwind uses the map ID `flat-range`. Turn left from the runway for the solar island and salt lake, right for the wind farm and fields, or follow the canyon river through the mesa to the delta. Follow the western inlet away from the lake to reach higher country. The terrain spans 57.3 × 41.0 km including shoreline and offshore islands. Open water continues beyond it.
 
-Easy and Normal retain their original routes. Hard follows the river through 55 gates with a 44 m radius. Descend towards the first red arch and hold close to 100 m above the water in the canyon. The return bend into the salt lake is open for free flight. The new course tracks its best time separately from the old Hard layout. GND follows the terrain, including the tunnel floor when inside. Trees are scenery. Tower and turbine collisions use simplified volumes. Water uses a flat collision surface and animated shading. Rendering below 100% scale reduces distant tree and canyon detail and removes the finest water ripples.
+Easy and Normal run over open terrain. Hard follows the river through 55 gates with a 44 m radius. Descend towards the first red arch and hold close to 100 m above the water in the canyon. The return bend into the salt lake is open for free flight. Each course tracks its best time locally. GND follows the terrain, including the tunnel floor when inside. Trees are scenery. Tower and turbine collisions use simplified volumes. Water contact uses a flat surface under the rendered waves. Rendering below 100% scale reduces distant tree and canyon detail and removes the finest water ripples.
 
-`npm install` copies the two source aircraft from `model/` into the generated public asset directory and installs the matching Three.js Basis texture decoders locally. After replacing a source GLB, run `npm run assets:prepare`. Generated copies and decoder binaries are ignored by Git; keep the source GLBs with the project.
+## Development
 
 ```sh
 npm test
+npm run typecheck
 npm run build
 npm run preview
 ```
 
-## Foundation studio
-
-- Select F-22 or Su-57 and inspect the actual GLB with orbit, zoom, camera presets and reset.
-- F-22 exposes ten independent animation stages. Toggle forward/reverse from the current pose; pause/resume, reset and adjust speed.
-- Su-57 has no embedded clips and shows an explicit empty state.
-- Studio lighting, shadows, grid and optional camera rotation. Rendering sleeps when idle.
-- Thai/English and the selected aircraft persist in versioned settings; corrupt/unavailable storage falls back safely.
-- Mouse, touch and labeled keyboard-accessible camera buttons. Focus the scene for arrows, +/− and R.
-- Asset loading/retry and explicit WebGL2-unavailable states.
-
-## Code boundaries
-
-| Directory | Owns |
-| --- | --- |
-| `src/app` | App shell, routes and selection/settings store |
-| `src/content` | Typed aircraft registry, schema and validation |
-| `src/game` | Serializable state, command/event contracts and headless fixed clock/runtime |
-| `src/render` | Asset loading, per-instance model poses, animation mixer and studio cameras |
-| `src/features/hangar` | Studio interaction and UI state |
-| `src/platform` | Settings storage and WebGL capability detection |
-| `src/locales` | Thai/English copy |
-| `tests` | Runtime/content/storage and animation behavior checks |
-
-Phase 1 adds a 60 Hz world / 120 Hz flight runtime, direct W/S acceleration with a short coast on release, a positional mouse stick that reads as a joystick on the glass, with the pointer angle setting the bank and a swirl around the gate rolling the aircraft, pitch/yaw/roll, Mouse + Keyboard and Keyboard-only presets, two chase camera roll modes, telemetry, pause/reset and terrain/boundary stops. Thai/English uses react-i18next. F-22 and Su-57 now resolve separate experimental flight/maneuver profiles; combat, bots and multiplayer follow in later phases. The hangar runs without starting a game session.
-
-## P3 profiles and aircraft weapons
-
-Flight tuning lives in one file per aircraft under `src/content/flight-profiles/`, with shared defaults and explicit PSM capability. Set `topSpeedKph` and `afterburnerTopSpeedKph` in displayed ARCADE km/h; the runtime converts them to simulation speed. Optional session `flightOverrides` change these limits without editing shared profiles.
-
-Each aircraft also defines a `stall` block: speed/AoA entry and recovery thresholds,
-remaining surface control, drag and transition times. Stall progressively costs
-height and energy while preserving manual PSM/TVC control. Flight Lab shows its
-severity, signed AoA and cause; player advisories explain how to recover.
-
-The **Flight** tab controls the airframe and exhaust. **Weapons** inspects every supported weapon, including the gun: All shows every available model, and selecting a weapon isolates it or displays No model. Every aircraft automatically carries the full capacity of every weapon station; there is no loadout selector or saved preset. Runtime spawn, reset and replay use the same station definitions. F-22 carries 1 M61A2, 2 AIM-9 and 6 AIM-120; Su-57 carries 1 cannon, 2 IR training missiles and 4 radar training missiles. Firing remains a later phase; Su-57 missile identities are explicit game placeholders.
-
-See [P3 implementation and remaining gates](docs/phase-3-aircraft-loadouts.md) for the branch audit, extension recipe, provenance and limitations. P3 is in progress: facts content, weapon geometry and asset LODs remain outstanding.
-
-## P2 Playground
-
-Choose a lesson in the flight briefing; it selects a suitable spawn. Hold **C + steer** inside the PSM speed band (65–115 m/s / 351–621 ARCADE km/h, ≥150 m altitude). C alone never pitches or brakes. Pull up then push down for Cobra, or pull farther for a 180° reversal; centre the stick, release C and use W to rebuild speed. Recovery preserves your chosen nose direction. Hold **Space + turn** for High-G, **X** to airbrake and **Shift** for afterburner. **R** resets; **P / Esc** pauses.
-
-The flight HUD follows a transparent green fighter display: heading tape, scrolling speed/altitude tapes, world-projected pitch ladder, afterburner reserve (seconds and percent), vertical speed, engine/airbrake/High-G state, pitch, bank, path-load G and distance to the nearest training boundary. Speed retains the `ARCADE km/h` scale; altitude is metres AGL on the flat range, vertical speed is m/s. North is +X and east is +Z; positive pitch is nose-up and positive bank is right-wing-down. Heading/bank display `—` at the exact vertical singularity. The winged circle marks velocity direction and `+` marks the nose, independently of the pitch ladder. The glass is a canvas port of the reference implementation's HUD painter (`src/features/flight/hudPainter.ts`), redrawn from the interpolated pose every rendered frame with no React re-render; the speed tape brackets the PSM entry band and the status block carries ground clearance and boundary distance. Open `/hud-preview.html` to inspect the real instruments over a synthetic flight without WebGL or pointer lock (`?t=12` freezes time; also `?size=1280x672`, `?lang=en`, `?lesson=2`, `?lab`, `?warning`).
-
-Flight Lab in Pause includes detailed telemetry, ×0.25/×0.5 time, single-step and replay JSON export (first 60 simulation seconds). `runFlightReplay` is the headless replay entry point. See [P2 scope, measured tuning and validation](docs/phase-2-playground.md).
+See [architecture](docs/game-design/01-architecture.md) and [test coverage](docs/game-design/17-quality-and-balance.md). Open `#/studio` directly for the model inspector and animation stages. The [HUD and effects guide](docs/game-design/12-hud-and-feedback.md) lists the standalone previews.
 
 ## Weather
 
@@ -132,17 +102,17 @@ weather: {
 }
 ```
 
-`at` is the start time in simulation seconds. Changes must be ordered and cannot overlap. Omit `duration` for an immediate change. The last state holds indefinitely. The future campaign launcher can pass `weatherForFlight(mission)` to `FlightScene`. It resolves the mission override, then map weather, then sunshine. [WeatherSystem](src/game/weather/WeatherSystem.ts) can also be sampled without a renderer.
+`at` is the start time in simulation seconds. Changes must be ordered and cannot overlap. Omit `duration` for an immediate change. The last state holds indefinitely. `weatherForFlight` resolves the mission override, then map weather, then sunshine. [WeatherSystem](src/game/weather/WeatherSystem.ts) can also be sampled without a renderer.
 
 **Settings → Graphics → Weather** controls rain streak quality, screen droplets and sun flare independently. Low flare shows a halo. High adds ghost reflections and a starburst. Reduced motion suppresses storm flashes. Weather affects visuals and vapor humidity only. Flight dynamics are unchanged.
 
-Rain builds a rolling swell. Storms add faster, steeper waves with breaking crests. Tune `waveHeight` (amplitude multiplier) and `waveSpeed` (clock multiplier) in [waveSettings](src/render/water/waves.ts). Below 300 m a [camera-centred mesh](src/render/water/grid.ts) follows the FFT displacement from `example/ultra-water`. Crests and troughs taper into the original surface near banks, under the skimming aircraft and at the outer edge. Aircraft contact stays at sea level. Devices without floating-point render targets use the existing ripples with increased slope and speed.
+[Wave settings](src/render/water/waves.ts) blend wind, wave height and speed across all four weather presets. A [camera-centred mesh](src/render/water/grid.ts) follows the FFT displacement below 300 m. Water contact uses the simulation surface. [Wind](src/render/weather/wind.ts) also drives foam streaks, clouds, their shadows and rain.
 
-Rain uses the original `example/rainny` simulation and drop sprites. [rainConfig.ts](src/render/weather/rainConfig.ts) carries the live demo settings from `main.js`, including the central flow origin `[0.5, 0.5]`, spread 0.55 and intensity 0.6. High uses the demo streak count. Low draws 40% of those streaks. The glass maps keep the reference aspect-adjusted pixel budget of 1280 × 800 to avoid overspawning on large displays. The aircraft speed supplies knots, and the flight clock drives the simulation and drying.
+[Rain settings](src/render/weather/rainConfig.ts) include the central flow origin `[0.5, 0.5]`, spread 0.55 and intensity 0.6. High uses the demo streak count. Low draws 40% of those streaks. The glass maps keep the reference aspect-adjusted pixel budget of 1280 × 800 to avoid overspawning on large displays. The aircraft speed supplies knots, and the flight clock drives the simulation and drying.
 
 ## Wing condensation
 
-Open **Playground → DEV LAB → Vapor Lab** before takeoff or from the pause menu. The simulation stays paused while you inspect the current aircraft. Drag to orbit, scroll to zoom, and use Pause to freeze the flow. Choose one of seven scenarios or edit the eight Atmosphere controls. Temperature and relative humidity here are local readings at the selected altitude. Effects switches each available layer on or off and sets its strength from 0 to 200%. Debug shows the flow, emission points, vectors, intensity and projected wake. Esc returns to the briefing and discards inspection overrides.
+Open **Training → DEV LAB → Vapor Lab** before takeoff or from the pause menu. The simulation stays paused while you inspect the current aircraft. Drag to orbit, scroll to zoom, and use Pause to freeze the flow. Choose one of seven scenarios or edit the eight Atmosphere controls. Temperature and relative humidity here are local readings at the selected altitude. Effects switches each available layer on or off and sets its strength from 0 to 200%. Debug shows the flow, emission points, vectors, intensity and projected wake. Esc returns to the briefing and discards inspection overrides.
 
 **Settings → Graphics → Vapor effects** saves a quality level independently of exhaust, water and other effects. Off skips the player's vapor and disables vapor on other aircraft. High is the default.
 
@@ -157,31 +127,14 @@ Low keeps chine vortices, wing condensation, wingtip vortices and both kinds of 
 
 The [configuration](src/render/vapor/config.ts) defines the presets, controls, layer lengths and sample budgets. [Local cooling](src/render/vapor/mistModel.ts) uses humidity, temperature, altitude, HUD speed, load, signed incidence and sideslip. [Aircraft stations](src/render/vapor/profile.ts) place the emitters on each model. Overlapping soft kernels fade against scene depth. A distance-sampled history follows each wingtip through turns. The effect is visual only and resets with the aircraft.
 
-Open `/vapor-preview.html` for a standalone view with adjustable G, weather and a left/right intensity readout.
+Open `/vapor-preview.html` for a standalone view with adjustable G, weather and a left/right intensity readout. See the [Vapor Lab guide](docs/vapor-overhaul-plan.md).
 
 ## Engine exhaust
 
-F-22 and Su-57 have depth-clipped procedural exhaust in flight. F-22 has a soft elliptical glow recessed about 0.74 m inside each nozzle, with a yellow-orange hot center, orange-red edges and subtle animated heat. Warm cavity gas connects continuously to predominantly orange/gold afterburner flames with subtle pink-violet accents and warm standing shock diamonds. Its external plume uses a wide, flat cross-section and follows the existing 2D nozzle rig. Su-57 retains a recessed blue annular throat, amber inner sleeve and round orange/gold jets with stronger downstream turbulence. Engine power scales emission, plume width and length. The accepted afterburner state controls smooth ignition/extinction; dry power leaves the chamber visible with no external flame.
-
-Heat refraction only samples the opaque background in the outer exhaust shear layer, before flame emission is added: maximum displacement is 0.4 physical pixels with a 16% blend, with no blur filter. The flame and diamonds are never distorted. Exhaust shares the existing scene color, depth and noise textures with condensation; each intersected nozzle uses 48 integration steps with afterburner, or 16 for dry exhaust. Pause, slow motion, single-step, reset and reduced motion follow the flight presentation clock.
-
-Open `/exhaust-preview.html` for both real models, throttle/afterburner, nozzle/side/front views, F-22 vectoring, flow pause, light/dark backgrounds and simultaneous condensation. Placement and response live in `src/render/exhaust/profile.ts`; layered GLSL lives in `src/render/exhaust/shaders.ts`. See [implementation and validation](docs/exhaust-effects.md).
+[JetExhaust](src/render/exhaust/JetExhaust.ts) attaches layered flames to each moving nozzle. [SIM_FX](src/render/exhaust/style.ts) supplies the default appearance. High quality enables heat haze on devices with floating-point render targets. Open `/exhaust-preview.html` to compare aircraft and nozzle motion. See [exhaust implementation and validation](docs/exhaust-effects.md).
 
 ## Asset presentation
 
-Source GLBs are unchanged. The registry excludes F-22's two detached bay fittings and Su-57's oversized `Nozzles_ORIG_backup`. Su-57 displays the stowed gear/probe variant and omits the prototype antenna. Both models are oriented to +X forward and normalized to a studio display length; this display scale is not the physical flight scale.
+Source GLBs are unchanged. The registry excludes F-22's two detached bay fittings and Su-57's oversized `Nozzles_ORIG_backup`. The Su-57 starts with its probe stowed and omits the prototype antenna. Its flight rig swaps gear meshes as the wheels deploy. Both models are oriented to +X forward and normalized to a studio display length; this display scale is not the physical flight scale.
 
 The animation rest-pose/static-track preparation is adapted from `example/F22`, under its MIT license. See [third-party notice](THIRD_PARTY_NOTICES.md). Model provenance and distribution rights remain with the supplied assets; the code license is not a model license.
-
-Phase 3 uses **C** to open debug limiter permission. Angular response is allocated
-from physical aero, geometry/thrust-based TVC and a separate low-speed control floor.
-There is no generic powered PSM rate envelope. **W** requests dry power, **Shift**
-requests afterburner and **X** adds drag independently; actual engine power spools.
-The governor trims only base drag. F-22 has no commanded yaw TVC; Su-57 has coupled
-yaw/roll TVC. Legacy labels/path grip remain until Phase 4; automatic breakout is not implemented.
-
-Flight Lab shows requested/actual power, signed capacity, aero/TVC/floor/unmet allocation,
-actual and coupled torque, actuator lag, nozzle targets and the controlled path-rate cap.
-Its aircraft selector includes the Playground-only `f22-notvc` validation variant.
-The player's default flight is now the arcade core ported from example/flight-control; see
-[docs/flight-control-port.md](docs/flight-control-port.md).

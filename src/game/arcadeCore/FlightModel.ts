@@ -557,10 +557,9 @@ export class FlightModel {
   }
 
   /**
-   * Nozzle deflection for the commanded rates: full rate = full travel on
-   * each vectoring axis, then the travel limit of the nozzles (the Su-57
-   * cone, as in su57-nozzle.js `setVectorWithRoll`; the F-22 flaps, as in
-   * its rig). The share cut by that limit also cuts the TVC rate next step.
+   * Full commanded rate uses the full travel of each vectoring axis.
+   * The Su-57 limits combined deflection to a cone. The F-22 limits each
+   * flap angle. The same scale factor limits the TVC rate next step.
    */
   private updateTvc(pitch: number, yaw: number, roll: number, lim: Vector3): void {
     const T = this.profile.tvc;
