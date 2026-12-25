@@ -1,9 +1,9 @@
 import { WavePatch } from '../water/WavePatch'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useLoader, useThree } from '@react-three/fiber'
-import { BufferAttribute, BufferGeometry, type Group, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three'
+import { BufferAttribute, BufferGeometry, type Group, ShaderMaterial, Vector2, Vector4 } from 'three'
 import { airfield, gridStep, harbour, islandVertex, shoreLimit, station, stationRoad } from '../../content/maps/archipelago'
-import { SUN_POSITION, type FlightWeather } from '../weather/FlightWeather'
+import type { FlightWeather } from '../weather/FlightWeather'
 import { RangeAtmosphere } from '../range/TrainingRange'
 import { surfaceTexture } from '../range/Landscape'
 import { groundVertex } from '../range/shaders'
@@ -101,11 +101,12 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
   const trees = useMemo(() => forest(low), [low])
   useFrame(({ camera }) => trees.update(camera.position))
   useEffect(() => () => trees.dispose(), [trees])
+  useEffect(() => weather.followSun(trees.castShade), [weather, trees])
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: groundVertex, fragmentShader: islandFragment,
     defines: { TROPICAL: 1, ...(low ? { LOW_DETAIL: 1 } : {}) },
     uniforms: {
-      ...weather.uniforms, uShade: { value: trees.shade }, uSurface: { value: texture }, uSun: { value: new Vector3(...SUN_POSITION).normalize() },
+      ...weather.uniforms, uShade: { value: trees.shade }, uSurface: { value: texture },
       uStrip: { value: new Vector4(airfield.x, airfield.z, airfield.length / 2, airfield.width / 2) },
       uStation: { value: new Vector2(station.x, station.z) }, uPort: { value: new Vector2(harbour.x, harbour.z) },
     },

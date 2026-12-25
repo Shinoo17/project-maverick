@@ -76,7 +76,7 @@ class GlassPass {
         brightness: { value: config.brightness }, alphaMultiply: { value: config.alphaMultiply },
         alphaSubtract: { value: config.alphaSubtract }, renderShadow: { value: Number(config.renderShadow) },
         specular: { value: config.specular }, wetRefract: { value: config.wetRefract }, vignette: { value: config.vignette },
-        blurMix: { value: 0 }, fogAmount: { value: 0 }, flash: { value: 0 }, time: { value: 0 }, glassEnabled: { value: 1 },
+        blurMix: { value: 0 }, fogAmount: { value: 0 }, flash: { value: 0 }, daylight: { value: 1 }, time: { value: 0 }, glassEnabled: { value: 1 },
       },
     })
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.compose)
@@ -84,7 +84,7 @@ class GlassPass {
     this.scene.add(this.quad)
   }
 
-  update(renderer: WebGLRenderer, options: DropOptions, dt: number, wetness: number, flash: number, lift: boolean, beads: number) {
+  update(renderer: WebGLRenderer, options: DropOptions, dt: number, wetness: number, flash: number, daylight: number, lift: boolean, beads: number) {
     const { sim } = this
     const { x, y } = renderer.getDrawingBufferSize(this.size)
     const w = Math.max(1, Math.floor(x / 4)), h = Math.max(1, Math.floor(y / 4))
@@ -111,6 +111,7 @@ class GlassPass {
     }
     u.time.value += dt
     u.flash.value = flash
+    u.daylight.value = daylight
     u.blurMix.value = wetness * config.blurStrength
     u.fogAmount.value = wetness * config.fogStrength
     const rain = Math.min(1, Math.max(options.rainIntensity / config.rainIntensity, wetness * 5))
@@ -157,21 +158,23 @@ class GlassPass {
 
 /** Wait for the two original sprites without blocking aircraft loading or a dry flight. */
 export class RainGlass {
-  readonly linearSky = { value: false }
   private pass?: GlassPass
   private alpha?: HTMLImageElement
   private color?: HTMLImageElement
   private options?: DropOptions
   private dt = 0
   private flash = 0
+  private daylight = 1
   wetness = 0
   private dipped = false
   get hasSurfaceWater() { return this.dipped || this.beads > 0 }
   private lift = false
   beads = 0
 
-  update(options: DropOptions, wetTarget: number, dt: number, flash: number, coverage?: number) {
+  /** `daylight`: how brightly beads shine, 0–1. */
+  update(options: DropOptions, wetTarget: number, dt: number, flash: number, coverage?: number, daylight = 1) {
     this.dt = dt
+    this.daylight = daylight
     this.flash = flash
     // Hysteresis keeps small ripples from triggering another lift. Leaving a
     // wreck or resetting the flight must never masquerade as resurfacing.
@@ -205,12 +208,9 @@ export class RainGlass {
     this.color ??= loadSprite(dropColor)
     if (!this.alpha.naturalWidth || !this.color.naturalWidth) return drawWorld()
     this.pass ??= new GlassPass(renderer, this.alpha, this.color, this.options)
-    this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash, this.lift, this.beads)
+    this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash, this.daylight, this.lift, this.beads)
     this.lift = false
-    // ACES is applied once, by the last pass that writes to the screen.
-    this.linearSky.value = true
-    try { this.pass.render(renderer, drawWorld) }
-    finally { this.linearSky.value = false }
+    this.pass.render(renderer, drawWorld)
   }
 
   dispose() {

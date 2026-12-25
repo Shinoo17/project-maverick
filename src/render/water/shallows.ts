@@ -52,7 +52,7 @@ float bedDepth(float depth) {
     return 19.*sqrt(clamp(depth/1200.,0.,1.));
   #endif
 }
-vec3 shallows(vec3 body, vec2 p, float fw, float metres, float murk, vec3 V, vec2 tilt, float cloud) {
+vec3 shallows(vec3 body, vec2 p, float fw, float metres, float murk, vec3 V, vec2 tilt, vec3 cloud) {
   if(metres > 13.) return body;
   vec3 ray = refract(-V,normalize(vec3(tilt.x*.5,1.,tilt.y*.5)),.752);
   float path = metres/max(.5,-ray.y);
@@ -75,7 +75,7 @@ vec3 shallows(vec3 body, vec2 p, float fw, float metres, float murk, vec3 V, vec
     vec2 flow = vec2(.31,.17)*uWaveTime;
     float focus = min(textureLod(uCaustics,(q+flow)/19.,max(0.,cl)).r,
                       textureLod(uCaustics,(q.yx*1.13-flow)/19.+.37,max(0.,cl)).r);
-    float lit = uSunlight*smoothstep(.15,1.4,metres)*(1.-.5*smoothstep(4.,12.,metres))*(1.-smoothstep(1.,4.,fw));
+    float lit = sunShare*smoothstep(.15,1.4,metres)*(1.-.5*smoothstep(4.,12.,metres))*(1.-smoothstep(1.,4.,fw));
     bed *= 1.+lit*(4.2*focus-.62);
   #endif
   bed *= exp(-(path+metres)*vec3(.21,.052,.045))*cloud;

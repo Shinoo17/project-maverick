@@ -88,25 +88,25 @@ See [architecture](docs/game-design/01-architecture.md) and [test coverage](docs
 
 ## Weather
 
-In Training, open **Weather** in the briefing or pause menu. Switching weather keeps the current flight. **Clearing** gives 20 seconds of rain followed by a 10-second transition to sunshine. Restarting starts the forecast over. Selecting another map loads that map's default.
+In Training, open **Weather** in the briefing or pause menu and pick the day (3 presets), the time (8) and the weather (12). Changes keep the current flight. **Clearing** gives 20 seconds of rain followed by a 10-second transition to a partly cloudy sky. Restarting starts the forecast over. Selecting another map loads that map's default.
 
-Set `weather` on a `MapDefinition` or `MissionDefinition`. Use `'sunny'`, `'cloudy'`, `'rain'` or `'storm'` for a fixed forecast, or supply a timeline.
+Set `weather` on a `MapDefinition` or `MissionDefinition`. Use one of the [presets](src/game/weather/presets.ts), such as `'partly-cloudy'` or `'thunderstorm'`, or supply a timeline. `daytime` on a map names the day and time its light was made in.
 
 ```ts
 weather: {
   initial: 'rain',
   changes: [
-    { at: 60, to: 'cloudy', duration: 15 },
-    { at: 90, to: 'sunny', duration: 10 },
+    { at: 60, to: 'overcast', duration: 15 },
+    { at: 90, to: 'clear', duration: 10 },
   ],
 }
 ```
 
-`at` is the start time in simulation seconds. Changes must be ordered and cannot overlap. Omit `duration` for an immediate change. The last state holds indefinitely. `weatherForFlight` resolves the mission override, then map weather, then sunshine. [WeatherSystem](src/game/weather/WeatherSystem.ts) can also be sampled without a renderer.
+`at` is the start time in simulation seconds. Changes must be ordered and cannot overlap. Omit `duration` for an immediate change. The last state holds indefinitely. `weatherForFlight` resolves the mission override, then map weather, then `'partly-cloudy'`. [WeatherSystem](src/game/weather/WeatherSystem.ts) can also be sampled without a renderer.
 
-**Settings → Graphics → Weather** controls rain streak quality, screen droplets and sun flare independently. Low flare shows a halo. High adds ghost reflections and a starburst. Reduced motion suppresses storm flashes. Weather affects visuals and vapor humidity only. Flight dynamics are unchanged.
+**Settings → Graphics → Weather** controls clouds and fog, rain streak quality, screen droplets and sun flare independently. Low flare shows a halo. High adds ghost reflections and a starburst. Reduced motion suppresses storm flashes. Weather affects visuals and vapor humidity only. Flight dynamics, sensors and bots are unchanged. The [weather guide](docs/game-design/22-environment-and-maps.md) lists the files, the GPU cost of each cloud level and the seam for a future Dev page.
 
-[Wave settings](src/render/water/waves.ts) blend wind, wave height and speed across all four weather presets. A [camera-centred mesh](src/render/water/grid.ts) follows the FFT displacement below 300 m. Water contact uses the simulation surface. [Wind](src/render/weather/wind.ts) also drives foam streaks, clouds, their shadows and rain.
+[Wave settings](src/render/water/waves.ts) blend wind, wave height and speed across the weather presets. A [camera-centred mesh](src/render/water/grid.ts) follows the FFT displacement below 300 m. Water contact uses the simulation surface. [Wind](src/render/weather/wind.ts) also drives foam streaks, clouds, their shadows and rain.
 
 [Rain settings](src/render/weather/rainConfig.ts) include the central flow origin `[0.5, 0.5]`, spread 0.55 and intensity 0.6. High uses the demo streak count. Low draws 40% of those streaks. The glass maps keep the reference aspect-adjusted pixel budget of 1280 × 800 to avoid overspawning on large displays. The aircraft speed supplies knots, and the flight clock drives the simulation and drying.
 

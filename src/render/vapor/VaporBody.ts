@@ -29,6 +29,10 @@ export const VAPOR_VISIBLE = .002
 export type Effect = 'lex' | 'fog' | 'tip' | 'cone'
 export const EFFECTS: readonly Effect[] = ['lex', 'fog', 'tip', 'cone']
 
+/** Towards the sun in the world, for every pass that lights vapor. A flight moves it with the time of
+ * day (FlightEffects); the studio leaves it where it is. */
+export const vaporSun = new Vector3(100, 600, 300).normalize()
+
 /** The uniforms one aircraft's vapor needs, in its own frame. */
 export function createVaporUniforms() {
   return {
@@ -160,7 +164,7 @@ export class VaporBody {
     u.worldToAircraft.value.copy(aircraftMatrix).invert()
     u.cameraLocal.value.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(u.worldToAircraft.value)
     u.pixelAngle.value = 2 * camera.projectionMatrixInverse.elements[5] / viewportHeight
-    u.lightDirection.value.set(100, 600, 300).normalize().transformDirection(u.worldToAircraft.value)
+    u.lightDirection.value.copy(vaporSun).transformDirection(u.worldToAircraft.value)
   }
 
   /** The baked skin path, its normalized arc length, and a box that covers the burst cloud. */

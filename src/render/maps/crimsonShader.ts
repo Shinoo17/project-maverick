@@ -60,14 +60,18 @@ vec3 sandstone(vec3 p, vec3 normal) {
     rock = mix(vec3(.086,.078,.073),vec3(.92,.85,.68),min(1.,stripe));
   }
   vec3 n = normalize(normal+vec3(chip.r-.5, strata.g-.5, chip.g-.5)*.30);
-  float sun = max(0.,dot(n,uSun)) * vLight*uSunlight;
-  vec3 sky = mix(vec3(.24,.18,.23),vec3(.56,.57,.67),.5+.5*n.y);
-  return rock*(sky*mix(.65,1.,vLight)+vec3(1.13,.95,.78)*sun);
+  float sun = max(0.,dot(n,uSun)) * vLight*sunShare;
+  vec3 sky = mix(vec3(.18,.13,.16),vec3(.4,.42,.51),.5+.5*n.y);
+  // Red rock under red light would glow: the canyon walls bounce the low sun back paler.
+  float low = smoothstep(1.05,2.1,uSkyTint.r/max(.05,uSkyTint.g));
+  vec3 fill = mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.5,.2))),.55*low);
+  return rock*(sky*fill*mix(.65,1.,vLight)*mix(.7,1.,sunShare)+vec3(1.16,1.,.83)*uSunTint*sun);
 }
 #endif
 
 void main() {
   vec2 p = vWorld.xz;
+  sunShare = cloudLight(vWorld);
   #ifdef WAVE_GRID
     vec4 zone = gridZone(p);
     float bed = zone.x, light = zone.y;
@@ -82,7 +86,7 @@ void main() {
   #endif
   float fw = max(.1,fwidth(bed));
   if (bed < fw) {
-    vec3 river = water(p,max(.1,length(fwidth(p))),-bed*9.,texture2D(uSurface,p/210.).b,.62+.38*light);
+    vec3 river = water(p,max(.1,length(fwidth(p))),-bed*9.,texture2D(uSurface,p/210.).b,(.62+.38*light)*mix(.66,1.,sunShare));
     // The turquoise needs sun. A closed cloud deck leaves the river its own silt grey.
     vec3 tint = mix(vec3(.52,.94,.97),vec3(.80,.86,.84),uCover*uCover);
     color = mix(color,river*tint*mix(.43,1.,light),rangeFill(bed,fw));

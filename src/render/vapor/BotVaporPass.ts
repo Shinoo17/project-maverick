@@ -15,7 +15,7 @@ import {
 import type { AircraftId } from '../../content/schemas'
 import type { VaporConditions, VaporSettings } from './conditions'
 import { bodyFragment, vaporVertex } from './shaders'
-import { copyVaporUniforms, createVaporUniforms, VaporBody } from './VaporBody'
+import { copyVaporUniforms, createVaporUniforms, VaporBody, vaporSun } from './VaporBody'
 
 /** Other aircraft whose vapor may draw at once, nearest first. */
 export const OTHER_VAPOR_MAX = 3
@@ -84,7 +84,7 @@ export class BotVaporPass {
 
   constructor(private readonly settings: VaporSettings, quad: BufferGeometry, camera: Camera, noise: Data3DTexture) {
     this.camera = camera
-    this.uniforms = { ...createVaporUniforms(), sceneDepth: { value: null as DepthTexture | null }, noiseTex: { value: noise }, inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() } }
+    this.uniforms = { ...createVaporUniforms(), sceneDepth: { value: null as DepthTexture | null }, noiseTex: { value: noise }, inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() }, sunWorld: { value: vaporSun } }
     this.material = new ShaderMaterial({
       vertexShader: vaporVertex, fragmentShader: bodyFragment, depthTest: false, depthWrite: false, uniforms: this.uniforms,
       // Sum the aircraft: RGB light-weighted and A optical depth both add.

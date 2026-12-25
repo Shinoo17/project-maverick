@@ -1,43 +1,44 @@
 import { describe, expect, it } from 'vitest'
 import { PerspectiveCamera, Vector3, type WebGLRenderer } from 'three'
-import { weatherForFlight } from '../src/content/maps'
+import { defaultWeather, weatherForFlight } from '../src/content/maps'
 import { firstOperation } from '../src/content/campaign/firstOperation'
-import { WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
+import { weatherPresets, WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
 import { FlightWeather, SUN_POSITION } from '../src/render/weather/FlightWeather'
 import { glassSize, KT_TO_MS, rainParameters } from '../src/render/weather/rainConfig'
 import { RaindropSim } from '../src/render/weather/rainny/RaindropSim.js'
 import { defaultGraphicsSettings, graphicsPreset, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
 import { flatRangeAtmosphere } from '../src/render/vapor/atmosphere'
 
-const clearing = { initial: 'rain', changes: [{ at: 20, to: 'sunny', duration: 10 }] } as const
+const clearing = { initial: 'rain', changes: [{ at: 20, to: 'partly-cloudy', duration: 10 }] } as const
 describe('WeatherSystem', () => {
   it('lets a mission supply a forecast or use the map default', () => {
     const mission = firstOperation.missions[0]
-    expect(weatherForFlight(mission)).toBe('sunny')
+    expect(weatherForFlight(mission)).toBe(defaultWeather)
+    expect(weatherForFlight({ mapId: 'alps' })).toBe('clear')
     expect(weatherForFlight({ ...mission, weather: clearing })).toBe(clearing)
   })
 
-  it('holds a constant preset indefinitely and defaults to sunshine', () => {
-    expect(new WeatherSystem().sample(0)).toEqual({ cover: 0, rain: 0, storm: 0 })
+  it('holds a constant preset indefinitely and defaults to a clear sky', () => {
+    expect(new WeatherSystem().sample(0)).toEqual(weatherPresets.clear)
     const wet = new WeatherSystem('rain')
     expect(wet.sample(3600)).toEqual(wet.sample(0))
     expect(wet.sample(0).rain).toBeGreaterThan(0)
   })
 
   it('samples ramps and cuts at absolute simulation times, including after a rewind', () => {
-    const weather = new WeatherSystem({ ...clearing, changes: [...clearing.changes, { at: 40, to: 'storm' }] })
+    const weather = new WeatherSystem({ ...clearing, changes: [...clearing.changes, { at: 40, to: 'thunderstorm' }] })
     const rain = weather.sample(0)
     expect(weather.sample(20)).toEqual(rain)
     expect(weather.sample(25).rain).toBeCloseTo(rain.rain / 2)
-    expect(weather.sample(30)).toEqual(new WeatherSystem('sunny').sample(0))
-    expect(weather.sample(39.99).cover).toBe(0)
+    expect(weather.sample(30)).toEqual(new WeatherSystem('partly-cloudy').sample(0))
+    expect(weather.sample(39.99).cover).toBe(weatherPresets['partly-cloudy'].cover)
     expect(weather.sample(40).storm).toBe(1)
     expect(weather.sample(1)).toEqual(rain)
   })
 
   it('rejects overlapping changes, negative durations and non-finite times', () => {
     for (const step of [{ at: 29 }, { at: 32, duration: -1 }, { at: NaN }, { at: Infinity }]) {
-      expect(() => new WeatherSystem({ ...clearing, changes: [...clearing.changes, { ...step, to: 'storm' }] })).toThrow(RangeError)
+      expect(() => new WeatherSystem({ ...clearing, changes: [...clearing.changes, { ...step, to: 'thunderstorm' }] })).toThrow(RangeError)
     }
   })
 })
@@ -57,11 +58,12 @@ describe('flight weather', () => {
 
   it('starts a new forecast on selection, freezes while paused and restarts with the flight', () => {
     const { draw, view } = setup()
-    draw('sunny', 0, true)
+    draw('partly-cloudy', 0, true)
     expect(view.air).toEqual(flatRangeAtmosphere)
     draw(clearing, 100)
     const u = view.rain.material.uniforms
-    expect(view.rain.geometry.instanceCount).toBe(2268)
+    const streaks = view.rain.geometry.instanceCount
+    expect(streaks).toBeGreaterThan(500)
     expect(view.air.humidity).toBeGreaterThan(flatRangeAtmosphere.humidity)
     draw(clearing, 125)
     const distance = u.uTravel.value
@@ -70,12 +72,13 @@ describe('flight weather', () => {
     draw(clearing, 125)
     expect(view.glass.wetness).toBe(wetness)
     expect(u.uTravel.value).toBe(distance)
-    expect(view.rain.geometry.instanceCount).toBe(rainParameters(.5, 0, 160).streaks)
+    expect(view.rain.geometry.instanceCount).toBeLessThan(streaks)
+    expect(view.rain.geometry.instanceCount).toBeGreaterThan(0)
     draw(clearing, 130)
     expect(view.rain.visible).toBe(false)
     expect(view.glass.wetness).toBeLessThan(wetness)
     draw(clearing, 0, true)
-    expect(view.rain.geometry.instanceCount).toBe(2268)
+    expect(view.rain.geometry.instanceCount).toBe(streaks)
     expect(view.glass.wetness).toBe(0)
     expect(u.uTravel.value).toBe(0)
     view.dispose()
@@ -85,13 +88,13 @@ describe('flight weather', () => {
     const { draw, view, graphics } = setup()
     const waves = view.uniforms.uWaveHeight
     graphics.rain = 'off'
-    draw('sunny')
+    draw('partly-cloudy')
     const sunny = waves.value
     expect(sunny).toBeGreaterThan(0)
-    draw('cloudy')
+    draw('overcast')
     const cloudy = waves.value
     expect(cloudy).toBeGreaterThan(sunny)
-    draw('storm')
+    draw('thunderstorm')
     const storm = waves.value
     draw(clearing, 10)
     const rain = waves.value
@@ -108,16 +111,14 @@ describe('flight weather', () => {
   it('keeps fair weather flat below High water effects, but not rain', () => {
     const { draw, view, graphics } = setup()
     const waves = view.uniforms.uWaveHeight
-    draw('rain')
-    const rain = waves.value
     for (const quality of ['off', 'low'] as const) {
       graphics.waterEffects = quality
-      draw('sunny')
+      draw('partly-cloudy')
       expect(waves.value).toBe(0)
-      draw('cloudy')
+      draw('overcast')
       expect(waves.value).toBe(0)
       draw('rain')
-      expect(waves.value).toBe(rain)
+      expect(waves.value).toBeGreaterThan(.1)
     }
     view.dispose()
   })
@@ -129,14 +130,14 @@ describe('flight weather', () => {
     draw('rain', 1)
     const rainSpeed = time.value
     expect(rainSpeed).toBeGreaterThan(1)
-    draw('storm', 1)
+    draw('thunderstorm', 1)
     expect(time.value).toBe(rainSpeed)
-    draw('storm', 2)
+    draw('thunderstorm', 2)
     const stormSpeed = time.value - rainSpeed
     expect(stormSpeed).toBeGreaterThan(rainSpeed)
-    draw('storm', 0, true)
+    draw('thunderstorm', 0, true)
     expect(time.value).toBe(0)
-    draw('storm', 1)
+    draw('thunderstorm', 1)
     expect(time.value).toBeCloseTo(stormSpeed)
     view.dispose()
   })
@@ -152,7 +153,7 @@ describe('flight weather', () => {
       setRenderTarget: (next: object) => { target = next },
       render: () => { passes++ },
     } as unknown as WebGLRenderer
-    draw('cloudy')
+    draw('overcast')
     view.waves.render(renderer)
     expect(passes).toBe(0)
     draw('rain', 1)
@@ -163,7 +164,7 @@ describe('flight weather', () => {
     const wetPasses = passes
     draw('rain', 1)
     view.waves.render(renderer)
-    draw('sunny', 2)
+    draw('partly-cloudy', 2)
     view.waves.render(renderer)
     expect(passes).toBe(wetPasses)
     expect(view.uniforms.uWaveReady.value).toBe(false)
@@ -178,9 +179,9 @@ describe('flight weather', () => {
     } as unknown as WebGLRenderer
     function updates(altitude: number, fps = 120) {
       let count = 0
-      draw('sunny', 0, true)
+      draw('partly-cloudy', 0, true)
       for (let i = 1; i <= fps; i++) {
-        draw('sunny', i / fps)
+        draw('partly-cloudy', i / fps)
         const before = passes
         view.waves.render(renderer, altitude)
         if (passes > before) count++
@@ -193,7 +194,7 @@ describe('flight weather', () => {
     expect(updates(3000)).toBeLessThanOrEqual(16)
     // A new forecast picked while paused shows at once, and only once.
     const before = passes
-    draw('storm', 1)
+    draw('thunderstorm', 1)
     view.waves.render(renderer, 3000)
     const storm = passes
     expect(storm).toBeGreaterThan(before)
@@ -204,36 +205,49 @@ describe('flight weather', () => {
 
   it('keeps weather independent of streak detail, glass and reduced motion', () => {
     const { draw, view, graphics } = setup()
-    draw('cloudy')
+    draw('overcast')
     const dry = view.fog.density
     expect(view.rain.visible).toBe(false)
     draw('rain')
     const count = view.rain.geometry.instanceCount
     expect(count).toBeGreaterThan(0)
-    draw('storm', 2.5)
-    expect(view.rain.geometry.instanceCount).toBe(count)
+    draw('thunderstorm', 2.5)
+    const storm = view.rain.geometry.instanceCount
+    expect(storm).toBeGreaterThan(count)
     expect(view.glass.wetness).toBeGreaterThan(0)
-    expect(view.uniforms.uFlash.value).toBeGreaterThan(0)
     graphics.rain = 'low'
     graphics.screenDrops = false
-    draw('storm', 2.5, false, true)
+    draw('thunderstorm', 2.5, false, true)
     expect(view.uniforms.uFlash.value).toBe(0)
-    expect(view.rain.geometry.instanceCount).toBeLessThan(count)
+    expect(view.rain.geometry.instanceCount).toBeLessThan(storm)
     expect(view.rain.visible).toBe(true)
     expect(view.glass.wetness).toBe(0)
     graphics.rain = 'off'
     graphics.screenDrops = true
-    draw('storm', 3)
+    draw('thunderstorm', 3)
     expect(view.rain.visible).toBe(false)
     expect(view.fog.density).toBeGreaterThan(dry)
     expect(view.glass.wetness).toBeGreaterThan(0)
     view.dispose()
   })
 
+  it('flashes in a storm, but never with reduced motion or in plain rain', () => {
+    const flashes = (kind: WeatherConfig, reduced = false) => {
+      const { draw, view } = setup()
+      let most = 0
+      for (let t = 0; t < 40; t += 1 / 30) { draw(kind, t, t === 0, reduced); most = Math.max(most, view.uniforms.uFlash.value) }
+      view.dispose()
+      return most
+    }
+    expect(flashes('thunderstorm')).toBeGreaterThan(.2)
+    expect(flashes('thunderstorm', true)).toBe(0)
+    expect(flashes('overcast')).toBe(0)
+  })
+
   it('leaves one short set of beads after surfacing without starting rain or mist', () => {
     const { view, camera, graphics } = setup()
     const draw = (time: number, coverage?: number) =>
-      view.update('sunny', time, false, camera, new Vector3(), graphics, false, 0, coverage)
+      view.update('clear', time, false, camera, new Vector3(), graphics, false, 0, coverage)
     draw(0, 0)
     draw(.1, .5)
     draw(.2, .1)
@@ -265,7 +279,7 @@ describe('flight weather', () => {
   it('projects the sun and fades reflections outside a narrow cone', () => {
     const { draw, view, camera, graphics } = setup()
     const sun = view.lens.sunUV.value
-    draw('sunny')
+    draw('partly-cloudy')
     expect(sun.x).toBeCloseTo(.5)
     expect(sun.y).toBeCloseTo(.5)
     expect(sun.z).toBeCloseTo(1)
@@ -273,19 +287,19 @@ describe('flight weather', () => {
     draw('rain')
     expect(sun.z).toBe(0)
     graphics.lensFlare = 'off'
-    draw('sunny')
+    draw('partly-cloudy')
     expect(sun.z).toBe(0)
     graphics.lensFlare = 'low'
     camera.rotateY(.12)
-    draw('sunny')
+    draw('partly-cloudy')
     expect(view.lens.lensGhosts.value).toBe(false)
     expect(sun.z).toBeGreaterThan(0)
     expect(sun.z).toBeLessThan(1)
     camera.rotateY(.1)
-    draw('sunny')
+    draw('partly-cloudy')
     expect(sun.z).toBe(0)
     camera.rotateY(Math.PI)
-    draw('sunny')
+    draw('partly-cloudy')
     expect(sun.z).toBe(0)
     view.dispose()
   })

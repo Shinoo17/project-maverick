@@ -35,6 +35,24 @@ export function glassSize(width: number, height: number, pixelRatio: number) {
   }
 }
 
+/** What flying through a cloud leaves on the glass: a thin film and a sprinkle of beads much finer
+ * than rain. Cloud water arrives as mist, so few beads grow heavy enough to run, and the airflow
+ * carries those off quickly. `mist`: how thick the cloud is, 0–1. */
+export function cloudWater(mist: number, speedMs: number) {
+  // The finest beads sit inside the slow air next to the glass, so they feel far less than the airspeed.
+  const { options } = rainParameters(0, 0, speedMs * .38)
+  const flow = 1 / (1 + options.airspeed / 700)
+  return {
+    options: {
+      ...options, raining: mist > .02, rainIntensity: .3 * mist,
+      rainChance: .3 * mist, rainLimit: 3, minR: 22, maxR: 50,
+      dropletsRate: 110 * mist, dropletsSize: [3.4, 7], trailScaleRange: [.2, .3],
+      evaporation: mist > .02 ? 0 : .022 * (1 + options.airspeed / 300),
+    } satisfies DropOptions as DropOptions,
+    wetTarget: .5 * mist * flow,
+  }
+}
+
 /** applyWeather() from the demo, interpolated for the game's timed changes.
  * Intensity is shared by both presets. Storm increases the wet film and drop rate. */
 export function rainParameters(amount: number, storm: number, speedMs: number) {

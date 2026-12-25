@@ -49,6 +49,7 @@ uniform float fogAmount;
 uniform float specular;
 uniform float wetRefract;
 uniform float flash;
+uniform float daylight;
 uniform float time;
 uniform float vignette;
 varying vec2 vUv;
@@ -81,7 +82,7 @@ void main() {
   // faint condensation haze near the frame (kept subtle)
   vec2 e = abs(vUv - 0.5) * 2.0;
   float edge = smoothstep(0.55, 1.0, max(e.x, e.y));
-  bgc = mix(bgc, bgc * 0.9 + vec3(0.08, 0.09, 0.1), fogAmount * (0.1 + 0.5 * edge) * (1.0 - wet * 0.8));
+  bgc = mix(bgc, bgc * 0.9 + vec3(0.08, 0.09, 0.1) * daylight, fogAmount * (0.1 + 0.5 * edge) * (1.0 - wet * 0.8));
 
   vec4 bg = vec4(bgc, 1.0);
 
@@ -110,9 +111,9 @@ void main() {
     vec3 L2 = normalize(vec3(0.6, 0.25, 0.7));
     float spec = pow(max(dot(N, normalize(L1 + V)), 0.0), 70.0) * 1.1 + pow(max(dot(N, normalize(L2 + V)), 0.0), 26.0) * 0.18;
     float fres = pow(1.0 - max(N.z, 0.0), 2.6);
-    vec3 skyCol = vec3(0.50, 0.53, 0.58);
+    vec3 skyCol = vec3(0.50, 0.53, 0.58) * daylight;
     tex = tex * brightness * (0.9 + 0.1 * d);
-    tex += (fres * skyCol * 0.35 + spec * vec3(1.0, 0.98, 0.95) * (1.0 + flash * 3.0)) * specular;
+    tex += (fres * skyCol * 0.35 + spec * vec3(1.0, 0.98, 0.95) * (daylight + flash * 3.0)) * specular;
     tex *= 1.0 - 0.25 * specular * smoothstep(0.55, 1.0, length(refraction));
 
     vec4 fg = vec4(tex, a);
@@ -162,11 +163,11 @@ void main() {
 `;
 
 export const rainFrag = /* glsl */ `
-uniform float uFlash, uWeather;
+uniform float uFlash, uWeather, uDaylight;
 varying float vAlpha; varying float vAcross;
 void main() {
   float a = vAlpha * (1.0 - vAcross*vAcross) * 0.28;
   vec3 c = mix(vec3(0.9, 0.93, 1.0), vec3(0.72, 0.78, 0.9), uWeather);
-  gl_FragColor = vec4(c * a * (1.0 + uFlash * 3.0), a);
+  gl_FragColor = vec4(c * a * (uDaylight + uFlash * 3.0), a);
 }
 `;

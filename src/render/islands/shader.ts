@@ -65,7 +65,8 @@ void main() {
   #ifndef WAVE_GRID
   if (vWorld.y>1.) shore=max(shore,min(45.,vWorld.y*1.6)-5.);
   #endif
-  float cloud=1.-.33*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+uCloudDrift).b);
+  sunShare=cloudLight(vWorld);
+  float cloud=mix(.68,1.,sunShare);
   vec3 c=vec3(0.);
   float shadow=texture2D(uShade,p/10240.+.5).r;
   #ifndef WAVE_GRID
@@ -99,12 +100,12 @@ void main() {
     c=mix(c,vec3(.134,.142,.132),rangeFill(min(road,portRoad),fw));
     vec3 normal=normalize(vec3(vSlope.x,1.,vSlope.y)+vec3(mid.r-.5,0.,mid.g-.5)*(.27+.81*rock));
     normal=normalize(mix(normal,face,.18+.32*rock));
-    c*=vExposure*(1.-.57*shadow*uSunlight)*cloud*(vec3(.19,.255,.37)+vec3(1.1,.96,.73)*max(0.,dot(normal,uSun)));
+    c*=vExposure*(1.-.57*shadow*sunShare)*(vec3(.15,.205,.31)*uSkyTint*cloud+vec3(1.16,1.01,.78)*uSunTint*max(0.,dot(normal,uSun))*sunShare*landLight(vWorld));
   }
   #endif
   if(shore<fw) {
     vec3 ocean = water(p,fw,-shore,mid.b,cloud);
-    c=mix(c,ocean*(1.-.68*uSunlight*shadow),rangeFill(shore,fw));
+    c=mix(c,ocean*(1.-.68*sunShare*shadow),rangeFill(shore,fw));
   }
   gl_FragColor=vec4(c*uLight,1.);
   #include <tonemapping_fragment>

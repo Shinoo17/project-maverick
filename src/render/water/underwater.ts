@@ -140,7 +140,7 @@ const volume = `
         }
         float mu=max(0.,dot(dir,uSunBelow));
         // Water scatters mostly forwards: the shafts burn brightest towards the sun.
-        c+=vec3(.30,.78,.90)*uSunlight*uLight*sum*(.0085+.066*pow(mu,4.));
+        c+=vec3(.30,.78,.90)*uDay*uSunlight*uLight*sum*(.0085+.066*pow(mu,4.));
       }
     #endif
     // Foam beads ride the line while the glass is half wet.
@@ -181,7 +181,6 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
   })
   // The water takes the reds out later, so the light down here starts nearly white.
   const sun = new DirectionalLight(0xfff6e4, 3.2), sky = new HemisphereLight(0xd8f1ff, 0x6f97a3, 2.2)
-  sun.position.copy(sunBelow).multiplyScalar(40)
   scene.add(model, sky, sun, sun.target)
 
   const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples })
@@ -308,6 +307,7 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       target.setSize(size.x, size.y)
       screenSize.value.copy(size)
       const light = daylight(weather)
+      sun.position.copy(sunBelow).multiplyScalar(40)
       sun.intensity = 3.2 * light.sun
       sky.intensity = 2.2 * light.sky
       // From well above, waves stand clear of sea level. Keep the hull behind their crests.

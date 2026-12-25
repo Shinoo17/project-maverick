@@ -2,11 +2,11 @@ import { Vector3, type Texture, type WebGLRenderer } from 'three'
 import { gridFragment } from './grid'
 import { gustShader } from './gusts'
 import { Wind } from '../weather/wind'
-import { weatherPresets, type WeatherState } from '../../game/weather/WeatherSystem'
 import { OceanSim, oceanLengths, oceanSize } from './OceanSim'
 
 // Height multiplies displacement in metres, speed multiplies simulation time.
 // These are the equivalents of Ultra Water's amplitude and timeScale controls. Wind is in m/s.
+// Between the four, the sea blends by the cloud cover, the rain and the storm.
 export const waveSettings = {
   sunny:  { waveHeight: .13, waveSpeed: 1, wind: 5 },
   cloudy: { waveHeight: .2,  waveSpeed: 1.04, wind: 8 },
@@ -14,7 +14,11 @@ export const waveSettings = {
   storm:  { waveHeight: .62, waveSpeed: 1.32, wind: 18 },
 }
 
-const cloudCover = weatherPresets.cloudy.cover
+/** Shares of the weather that move the water, 0–1, and the wind in km/h. */
+export interface SeaWeather { cover: number; rain: number; storm: number; wind: number }
+
+/** A gale raises the sea without rain too (blizzard, sandstorm). */
+const gale = (wind: number) => Math.min(1, Math.max(0, (wind - 70) / 50))
 
 /** Seconds between wave updates. Low down, every frame up to about 70 a second: fast displays
  * gain nothing from more. From high up, single waves are smaller than a pixel. */
@@ -43,13 +47,13 @@ export class WeatherWaves {
   private drawnHeight = 0
 
   /** Without `fair`, the sea stays flat in dry weather and the wave passes are skipped. */
-  update({ cover, rain, storm }: Readonly<WeatherState>, dt: number, reset: boolean, fair = true) {
-    // The storm preset also carries full rain. Blend the weights once.
-    const { sunny, cloudy, rain: wet, storm: gale } = waveSettings
-    const dry = 1 - rain, shower = rain - storm
-    const grey = Math.min(1, cover / cloudCover)
+  update({ cover, rain, storm, wind }: Readonly<SeaWeather>, dt: number, reset: boolean, fair = true) {
+    // A storm carries full rain too. Blend the weights once.
+    const { sunny, cloudy, rain: wet, storm: rough } = waveSettings
+    const blown = Math.max(storm, gale(wind)), shower = Math.max(0, rain - blown), dry = 1 - blown - shower
+    const grey = Math.min(1, cover)
     const blend = (key: keyof typeof sunny, calm = sunny[key] + grey * (cloudy[key] - sunny[key])) =>
-      dry * calm + shower * wet[key] + storm * gale[key]
+      dry * calm + shower * wet[key] + blown * rough[key]
     this.waveSpeed = blend('waveSpeed')
     this.wind.update(blend('wind'), dt, reset)
     const u = this.uniforms

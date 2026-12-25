@@ -4,6 +4,7 @@ import { BufferAttribute, BufferGeometry, Mesh, ShaderMaterial, UniformsLib, Uni
 import { landscape, region, riverCentre, riverWidth, solar, TILE } from '../../content/maps/saltwind'
 import { hash } from '../../content/maps/terrainNoise'
 import { centreZ } from '../../content/maps/canyon'
+import type { FlightWeather } from '../weather/FlightWeather'
 
 // Batch small crowns by tile. Opaque crowns use no alpha
 // textures or shadow maps. Sink roots into slopes, taper out before culling.
@@ -25,9 +26,10 @@ void main() {
 `
 const fragment = /* glsl */ `
 varying vec3 tint;
+uniform vec3 uAirTint;
 #include <fog_pars_fragment>
 void main() {
-  gl_FragColor = vec4(tint,1.);
+  gl_FragColor = vec4(tint*uAirTint,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -96,13 +98,13 @@ function forestTile(x0: number, z0: number) {
   return geometry
 }
 
-export function Groves({ low }: { low: boolean }) {
+export function Groves({ low, weather }: { low: boolean; weather: FlightWeather }) {
   const extent = low ? 2900 : 5000
   const meshes = useRef<Mesh[]>([])
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: vertex, fragmentShader: fragment, fog: true,
-    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), extent: { value: 5000 } },
-  }), [])
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), extent: { value: 5000 }, uAirTint: weather.uniforms.uAirTint },
+  }), [weather])
   const tiles = useMemo(() => {
     const forest: BufferGeometry[] = []
     for (let x = region.west; x < region.east; x += TILE) {

@@ -334,5 +334,8 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     water = setting
     surface.begin(setting, light)
   }
-  return { mesh, update, beginWater, flyby: surface.flyby, ownWreck, releaseOwn, reset, dispose, useSprites, get sprites() { return wanted } }
+  return {
+    /** Colour of the light on smoke and dust; flames keep their own. */
+    daylight: layers.smoke.daylight,
+    mesh, update, beginWater, flyby: surface.flyby, ownWreck, releaseOwn, reset, dispose, useSprites, get sprites() { return wanted } }
 }

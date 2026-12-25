@@ -16,7 +16,7 @@ export function createRain() {
     transparent: true, depthWrite: false, depthTest: false, blending: AdditiveBlending,
     uniforms: {
       uTravel: { value: 0 }, uFallT: { value: 0 }, uWindT: { value: 0 },
-      uVel: { value: new Vector3() }, uFlash: { value: 0 }, uWeather: { value: 1 },
+      uVel: { value: new Vector3() }, uFlash: { value: 0 }, uDaylight: { value: 1 }, uWeather: { value: 1 },
     },
     vertexShader: rainVert, fragmentShader: rainFrag,
   })

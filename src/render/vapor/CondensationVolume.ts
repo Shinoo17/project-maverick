@@ -1,13 +1,14 @@
 import { lensUniforms } from '../weather/lens'
+import type { WeatherLayer } from '../weather/clouds/WeatherLayer'
 import {
   Camera, Color, Data3DTexture, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh,
   NoBlending, PlaneGeometry, RedFormat, RepeatWrapping, Scene, ShaderMaterial,
-  UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget,
+  UnsignedByteType, UnsignedIntType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type PerspectiveCamera,
 } from 'three'
 import type { AircraftId } from '../../content/schemas'
 import { defaultVaporSettings, type VaporConditions, type VaporSettings } from './conditions'
 import { vaporFragment, vaporVertex } from './shaders'
-import { VaporBody, VAPOR_VISIBLE } from './VaporBody'
+import { VaporBody, vaporSun, VAPOR_VISIBLE } from './VaporBody'
 import { BotVaporPass, type VaporAircraft } from './BotVaporPass'
 import { ExhaustResponse, getExhaustProfile, nozzleShapes, type ExhaustConditions } from '../exhaust/profile'
 import { HeatHazePass } from '../exhaust/heatHaze'
@@ -22,6 +23,8 @@ const MSAA_SAMPLES = 4
 /** One opaque scene pass + bounded ray integration. Owns all of its GPU resources. */
 export class CondensationVolume {
   readonly settings: VaporSettings = { ...defaultVaporSettings }
+  /** Daylight on the condensation, from the weather. The studio keeps 1. */
+  get airLight(): Vector3 { return this.material.uniforms.airLight.value }
   /** Graphics settings. The studio keeps the defaults (High, antialiased). */
   quality: { vapor: VaporQuality; exhaust: EffectQuality } = { vapor: 'high', exhaust: 'high' }
   /** Ray-marched plume (ExhaustStyle.volumePlume). Off: only the hot nozzle cavity; JetExhaust draws the flame. */
@@ -76,6 +79,7 @@ export class CondensationVolume {
         heatDistort: { value: null }, heatOn: { value: false }, exhaustSampleScale: { value: 1 },
         solidBackground: { value: false }, passThrough: { value: false }, sceneColor: { value: this.target.texture }, sceneDepth: { value: this.target.depthTexture }, noiseTex: { value: this.noise },
         inverseProjection: { value: new Matrix4() }, cameraWorld: { value: new Matrix4() },
+        airLight: { value: new Vector3(1, 1, 1) }, sunWorld: { value: vaporSun },
         mistOn: { value: false }, mistTex: { value: null },
         othersOn: { value: false }, othersTex: { value: null }, othersTexel: { value: new Vector2(1, 1) },
         // The same { value } objects the body writes: one update reaches both passes.
@@ -153,8 +157,11 @@ export class CondensationVolume {
   /** The ids whose vapor the last frame drew (checks and benches). */
   get othersDrawn(): readonly string[] { return this.othersPass?.drawn ?? [] }
 
-  /** `exhausts` add their heat haze; the composite refracts the scene through it. */
-  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, aircraftMatrix: Matrix4, exhausts: readonly JetExhaust[] = []) {
+  /**
+  `exhausts` add their heat haze; the composite refracts the scene through it. `weather` lays its
+  clouds between the solid scene and the transparent objects, which are then drawn on their own.
+  */
+  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, aircraftMatrix: Matrix4, exhausts: readonly JetExhaust[] = [], weather?: WeatherLayer) {
     const previousTarget = renderer.getRenderTarget()
     // The scene always resolves through the multisampled target, so the canvas itself
     // needs no antialiasing; with exhaust and condensation both off, the rays are skipped.
@@ -162,7 +169,8 @@ export class CondensationVolume {
     if (this.target.width !== this.size.x || this.target.height !== this.size.y) this.target.setSize(this.size.x, this.size.y)
     const u = this.material.uniforms
     u.exhaustResolution.value.copy(this.size)
-    u.solidBackground.value = scene.background instanceof Color
+    // A flight's sky is linear like the rest of the scene. A studio backdrop is a finished colour.
+    u.solidBackground.value = !weather && scene.background instanceof Color
     const exhaust = this.quality.exhaust !== 'off' ? this.exhaust.power : 0
     const coneQuality = this.coneEnabled ? (this.quality.vapor === 'ultra' ? 'high' : 'low') : 'off'
     this.body.applyView(coneQuality, camera, aircraftMatrix, this.size.y)
@@ -176,7 +184,13 @@ export class CondensationVolume {
     u.inverseProjection.value.copy(camera.projectionMatrixInverse)
     try {
       renderer.setRenderTarget(this.target)
-      renderer.render(scene, camera)
+      const clouds = weather?.active ? weather : null
+      clouds?.hold(scene)
+      try { renderer.render(scene, camera) } catch (error) { clouds?.restore(); throw error }
+      if (clouds) {
+        clouds.march(renderer, camera as PerspectiveCamera, this.target.depthTexture!, this.size)
+        clouds.release(renderer, scene, camera, this.target)
+      }
       const mist = this.mist?.render(renderer, camera, aircraftMatrix, this.size, this.target.depthTexture!)
       u.mistOn.value = !!mist
       u.mistTex.value = mist ?? null

@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import {
   BufferAttribute, BufferGeometry, DataTexture, LinearFilter, LinearMipmapLinearFilter,
-  Mesh, RepeatWrapping, ShaderMaterial, Vector3, Vector4,
+  Mesh, RepeatWrapping, ShaderMaterial, Vector4,
 } from 'three'
 import { bridgeSolids, CANYON, spireSolids } from '../../content/maps/canyon'
 import { CELL, landscape, region, riverCentre, riverWidth, solar, TILE } from '../../content/maps/saltwind'
@@ -96,7 +96,7 @@ function seaSkirt() {
   return g
 }
 
-export function Landscape({ low, texture, weather, sun }: { low: boolean; texture: DataTexture; weather: FlightWeather; sun: readonly [number, number, number] }) {
+export function Landscape({ low, texture, weather }: { low: boolean; texture: DataTexture; weather: FlightWeather }) {
   const group = useRef<Mesh[]>([])
   const tiles = useMemo(() => {
     const result: BufferGeometry[] = []
@@ -110,15 +110,20 @@ export function Landscape({ low, texture, weather, sun }: { low: boolean; textur
     defines: { ...(low ? { LOW_DETAIL: 1 } : {}), BRIDGES: bridgeSolids.length, STACKS: spireSolids.length },
     vertexShader: groundVertex, fragmentShader: groundFragment,
     uniforms: {
-      ...weather.uniforms, uSurface: { value: texture }, uSun: { value: new Vector3(...sun).normalize() },
-      // Project the footprints once, along the same sun vector as the model lighting.
-      uBridges: { value: bridgeSolids.map(({ deck: d }) => new Vector4(
-        d.x - sun[0] / sun[1] * d.y, d.z - sun[2] / sun[1] * d.y, d.dx, d.dz)) },
+      ...weather.uniforms, uSurface: { value: texture },
+      uBridges: { value: bridgeSolids.map(() => new Vector4()) },
       uStacks: { value: spireSolids.map(s => new Vector4(s.x, s.z, s.radius, s.top)) },
       uPortals: { value: new Vector4(...CANYON.tunnels.flat()) },
       uSolar: { value: new Vector4(solar.x, solar.z, 350, 420) },
     },
-  }), [low, texture, sun, weather])
+  }), [low, texture, weather])
+  // Shadows of the bridge decks: their footprints, projected along the light.
+  useEffect(() => weather.followSun(sun => {
+    material.uniforms.uBridges.value.forEach((at: Vector4, i: number) => {
+      const d = bridgeSolids[i].deck
+      at.set(d.x - sun.x / sun.y * d.y, d.z - sun.z / sun.y * d.y, d.dx, d.dz)
+    })
+  }), [weather, material])
   useFrame(({ camera }) => {
     for (const mesh of group.current) {
       const sphere = mesh.geometry.boundingSphere!

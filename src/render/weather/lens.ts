@@ -22,7 +22,7 @@ float ghostDisc(vec2 p, float radius) {
 vec3 solarFlare(vec2 p, vec2 sun) {
   // Sample the bright core too, so a cloud can mute the ghosts without writing depth.
   if (texture2D(sceneDepth, sunUV.xy).r < .9999999) return vec3(0.);
-  float visibility = sunUV.z * smoothstep(.87,.99,texture2D(sceneColor,sunUV.xy).g);
+  float visibility = sunUV.z * smoothstep(1.5,6.,texture2D(sceneColor,sunUV.xy).g);
   vec2 delta = p - sun;
   float r = length(delta);
   vec3 glow = vec3(1.,.73,.4) * (.18*exp(-10.*r) + .035*exp(-abs(delta.y)*280.-abs(delta.x)*7.));

@@ -14,12 +14,12 @@ import { useId, type CSSProperties } from 'react'
 
 export interface ChoiceOption<T extends string> { value: T; name: string; detail?: string }
 
-export function BriefingChoice<T extends string>({ label, hideLabel, stacked, hint, options, value, disabled, onChange }:
-  { label: string; hideLabel?: boolean; /** One option per line, for a narrow drawer. */ stacked?: boolean; hint?: string; options: readonly ChoiceOption<T>[]; value: T; disabled?: boolean; onChange: (value: T) => void }) {
+export function BriefingChoice<T extends string>({ label, hideLabel, stacked, columns, hint, options, value, disabled, onChange }:
+  { label: string; hideLabel?: boolean; /** One option per line, for a narrow drawer. */ stacked?: boolean; /** Options per row; all in one row without it. */ columns?: number; hint?: string; options: readonly ChoiceOption<T>[]; value: T; disabled?: boolean; onChange: (value: T) => void }) {
   const name = useId()
   return <fieldset className="briefing-field" disabled={disabled} aria-label={hideLabel ? label : undefined}>
     {!hideLabel && <BriefingLabel text={label} as="legend" />}
-    <div className="briefing-choice" style={{ '--choices': stacked ? 1 : options.length } as CSSProperties}>
+    <div className="briefing-choice" style={{ '--choices': stacked ? 1 : columns ?? options.length } as CSSProperties}>
       {options.map(option => <label key={option.value} className="briefing-option">
         <input type="radio" name={name} value={option.value} checked={value === option.value} onChange={() => onChange(option.value)} />
         <span className="briefing-option-name">{option.name}</span>

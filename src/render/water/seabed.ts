@@ -59,7 +59,7 @@ export function createSeabed(shared: Record<string, IUniform>) {
         vec3 c=mix(sand,sand*vec3(.55,.52,.5),.55*rubble);
         c=mix(c,dark,.72*growth);
         float sun=max(0.,dot(normal,uSunBelow));
-        c*=skyLevel()*(.42+.2*normal.y)+uSunlight*uLight*1.02*sun;
+        c*=skyLevel()*(.42+.2*normal.y)+uDay*uSunlight*uLight*1.02*sun;
         float edge=1.-smoothstep(${(bedReach * .62).toFixed(1)},${(bedReach * .97).toFixed(1)},length(local));
         gl_FragColor=vec4(c*edge,edge);
       }`,

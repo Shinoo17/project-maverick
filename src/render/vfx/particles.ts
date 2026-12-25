@@ -121,6 +121,7 @@ void main() {
 const fragmentShader = /* glsl */`
 uniform sampler2D map;
 uniform float uAdditive;
+uniform vec3 uDaylight;
 uniform vec3 fogColor;
 uniform float fogDensity;
 uniform float fogNear;
@@ -136,6 +137,12 @@ void main() {
   if (vPainted.w > 0.5) color = sRGBTransferEOTF(vec4(sprite.rgb, 1.0)).rgb * vColor.rgb / max(vPainted.rgb, vec3(0.02));
   // A grey sprite's shading gives smoke its lumps; tint carries the colour.
   else color = vColor.rgb * mix(0.55, 1.25, sprite.r);
+  // Smoke and dust take the light of the day. Fire makes its own: bright and strongly coloured.
+  if (uAdditive < 0.5) {
+    float peak = max(color.r, max(color.g, color.b)), low = min(color.r, min(color.g, color.b));
+    float fire = smoothstep(0.55, 0.85, 1.0 - low / max(peak, 0.001)) * smoothstep(0.3, 0.8, peak);
+    color *= mix(uDaylight, vec3(1.0), fire);
+  }
   float alpha = sprite.a * vColor.a;
   #ifdef USE_FOG
     #ifdef FOG_EXP2
@@ -163,7 +170,7 @@ export function createParticleLayer({ capacity, additive, order }: { capacity: n
   geometry.instanceCount = 0
   const material = new ShaderMaterial({
     uniforms: UniformsUtils.merge([UniformsLib.fog, {
-      map: { value: null }, uPixel: { value: 0.001 }, uAdditive: { value: additive ? 1 : 0 }, uPainted: { value: new Float32Array(ATLAS.columns * ATLAS.rows * 4) },
+      map: { value: null }, uPixel: { value: 0.001 }, uAdditive: { value: additive ? 1 : 0 }, uDaylight: { value: new Color(1, 1, 1) }, uPainted: { value: new Float32Array(ATLAS.columns * ATLAS.rows * 4) },
     }]),
     vertexShader, fragmentShader,
     transparent: true, depthWrite: false, fog: true, toneMapped: false,
@@ -223,7 +230,7 @@ export function createParticleLayer({ capacity, additive, order }: { capacity: n
   }
   function clear() { particles.length = 0; geometry.instanceCount = 0; spawned = 0 }
   function dispose() { geometry.dispose(); material.dispose() }
-  return { mesh, spawn, update, setAtlas, clear, dispose, get count() { return particles.length } }
+  return { mesh, daylight: material.uniforms.uDaylight.value as Color, spawn, update, setAtlas, clear, dispose, get count() { return particles.length } }
 }
 export type ParticleLayer = ReturnType<typeof createParticleLayer>
 

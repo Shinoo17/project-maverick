@@ -19,7 +19,7 @@ import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssis
 import type { Translation } from '../../locales/en'
 import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platform/storage'
 import {
-  defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
+  cloudQualities, defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
 } from '../../render/graphicsSettings'
 
 export type TextKey = keyof Translation
@@ -189,6 +189,9 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             value: g.botVapor, modified: g.botVapor !== dg.botVapor, set: on => selectGraphics({ botVapor: on as boolean }), reset: () => selectGraphics({ botVapor: dg.botVapor }) }),
         ] },
         { title: t('weather'), rows: [
+          choice({ id: 'clouds', label: t('settingsClouds'), detail: t('settingsCloudsDetail'), disabled: noReason,
+            options: cloudQualities.map(value => ({ value, label: t(`settingsQuality_${value}` as const) })),
+            value: g.clouds, modified: g.clouds !== dg.clouds, set: clouds => selectGraphics({ clouds: clouds as typeof g.clouds }), reset: () => selectGraphics({ clouds: dg.clouds }) }),
           choice({ id: 'rain', label: t('settingsRain'), detail: t('settingsRainDetail'), disabled: noReason, options: effectOptions,
             value: g.rain, modified: g.rain !== dg.rain, set: rain => selectGraphics({ rain: rain as typeof g.rain }), reset: () => selectGraphics({ rain: dg.rain }) }),
           choice({ id: 'screenDrops', label: t('settingsScreenDrops'), detail: t('settingsScreenDropsDetail'), disabled: noReason, options: onOff(t),

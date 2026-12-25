@@ -3,73 +3,7 @@ import { transmissionShader } from '../water/transmission'
 import { rippleShader } from '../water/ripples'
 import { reflectionShader } from '../water/reflection'
 import { shallowsShader } from '../water/shallows'
-/*
-The dome is drawn behind everything without touching depth, so sky pixels keep depth 1 and
-scene.background stays a Color — the condensation composite relies on both. It therefore
-bypasses the renderer's tone mapping and applies the same ACES curve itself: the colour it
-writes is identical whether it lands on screen directly or passes through the vapor target.
-*/
-export const skyVertex = /* glsl */ `
-varying vec3 vWorld;
-void main() {
-  vWorld = position;
-  gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.)).xyww;
-}
-`
-
-/** The composite's ACES curve, for a sky that bypasses it. */
-export const rangeAces = /* glsl */ `
-vec3 rangeAces(vec3 color) {
-  const mat3 inputMat = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
-  const mat3 outputMat = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
-  color = inputMat * (color / .6);
-  vec3 a = color * (color + .0245786) - .000090537, b = color * (.983729 * color + .4329510) + .238081;
-  return clamp(outputMat * (a / b), 0., 1.);
-}
-`
-
-export const skyFragment = /* glsl */ `
-uniform bool uLinearSky;
-uniform vec3 zenith, uHaze, sunColor, sunDirection;
-uniform vec2 uCloudDrift;
-uniform float uCover, uSunlight, uFlash, uLight;
-varying vec3 vWorld;
-uniform sampler2D uSurface;
-${rangeAces}// Two projected cloud layers, with windward highlights and a cooler base.
-// Fade near the sheet and horizon, where the planar approximation breaks down.
-vec4 clouds(vec3 dir) {
-  float h = mix(3200. - cameraPosition.y, max(1200., 2600. - cameraPosition.y), uCover);
-  if (dir.y < .025 || h < 1.) return vec4(0.);
-  vec2 p = (cameraPosition.xz + h * dir.xz / dir.y) / 16500.;
-  p += uCloudDrift;
-  vec4 billow = texture2D(uSurface,p);
-  float wisps = texture2D(uSurface,p.yx*3.31).b;
-  float density = billow.b + .26*(wisps-.5);
-  float light = smoothstep(-.22,.23,density-texture2D(uSurface,p+vec2(.003,.012)).b);
-  float alpha = smoothstep(.505-.41*uCover,.67-.34*uCover,density);
-  alpha = mix(alpha, 1., .78*uCover*uCover) * smoothstep(.025,mix(.34,.12,uCover),dir.y)*smoothstep(0.,750.,h);
-  vec3 color = mix(vec3(.39,.49,.61),vec3(1.9,1.93,1.98),light);
-  float billows = texture2D(uSurface,p*.39+vec2(.17,.2)).b;
-  vec3 deck = mix(vec3(.09,.12,.17), vec3(.71,.8,.89), .21*light+.22*density+.57*billows);
-  color = mix(color,deck,uCover) * uLight + vec3(.29,.34,.45)*uFlash;
-  return vec4(color,alpha);
-}
-void main() {
-  vec3 dir = normalize(vWorld);
-  float e = max(dir.y,0.);
-  float mu = max(dot(dir, sunDirection), 0.);
-  vec3 sky = mix(uHaze, zenith, 1.-exp(-e*4.6));
-  sky = mix(sky,uHaze,pow(mu,4.)*.23*uSunlight);
-  vec4 cumulus = clouds(dir);
-  sky = mix(sky, cumulus.rgb, cumulus.a);
-  sky += sunColor * uSunlight * (pow(mu, 700.) * 1.4 + pow(mu, 60.) * .16 + smoothstep(.99985, .99993, mu) * 12.) * (1. - cumulus.a * .9);
-  // In a downpour, fade the base of the cloud sheet into the same fog as distant ridges.
-  float veil = uCover * uCover * (1. - smoothstep(.09,.41,e));
-  sky = mix(sky,uHaze,veil);
-  gl_FragColor = vec4(uLinearSky ? sky : rangeAces(sky), 1.);
-  #include <colorspace_fragment>
-}
-`
+import { cloudLightShader } from '../weather/cloudLight'
 
 export const groundVertex = /* glsl */ `
 #ifdef TROPICAL
@@ -99,6 +33,7 @@ export const surfaceWater = /* glsl */ `
 ${rippleShader}
 ${transmissionShader}
 ${waveShader}
+${cloudLightShader}
 ${reflectionShader}
 #ifdef TROPICAL
   #define SHALLOW_SAND vec3(.93,.88,.69)
@@ -164,18 +99,20 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
     murk = 1.-openWater(p);
     body = mix(body,dot(body,vec3(.2,.6,.2))*vec3(.36,.92,1.02),.42*murk);
   #endif
-  body *= (.83+.3*grain+tilt.x*.84) * cloud * (1.09-.18*gust);
-  body = shallows(body,p,fw,bedDepth(depth),murk,V,tilt,cloud);
-  body += vec3(.005,.038,.045)*max(0.,waveHeight)*cloud;
+  // Light on what floats in the water and on foam.
+  vec3 day = uAirTint*cloud;
+  body *= (.83+.3*grain+tilt.x*.84) * day * (1.09-.18*gust);
+  body = shallows(body,p,fw,bedDepth(depth),murk,V,tilt,day);
+  body += vec3(.005,.038,.045)*max(0.,waveHeight)*day;
   body = weatheredWater(body);
-  float glint = max(0.,dot(R,uSun));
+  float glint = max(0.,dot(R,uDisc));
   // Waves too small to resolve spread the sun into a wider, dimmer path. A facet's slope
   // variance s2 turns the mirrored ray twice as far, which adds 2*s2 to the lobe's 1/n.
   float s2 = 2.*roughness*roughness;
   vec2 lobe = 1./(vec2(1./650.,1./48.)+s2);
-  vec3 spec = uSunlight * vec3(1.,.94,.78) * (pow(glint,lobe.x)*3.9*lobe.x/650.+pow(glint,lobe.y)*.17*lobe.y/48.);
+  vec3 spec = sunShare * uSunTint * vec3(1.,.94,.78) * (pow(glint,lobe.x)*3.9*lobe.x/650.+pow(glint,lobe.y)*.17*lobe.y/48.);
   // Aerated water scatters light, breaking up the mirror under the exhaust.
-  body = mix(body,vec3(.19,.51,.54),wash*(.26+.3*grain));
+  body = mix(body,vec3(.19,.51,.54)*uAirTint,wash*(.26+.3*grain));
   fresnel *= 1.-.42*wash;
   spec *= 1.+.65*wash;
   float pulse = sin(depth*.61+grain*6.-uWaveTime*1.7);
@@ -185,7 +122,7 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   lace += smoothstep(.70,1.,breakers)*(1.-smoothstep(5.,35.,depth))*.44*grain;
   #endif
   vec3 surface = throughWater(mix(body,sky,fresnel) + spec*cloud,tilt,facing,wash);
-  return mix(surface,vec3(.84,.94,.92),max(lace,.83*whitecaps));
+  return mix(surface,vec3(.84,.94,.92)*uAirTint,max(lace,.83*whitecaps));
 }
 `
 
@@ -290,8 +227,9 @@ vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, floa
   float radial = length(p-uSolar.xy);
   if(radial<uSolar.w) {
     // Heliostat shadows, from the layout in range/Landmarks.tsx: rings 23 m apart, about 16 m
-    // spacing along each ring, odd rings staggered half a step. Each falls ~3 m from its mirror, away from SUN_POSITION.
-    vec2 q = p-uSolar.xy+vec2(.93,2.8);
+    // spacing along each ring, odd rings staggered half a step. Each falls away from the sun, from 5.6 m up.
+    vec2 thrown = uSun.xz/max(.22,uSun.y);
+    vec2 q = p-uSolar.xy+thrown*5.6;
     float qr = length(q), ring = floor(qr/23.);
     float count = floor(6.2832*(ring+.5)*23./16.+.5);
     float along = (fract(atan(q.x,q.y)/6.2832*count-.5-mod(ring,2.)*.5+.5)-.5)*6.2832*qr/count;
@@ -299,12 +237,15 @@ vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, floa
       *step(1.5,ring)*step(ring,14.5);
     color = mix(color,vec3(.193,.153,.116),rangeFill(radial-389.,fw));
     color *= 1.-.42*shade;
-    color *= 1.-.48*rangeFill(length((p-uSolar.xy+vec2(12.,38.))*vec2(1.,.25))-11.,fw);
+    // The tower's own shadow, a long ellipse under its middle.
+    float reach = max(.01,length(thrown));
+    vec2 away = p-uSolar.xy+thrown*77., ahead = thrown/reach;
+    color *= 1.-.48*rangeFill(length(vec2(dot(away,vec2(-ahead.y,ahead.x)),dot(away,ahead)*11./(77.*reach+4.)))-11.,fw);
   }
   if(abs(p.x-600.) < 1030. && abs(p.y)<300.) color = airfield(p,fw,color,grain);
   vec3 N = normalize(vec3(vSlope.x,1.,vSlope.y) + vec3(mid.r-.5,0.,mid.g-.5)*(.24+.76*rock));
   float diffuse = max(0.,dot(N,uSun));
-  return color * (vec3(.24,.275,.32)+vec3(.84,.8,.72)*diffuse) * cloud;
+  return color * (vec3(.15,.2,.28)*uSkyTint*cloud + vec3(1.,.89,.73)*uSunTint*diffuse*sunShare*landLight(vWorld));
 }
 
 #endif
@@ -339,7 +280,8 @@ void main() {
     float tunnel = min(max(uPortals.x-p.x,p.x-uPortals.y),max(uPortals.z-p.x,p.x-uPortals.w));
     shade = max(shade,1.-smoothstep(-40.,120.,tunnel));
   }
-  float cloud = 1.-.37*uSunlight*smoothstep(.49,.68,texture2D(uSurface,(p+vec2(533.,1600.))/16500.+uCloudDrift).b);
+  sunShare = cloudLight(vWorld);
+  float cloud = mix(.66,1.,sunShare);
   vec3 color = vec3(0.);
   #ifdef WAVE_GRID
   if(shore >= 0.) discard;

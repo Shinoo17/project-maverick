@@ -1,8 +1,9 @@
 import type { UnderwaterView } from './water/underwater'
 import type { FlightWeather } from './weather/FlightWeather'
 import { useEffect, useRef, type RefObject } from 'react'
+import { vaporSun } from './vapor/VaporBody'
 import { useFrame, useThree } from '@react-three/fiber'
-import type { Group, PerspectiveCamera } from 'three'
+import { Vector2, type Group, type PerspectiveCamera } from 'three'
 import type { FlightSession } from '../features/flight/session'
 import type { AircraftId } from '../content/schemas'
 import { WORLD_STEP } from '../game/runtime/clock'
@@ -16,7 +17,7 @@ import { resolveExhaustStyle } from './exhaust/style'
 
 /** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
 export function FlightEffects({ underwater, atmosphere, session, aircraft, aircraftId, nozzles, others }: { underwater: UnderwaterView; atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
-  const gl = useThree(state => state.gl)
+  const gl = useThree(state => state.gl), invalidate = useThree(state => state.invalidate)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
   const reset = useRef(-1), tick = useRef(-1)
@@ -30,6 +31,15 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     exhaust.current = flame
     return () => { exhaust.current = null; flame.dispose() }
   }, [aircraftId])
+  useEffect(() => {
+    const noon = vaporSun.clone(), unfollow = atmosphere.followSun(sun => vaporSun.copy(sun))
+    return () => { unfollow(); vaporSun.copy(noon) }
+  }, [atmosphere])
+  // Clouds that finish loading while the flight is paused still show.
+  useEffect(() => {
+    atmosphere.layer.onReady = invalidate
+    return () => { atmosphere.layer.onReady = undefined }
+  }, [atmosphere, invalidate])
   // Runs after the simulation, pose interpolation and chase camera. Sharing the
   // displayed aircraft matrix prevents vapor from jittering at simulation ticks.
   useFrame(({ gl, scene, camera }, delta) => {
@@ -40,6 +50,9 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
       underwater.setQuality(session.graphics.waterEffects, session.graphics.antialias)
       underwater.warm(gl, camera as PerspectiveCamera)
     }
+    const { layer } = atmosphere
+    layer.prepare(gl, camera, gl.getDrawingBufferSize(size))
+    atmosphere.applyShade()
     const flame = exhaust.current
     if (!volume.current || !flame || !state || !aircraft.current) { gl.render(scene, camera); return }
     if (flame.group.parent !== aircraft.current) aircraft.current.add(flame.group)
@@ -62,10 +75,14 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     volume.current.updateExhaust(conditions, dt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)
+    volume.current.airLight.copy(atmosphere.sky.airTint)
     const compositor = volume.current, matrix = aircraft.current.matrixWorld
-    const drawAir = () => atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame]))
+    const drawAir = () => atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame], layer))
     if (underwater.active) underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission, drawAir)
     else drawAir()
+    // Paused, the clouds need some frames to lose their grain.
+    if (!session.running && layer.settling > 0) invalidate()
   }, 1)
   return null
 }
+const size = new Vector2()

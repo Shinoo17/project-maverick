@@ -1,17 +1,17 @@
 /*
-Alps Valley as drawn: terrain, lakes, forest, towns, bridges, waterfalls and a clear sky. The land
+Alps Valley as drawn: terrain, lakes, forest, towns, bridges and waterfalls. The land
 is ported from example/alps-valley-demo-v4.html. The lakes and rivers use the project's own water
-(render/water), each lake at its own height. Left out on purpose: clouds, haze and mist (they come
-later), the demo's radar overlay, other times of day.
+(render/water), each lake at its own height. The sky, clouds, haze and the time of day come from the
+shared weather (weather/FlightWeather.ts). Left out on purpose: the demo's radar overlay.
 
 Past the map edge the ground goes on to 61 km from the middle: first a mirror image of the detailed
 ground, then within 1.5 km the coarse mountains kept below the tiles of `world.atlas`. The flight area ends well before.
 
 It writes linear colour: the flight scene's composite (vapor/CondensationVolume.ts) tone maps it.
-The materials take no Three.js lights, shadows or fog; the sunlight is baked from `sun`.
+The materials take no Three.js lights, shadows or fog; the sunlight is baked, again on each `setSun`.
 */
 import * as THREE from 'three'
-import { rangeAces, surfaceWater } from '../../range/shaders'
+import { surfaceWater } from '../../range/shaders'
 import { surfaceTexture } from '../../range/Landscape'
 import { createWaveGrid } from '../../water/grid'
 
@@ -20,11 +20,11 @@ export const ALPS_QUALITY = {
   medium: { lodRange: 1200, trees: 150, treeStep: 11, water: 14, detail: 1, light: 2048 },
   high:   { lodRange: 1800, trees: 230, treeStep: 10, water: 22, detail: 1, light: 2048 },
 }
-/* A clear morning. */
-const LIGHT = { sun: [3.5, 2.95, 2.25], zenith: [.105, .235, .50], horizon: [.56, .66, .77], ambient: [.46, .56, .74], glow: [1.0, .80, .55] }
+/* A clear morning. The weather's tints multiply it: at the map's own hour the sun's tint is `morning`. */
+const LIGHT = { sun: [3.5, 2.95, 2.25], ambient: [.46, .56, .74], glow: [1.0, .80, .55], morning: [1, .906, .866], sky: [1.175, .989, .93] }
 const EXPOSURE = .92
 
-export function createAlpsScene(renderer, world, art, { weather, sun }) {
+export function createAlpsScene(renderer, world, art, { weather }) {
   const N = 2048, CELL = 20, HALF = N * CELL / 2, M = 1024
   const { heights: H, mask, atlas, columns: AC, side: AS, gates, falls, course, site } = world
   const { ground, normals: atlasN, detail: det, cliff, canopy: can } = art, DN = 512, KN = 512, CN = 256
@@ -49,7 +49,7 @@ export function createAlpsScene(renderer, world, art, { weather, sun }) {
   /* ---------- Shared shader code ---------- */
   const U = {
     tRN: { value: null }, tH: { value: tH }, tM: { value: tM }, tD: { value: tD }, tC: { value: tC }, tK: { value: tK }, tA: { value: tA }, tAN: { value: tAN }, uGate: { value: gates.filter(g => g.top && g.n !== 'rockarch').map(g => new THREE.Vector4(g.x, g.g + g.top - 5, g.z, Math.atan2(g.dz, g.dx))) }, uTown: { value: Array.from({ length: 7 }, (_, i) => i === 6 ? new THREE.Vector3(site.x, site.z, site.length * .85) : new THREE.Vector3(1e7, 1e7, 1)) }, tN: { value: null }, tL: { value: null },
-    uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3() }, uSunCol: { value: new THREE.Vector3() },
+    uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uSunCol: { value: new THREE.Vector3() },
     uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() },
     uExpo: { value: 1 }, uTime: { value: 0 }, uAgl2: { value: 0 }, uR0: { value: 1450 },
     uFwd: { value: new THREE.Vector2(1, 0) },
@@ -57,7 +57,8 @@ export function createAlpsScene(renderer, world, art, { weather, sun }) {
   const COMMON = /* glsl */`
 precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D tH,tN,tM,tL,tD,tC,tK,tA,tAN,tRN;
-uniform vec3 uCam,uSun,uSunCol,uZen,uHor,uAmb,uGlow; uniform float uExpo,uTime;
+uniform vec3 uCam,uSun,uSunCol,uZen,uHor,uAmb,uGlow; uniform float uExpo,uTime,uSunlight;
+uniform sampler2D uCloudShade; uniform vec4 uShadeFrame;
 uniform vec3 uTown[7];
 #define SAT(x) clamp(x,0.,1.)
 float hT(ivec2 i){ i=abs(i); i=ivec2(i.x>2047?4094-i.x:i.x, i.y>2047?4094-i.y:i.y); return texelFetch(tH,clamp(i,0,2047),0).r; }
@@ -102,6 +103,9 @@ vec3 skyCol(vec3 d){
   c+=uGlow*(pow(m,6.)*.13*(1.-y)+pow(m,60.)*.32+pow(m,900.)*1.6);
   return c;
 }
+/* Sunlight through the clouds, as in weather/cloudLight.ts. */
+float cloudLight(vec3 at){ if(uShadeFrame.w<=0.)return uSunlight; vec2 q=(at.xz-uSun.xz*(at.y-uShadeFrame.z)/max(.19,uSun.y)-uShadeFrame.xy)/48000.;
+  return mix(1.,textureLod(uCloudShade,q+.5,0.).r,1.-smoothstep(.40,.5,max(abs(q.x),abs(q.y)))); }
 vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
 `;
 
@@ -125,8 +129,8 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   U.tN.value = rtN.texture;
   let rtL = null;
   function bakeLight(size) {
-    if (rtL?.width === size) return;
-    rtL?.dispose(); rtL = makeRT(size); U.tL.value = null;
+    if (rtL?.width !== size) { rtL?.dispose(); rtL = makeRT(size); }
+    U.tL.value = null;
     bake(rtL, /* glsl */`#define SZ ${size}.
     void main(){ vec2 p=((gl_FragCoord.xy-.5)*(2048./SZ)-1024.)*20.; float h=hNear(p); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz);
       vec3 n=nDec(texture(tN,uvH(p)),vec2(.5)); float s=1.,t=26.;
@@ -139,7 +143,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   }
 
   const rtR = makeRT(2048);
-  bake(rtR, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
+  const bakeFar = () => bake(rtR, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
     float h=hBil(p); vec3 n=normalize(vec3(hBil(p-vec2(60.,0.))-hBil(p+vec2(60.,0.)),120.,hBil(p-vec2(0.,60.))-hBil(p+vec2(0.,60.)))); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz), s=1., t=70.;
     for(int i=0;i<56;i++){ float y=h+20.+t*tn; if(y>4600.)break; s=min(s,(y-hNear(p+sd*t))/(t*.03+12.)+.5); if(s<0.)break; t+=50.+t*.05; } s=SAT(s); s=s*s*(3.-2.*s);
     float ao=0.; for(int k=0;k<6;k++){ float a=float(k)*1.0472+.4; vec2 d=vec2(cos(a),sin(a)); float m=0., r=130.; for(int j=0;j<4;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=2.3; } ao+=1.-m/sqrt(1.+m*m); }
@@ -210,7 +214,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       if(sdf>8.&&ice<.012)discard; /* Open water is drawn by the water material. */
       vec3 vP=vWorld; float h=vP.y; vec3 Vv=uCam-vP; float dist=length(Vv); vec3 V=Vv/dist;
       vec4 nt=texture(tN,uv); vec3 gn=nHi(p,nDec(nt,uv),smoothstep(6000.,3500.,dist)); vec2 li=texture(tL,uv).rg; farSide(p,gn,li);
-      float flow=ms.b; float sh=li.r*deckShade(vP), ao=li.g; ao=ao*ao*.30+ao*.58+.12;
+      float flow=ms.b; float sh=li.r*deckShade(vP)*cloudLight(vP), ao=li.g; ao=ao*ao*.30+ao*.58+.12;
       vec3 col;
       {
         /* Side projection for steep faces. */
@@ -280,7 +284,6 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     in vec3 vWorld; in float vDepth; out vec4 o;
     uniform sampler2D uSurface; uniform float uSeconds,uLight;
     float rangeFill(float d,float fw){ return 1.-smoothstep(-fw,fw,d); }
-    float uSunlight=1.; /* Share of the sun that gets over the mountains here. */
     float lakeMetres=0.;
     /* The mountains as the water mirrors them. */
     vec3 coarse(vec2 p){ float h=hNear(p); vec3 n=normalize(vec3(hNear(p-vec2(60.,0.))-hNear(p+vec2(60.,0.)),120.,hNear(p-vec2(0.,60.))-hNear(p+vec2(0.,60.)))); vec2 l=mix(textureLod(tL,uvH(p),1.5).rg,vec2(.85,.8),farAt(p)); float f=forestAt(p,h,n.y,-99.,0.);
@@ -289,7 +292,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     vec3 reflectedSky(vec2 q,vec3 R,float lod,float roughness){
       vec3 r=normalize(vec3(R.x,abs(R.y)+.004+.3*roughness,R.z)), p=vec3(q.x,vWorld.y,q.y); float t=35.,pt=0.; bool hit=false;
       for(int i=0;i<WSTEPS;i++){ vec3 s=p+r*t; if(s.y>4500.)break; if(hNear(s.xz)>s.y){hit=true;break;} pt=t; t*=WSTEPS>18?1.30:WSTEPS>10?1.48:2.05; }
-      if(!hit)return skyCol(r);
+      if(!hit)return skyCol(r)/max(.2,uLight);
       for(int i=0;i<4;i++){ float m=.5*(pt+t); vec3 s=p+r*m; if(hNear(s.xz)>s.y)t=m; else pt=m; }
       return coarse(p.xz+r.xz*t); }
     ${surfaceWater}
@@ -304,23 +307,13 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       #endif
       float deep=mix(ms.a*102.,max(0.,ringAt(p).y),farAt(p));
       lakeMetres=max(deep*smoothstep(0.,25.,sdf),min(max(sdf,0.)*.22,5.));
-      vec2 li=mix(texture(tL,uv).rg,vec2(.9,.85),farAt(p)); uSunlight=li.r*deckShade(vWorld);
+      vec2 li=mix(texture(tL,uv).rg,vec2(.9,.85),farAt(p)); sunShare=li.r*deckShade(vWorld)*cloudLight(vWorld); /* Share of the sun that gets over the mountains and through the clouds here. */
       float shelf=lakeMetres/19.; /* Lakes and streams lap softly: the added metres leave only a thin line of foam. */
-      vec3 c=water(p,fw,min(2400.,max(min(sdf,40.)+3.,1200.*shelf*shelf)),mid.b,(.30+.70*uSunlight)*(.55+.45*li.g));
-      o=vec4(tone(c*uLight),1.); }`,
+      vec3 c=water(p,fw,min(2400.,max(min(sdf,40.)+3.,1200.*shelf*shelf)),mid.b,(.30+.70*sunShare)*(.55+.45*li.g));
+      o=vec4(tone(c),1.); }`,
   });
   const lakes = new THREE.Mesh(wg, wMat); lakes.frustumCulled = false; lakes.renderOrder = 0; group.add(lakes);
   let waves = null;
-
-  /* ---------- Clear sky, drawn after the solid scene on the pixels still empty. No clouds yet. ---------- */
-  const sky = new THREE.Mesh(fsq.geometry, new THREE.ShaderMaterial({
-    glslVersion: THREE.GLSL3, uniforms: { ...U, uInv: { value: new THREE.Matrix4() }, uLinearSky: weather.uLinearSky }, depthWrite: false, depthFunc: THREE.LessEqualDepth,
-    vertexShader: 'uniform mat4 uInv; out vec3 vD; void main(){ vec4 a=uInv*vec4(position.xy,1.,1.); vD=a.xyz/a.w; gl_Position=vec4(position.xy,1.,1.); }',
-    fragmentShader: COMMON + rangeAces + /* glsl */`uniform bool uLinearSky; in vec3 vD; out vec4 o; void main(){ vec3 d=normalize(vD); vec3 c=skyCol(d); float m=max(dot(d,uSun),0.);
-      c+=uSunCol*smoothstep(.99990,.99996,m)*14.;
-      c=mix(c,uHor+uGlow*(pow(m,5.)*.2+pow(m,28.)*.22),smoothstep(.09,-.01,d.y)*.85); c=tone(c); o=vec4(uLinearSky?c:rangeAces(c),1.); }`,
-  }));
-  sky.frustumCulled = false; sky.renderOrder = 5; group.add(sky);
 
   /* ---------- Conifers, placed wholly in the vertex shader around the camera ---------- */
   const treeGeo = new THREE.InstancedBufferGeometry();
@@ -340,7 +333,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       float s=(12.+15.*r2.y)*fade*mix(1.,.62,smoothstep(1500.,1950.,h)); float a=r.x*6.28; vec3 v=position; v.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*v.xz*(1.+.35*r.y);
       vP=vec3(p.x,h-1.,p.y)+v*s; vec2 l=textureLod(tL,u,0.).rg; vec3 nn=normalize(vec3(v.x*3.2,.55,v.z*3.2));
       float nl=max(dot(nn,uSun),0.)*.8+.12; vec3 alb=mix(vec3(.013,.028,.012),vec3(.034,.058,.020),r2.x)*(.45+.95*position.y);
-      vC=alb*(uSunCol*nl*l.r+uAmb*l.g*1.1)*1.25; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+      vC=alb*(uSunCol*nl*l.r*cloudLight(vP)+uAmb*l.g*1.1)*1.25; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
     fragmentShader: COMMON + 'in vec3 vC,vP; out vec4 o; void main(){ o=vec4(tone(vC),1.); }',
   });
   const trees = new THREE.Mesh(treeGeo, treeMat); trees.frustumCulled = false; trees.renderOrder = 1; group.add(trees);
@@ -367,7 +360,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       for (let tr = 0; tr < n * 40 && k < n; tr++) { const r = Math.sqrt(rnd()) * rad * (.25 + .75 * rnd()), an = rnd() * 6.2832, u = Math.cos(an) * r * 1.5, w2 = off + Math.sin(an) * r, x = a.x + dx * u - dz * w2, z = a.z + dz * u + dx * w2, core = r < rad * .45; if (!ch && r < rad * .3 && ok(x, z, 40)) { all.push([x, z]); lists[2].push([x, z, Math.atan2(dx, dz) + 1.2, 1]); ch = 1; k++; continue; } if (!ok(x, z, core ? 18.5 : 24)) continue; const type = rnd() < urban * (core ? 1.4 : .6) ? 1 : 0; all.push([x, z]); lists[type].push([x, z, Math.atan2(dx, dz) + Math.floor(rnd() * 4) * 1.5708 + (rnd() - .5) * .35, type ? .8 + rnd() * .35 : .85 + rnd() * .5]); k++; }
     }
     const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, vertexColors: true,
-      vertexShader: COMMON + 'out vec3 vC,vP; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vP=w.xyz; vec3 n=normalize(mat3(instanceMatrix)*normal); vec2 l=textureLod(tL,uvH(instanceMatrix[3].xz),0.).rg; vC=color*(uSunCol*max(dot(n,uSun),0.)*l.r+uAmb*l.g*(.6+.4*n.y)); gl_Position=projectionMatrix*viewMatrix*w; }',
+      vertexShader: COMMON + 'out vec3 vC,vP; void main(){ vec4 w=instanceMatrix*vec4(position,1.); vP=w.xyz; vec3 n=normalize(mat3(instanceMatrix)*normal); vec2 l=textureLod(tL,uvH(instanceMatrix[3].xz),0.).rg; vC=color*(uSunCol*max(dot(n,uSun),0.)*l.r*cloudLight(vP)+uAmb*l.g*(.6+.4*n.y)); gl_Position=projectionMatrix*viewMatrix*w; }',
       fragmentShader: COMMON + 'in vec3 vC,vP; out vec4 o; void main(){ o=vec4(tone(vC),1.); }' });
     const m = new THREE.Matrix4(), qt = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     [G0, G1, G2].forEach((gg, j) => { const list = lists[j]; if (!list.length) return; const im = new THREE.InstancedMesh(gg, mat, list.length); list.forEach((o, i) => im.setMatrixAt(i, m.compose(new THREE.Vector3(o[0], getHeight(o[0], o[1]), o[1]), qt.setFromAxisAngle(up, o[2]), new THREE.Vector3(o[3], o[3], o[3])))); im.frustumCulled = false; im.renderOrder = 1; group.add(im); });
@@ -381,7 +374,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       vertexShader: COMMON + `in vec3 col; in float kd,sh; out vec3 vP,vN,vC; out float vS; flat out float vK; void main(){ vS=sh; vP=position; vN=normal; vC=col; vK=kd; vec4 v=viewMatrix*vec4(position,1.); gl_Position=projectionMatrix*v;
         /* Far away the coarse ground can poke through: pull the depth a little towards the camera. */ float b=clamp(-v.z*.02-14.,0.,90.); if(b>0.&&gl_Position.w>200.){ vec4 q=projectionMatrix*vec4(v.xy,v.z+b,1.); gl_Position.z=q.z/q.w*gl_Position.w; } }`,
       fragmentShader: COMMON + `in vec3 vP,vN,vC; in float vS; flat in float vK; out vec4 o; void main(){ vec3 n=normalize(vN), V=normalize(uCam-vP); if(dot(n,V)<0.)n=-n; vec2 sp=abs(n.y)>.75?vP.xz:abs(n.x)>abs(n.z)?vec2(vP.z,vP.y):vec2(vP.x,vP.y);
-        vec3 tx=abs(n.y)>.75?vec3(1,0,0):abs(n.x)>abs(n.z)?vec3(0,0,1):vec3(1,0,0); vec3 ty=abs(n.y)>.75?vec3(0,0,1):vec3(0,1,0); vec3 a=vC; float dist=distance(vP,uCam); vec2 l=vec2(vS,textureLod(tL,uvH(vP.xz),0.).g); float k=0.; vec4 t;
+        vec3 tx=abs(n.y)>.75?vec3(1,0,0):abs(n.x)>abs(n.z)?vec3(0,0,1):vec3(1,0,0); vec3 ty=abs(n.y)>.75?vec3(0,0,1):vec3(0,1,0); vec3 a=vC; float dist=distance(vP,uCam); vec2 l=vec2(vS*cloudLight(vP),textureLod(tL,uvH(vP.xz),0.).g); float k=0.; vec4 t;
         if(vK<.5){ t=texture(tK,sp/21.); a*=(.55+.8*t.a)*(.8+.5*t.r); k=.8; a*=.75+.5*texture(tD,sp/90.).r; }
         else if(vK<1.5||vK>2.5&&vK<3.5){ t=texture(tD,vec2(sp.x/26.,sp.y/190.)); float u=texture(tD,sp/67.).r; a*=.70+.36*t.r+.24*u; t.gb=vec2(.5); if(vK>2.5){ vec2 g=abs(fract(sp/vec2(15.,12.))-.5); a*=1.-.16*smoothstep(.47,.5,max(g.x,g.y))*smoothstep(2500.,500.,dist); a*=mix(vec3(1.),vec3(.72,.71,.66),smoothstep(.52,.75,texture(tD,vec2(sp.x/60.,sp.y/900.)).r)); } }
         else if(vK<2.5){ t=vec4(.5); } else { t=texture(tK,sp/vec2(150.,120.)); vec4 q=texture(tK,sp/43.+.3); a*=(.42+1.1*t.a)*(.62+.7*q.a)*(.8+.4*t.r); t.gb=(t.gb+q.gb)*.5; k=1.5; a=mix(a,vec3(.055,.078,.026),smoothstep(.55,.80,n.y)); }
@@ -405,8 +398,8 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, transparent: true, depthWrite: false, side: THREE.DoubleSide,
       vertexShader: COMMON + 'in vec3 uvw; out vec3 vU,vP; void main(){ vU=uvw; vP=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }',
       fragmentShader: COMMON + `in vec3 vU,vP; out vec4 o; void main(){ float a=texture(tD,vec2(vU.x*.035,vU.y/520.-uTime*.09)).r*.6+texture(tD,vec2(vU.x*.10+.3,vU.y/230.-uTime*.17)).r*.55;
-        float e=1.-abs(vU.x+(a-.55)*.5); float al=smoothstep(.02,.45,e)*smoothstep(.36,.62,a+.12)*smoothstep(0.,.05,vU.z)*smoothstep(1.,.88,vU.z); vec2 l=textureLod(tL,uvH(vP.xz),1.).rg; vec3 c=vec3(.80,.86,.90)*(uSunCol*l.r*.55+uAmb*l.g*1.35); o=vec4(tone(c),al*.92); }` }));
-    m.frustumCulled = false; m.renderOrder = 6; group.add(m);
+        float e=1.-abs(vU.x+(a-.55)*.5); float al=smoothstep(.02,.45,e)*smoothstep(.36,.62,a+.12)*smoothstep(0.,.05,vU.z)*smoothstep(1.,.88,vU.z); vec2 l=textureLod(tL,uvH(vP.xz),1.).rg; vec3 c=vec3(.80,.86,.90)*(uSunCol*l.r*cloudLight(vP)*.55+uAmb*l.g*1.35); o=vec4(tone(c),al*.92); }` }));
+    m.frustumCulled = false; m.renderOrder = 6; m.userData.behindClouds = true; group.add(m);
   }
 
   const fr = new THREE.Frustum(), pm = new THREE.Matrix4(), bx = new THREE.Box3(), fw = new THREE.Vector3(); let cnt = 0, wetCount = 0, cx = 0, cz = 0, ag = 0;
@@ -422,26 +415,40 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   const roots = []; for (let z = 0; z < 12; z++) for (let x = 0; x < 12; x++) roots.push([x, z]);
   function update(camera, dt = 0) {
     camera.updateMatrixWorld(); const c = U.uCam.value.setFromMatrixPosition(camera.matrixWorld); U.uTime.value += dt; cx = c.x; cz = c.z; const g = Math.max(0, c.y - getHeight(c.x, c.z)); ag = g * g; U.uAgl2.value = ag;
-    camera.getWorldDirection(fw); if ((adaptT -= dt) <= 0) { const first = adaptT < -900; adaptT = .25; let l = 0; for (const d of [150, 700, 1400]) { const x = c.x + fw.x * d, z = c.z + fw.z * d; l += sunRay(x, Math.max(getHeight(x, z) + 25, c.y + fw.y * d), z); } adaptTo = 1 - l / 3; if (first) adapt = adaptTo; } adapt += (adaptTo - adapt) * (1 - Math.exp(-dt / 1.1)); U.uExpo.value = EXPOSURE * (1 + .85 * adapt); const L = Math.hypot(fw.x, fw.z) || 1; U.uFwd.value.set(fw.x / L, fw.z / L).multiplyScalar(Math.min(1, L * 1.6));
-    fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)); sky.material.uniforms.uInv.value.copy(camera.projectionMatrixInverse).premultiply(new THREE.Matrix4().extractRotation(camera.matrixWorld));
+    camera.getWorldDirection(fw); if ((adaptT -= dt) <= 0) { const first = adaptT < -900; adaptT = .25; let l = 0; for (const d of [150, 700, 1400]) { const x = c.x + fw.x * d, z = c.z + fw.z * d; l += sunRay(x, Math.max(getHeight(x, z) + 25, c.y + fw.y * d), z); } adaptTo = 1 - l / 3; if (first) adapt = adaptTo; } adapt += (adaptTo - adapt) * (1 - Math.exp(-dt / 1.1)); U.uExpo.value = EXPOSURE * (1 + .85 * adapt) * weather.uLight.value; daylight(); const L = Math.hypot(fw.x, fw.z) || 1; U.uFwd.value.set(fw.x / L, fw.z / L).multiplyScalar(Math.min(1, L * 1.6));
+    fr.setFromProjectionMatrix(pm.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     cnt = wetCount = 0; const away = r => Math.hypot((r[0] + .5) * 10240 - FAR - cx, (r[1] + .5) * 10240 - FAR - cz); roots.sort((a, b) => away(a) - away(b)); for (const r of roots) visit(LODS - 1, r[0], r[1]);
     tg.instanceCount = cnt; inst.clearUpdateRanges(); inst.addUpdateRange(0, cnt * 4); inst.needsUpdate = true;
     lakes.visible = wetCount > 0; wg.instanceCount = wetCount; wet.clearUpdateRanges(); wet.addUpdateRange(0, wetCount * 4); wet.needsUpdate = true;
     waves?.update(c.y - weather.uWaterLevel.value);
   }
 
-  U.uSun.value.copy(sun).normalize(); U.uSunCol.value.set(...LIGHT.sun); U.uZen.value.set(...LIGHT.zenith); U.uHor.value.set(...LIGHT.horizon); U.uAmb.value.set(...LIGHT.ambient); U.uGlow.value.set(...LIGHT.glow); U.uExpo.value = EXPOSURE
-  shadeStructures()
+  /* The weather's light on this map: the tints are relative to its own clear morning. */
+  function daylight() {
+    const { uSunTint: { value: t }, uSkyTint: { value: k }, zenith: { value: z }, uHaze: { value: h } } = weather, m = LIGHT.morning, s = LIGHT.sky
+    U.uSunCol.value.set(LIGHT.sun[0] * t.x / m[0], LIGHT.sun[1] * t.y / m[1], LIGHT.sun[2] * t.z / m[2]);
+    U.uGlow.value.set(LIGHT.glow[0] * t.x, LIGHT.glow[1] * t.y, LIGHT.glow[2] * t.z).multiplyScalar(weather.uSunlight.value);
+    U.uAmb.value.set(LIGHT.ambient[0] * k.x / s[0], LIGHT.ambient[1] * k.y / s[1], LIGHT.ambient[2] * k.z / s[2]);
+    U.uZen.value.set(z.r, z.g, z.b); U.uHor.value.set(h.r, h.g, h.b);
+  }
+  let lightSize = 0
+  /* Towards the sun or the moon. Bakes the light on the land again. */
+  function setSun(sun) {
+    if (U.uSun.value.distanceToSquared(sun) < 1e-8) return
+    U.uSun.value.copy(sun).normalize(); adaptT = -1000
+    bakeFar(); shadeStructures()
+    if (lightSize) bakeLight(lightSize)
+  }
   function setQuality(name) {
     const c = ALPS_QUALITY[name]; U.uR0.value = c.lodRange; tMat.defines.DETAIL = c.detail; tMat.needsUpdate = true
     wMat.defines = { ALPS: 1, WSTEPS: c.water, ...(name === 'low' ? { LOW_DETAIL: 1 } : {}) }; wMat.needsUpdate = true
     // The wave grid copies the water material's settings, so it is built again with them.
     waves?.mesh.removeFromParent(); waves?.dispose(); waves = createWaveGrid(wMat, { head: COMMON + LAKE }); group.add(waves.mesh)
     treeMat.uniforms.uN.value = c.trees; treeMat.uniforms.uStep.value = c.treeStep; treeGeo.instanceCount = c.trees * c.trees
-    bakeLight(c.light)
+    if (lightSize !== c.light) bakeLight(lightSize = c.light)
   }
   return {
-    group, setQuality, update,
+    group, setQuality, setSun, update,
     dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); rtR.dispose(); rtL?.dispose(); },
   }
 }

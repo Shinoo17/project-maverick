@@ -12,7 +12,7 @@ import { createUnderwater } from './water/underwater'
 import { buildMergedFlightModel, mergeStaticParts } from './aircraft/mergedFlightModel'
 import type { VaporAircraft } from './vapor/BotVaporPass'
 import { flightVaporConditions } from './vapor/conditions'
-import { applyEnvironment, createSkyEnvironment } from './aircraft/skyEnvironment'
+import { ownMaterials, SkyEnvironment } from './aircraft/skyEnvironment'
 import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type SlotView, type WreckModels } from './TargetDrone'
 import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
@@ -44,9 +44,11 @@ import { ChaseCamera } from './ChaseCamera'
 import type { CameraRig } from './cameraRig'
 import { WORLD_STEP } from '../game/runtime/clock'
 import { ArcadeCamera } from './ArcadeCamera'
+import type { DayTime } from '../game/weather/daytime'
 import type { WeatherConfig } from '../game/weather/WeatherSystem'
 import { FlightWeather } from './weather/FlightWeather'
-import { ALPS_SUN } from './weather/sun'
+import { mapLight } from './weather/mapAir'
+import { flightToneMapping } from './weather/grade'
 import { MapEnvironment } from './maps/MapEnvironment'
 import { loadAlpsAssets } from './maps/alps/AlpsValley'
 import { CourseRings } from './range/CourseRings'
@@ -68,10 +70,10 @@ import { matchSessionConfig } from '../features/flight/matchSession'
 import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
-interface Props { weather: WeatherConfig; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
+interface Props { weather: WeatherConfig; when?: DayTime; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
-function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, atmosphere }: Props & { atmosphere: FlightWeather }) {
+function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, atmosphere }: Props & { atmosphere: FlightWeather }) {
   // The simulation reads this map's ground, so no flight is built before it is in.
   if (findMap(mapId)?.world?.alps) use(loadAlpsAssets())
   const saltwind = findMap(mapId)?.world?.canyon
@@ -109,7 +111,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const downAt = useRef<number | null>(null), downed = useRef(false)
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
-  useEffect(() => { invalidate() }, [weather, invalidate])
+  useEffect(() => { invalidate() }, [weather, when, invalidate])
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
   const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition), atmosphere.uniforms), [asset, definition, atmosphere])
   useEffect(() => () => underwater.dispose(), [underwater])
@@ -121,8 +123,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const merged = useMemo(() => mergeStaticParts(model, [...updateRig.moving, ...bayDoorNodes(model, asset.animations, aircraftId), ...gearNodes(model, asset.animations, aircraftId)]), [model, updateRig, asset, aircraftId])
   useEffect(() => () => merged.forEach(geometry => geometry.dispose()), [merged])
   // Sky reflections on the airframe's own material copies; without them its metallic nacelles render black.
-  const sky = useMemo(() => createSkyEnvironment(gl), [gl])
-  const skinned = useMemo(() => applyEnvironment(model, sky, 1), [model, sky, merged])
+  const sky = useMemo(() => new SkyEnvironment(gl), [gl])
+  const skinned = useMemo(() => ownMaterials(model), [model, merged])
   useEffect(() => () => sky.dispose(), [sky])
   useEffect(() => () => skinned.forEach(material => material.dispose()), [skinned])
   // Built in the effect, not memoised: StrictMode's extra cleanup would leave a memoised mixer disposed.
@@ -270,7 +272,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     life.current = lifeNow
     // Shot down, the jet is drawn on its falling wreck, and the camera follows it there.
     const water = session.graphics.waterEffects
-    effects.beginWater(water, atmosphere.uniforms.uLight.value)
+    effects.beginWater(water, atmosphere.uniforms.uLight.value * atmosphere.uniforms.uDay.value)
+    effects.daylight.setFromVector3(atmosphere.sky.airTint)
+    sky.update(atmosphere.reflection())
+    for (const material of skinned) material.envMap = sky.texture
     const wreck = effects.ownWreck(simClock)
     // Velocity is interpolated with the pose, so the camera's path look and the drawn FPM agree between ticks.
     const pose = wreck ? { ...state, position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone() }
@@ -368,6 +373,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     camera.updateMatrixWorld()
     const waves = atmosphere.uniforms
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
+    atmosphere.when = when
+    atmosphere.tuning = session.weatherTuning
     atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)
@@ -540,11 +547,10 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 // Antialiasing comes from CondensationVolume's multisampled target, so the canvas carries none.
 // A frame-rate limit (Graphics settings) switches the running loop to on-demand frames paced by FrameLimiter.
 export default memo(function FlightScene(props: Props) {
-  const { islands, alps } = findMap(props.mapId)?.world ?? {}
-  const atmosphere = useMemo(() => new FlightWeather(islands ? .00011 : undefined, alps ? ALPS_SUN : undefined), [islands, alps])
+  const atmosphere = useMemo(() => new FlightWeather(mapLight(props.mapId)), [props.mapId])
   useEffect(() => () => atmosphere.dispose(), [atmosphere])
   const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
-  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false }} camera={{ fov: 69, near: 0.5, far: 14000 }}>
+  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false, toneMapping: flightToneMapping }} camera={{ fov: 69, near: 0.5, far: 14000 }}>
     <MapEnvironment mapId={props.mapId} weather={atmosphere} /><AssetLoaderProvider><Suspense fallback={null}><FlightWorld {...props} atmosphere={atmosphere} /></Suspense></AssetLoaderProvider>
     {props.running && limit !== null && <FrameLimiter fps={limit} />}
   </Canvas>

@@ -230,7 +230,11 @@ function buildStructures() {
   lit.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
       #include <emissivemap_fragment>
-      totalEmissiveRadiance += diffuseColor.rgb * smoothstep(.15,.58,diffuseColor.r-diffuseColor.g) * .38;`)
+      totalEmissiveRadiance += diffuseColor.rgb * smoothstep(.15,.58,diffuseColor.r-diffuseColor.g) * .38
+      #if NUM_HEMI_LIGHTS > 0
+        * min(1.,hemisphereLights[0].skyColor.g*.8)
+      #endif
+      ;`)
   }
   const glow = new MeshBasicMaterial({ toneMapped: false })
   function batch(geometry: BufferGeometry, parts: Part[], material: MeshBasicMaterial | MeshStandardMaterial) {

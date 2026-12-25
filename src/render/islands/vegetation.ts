@@ -1,9 +1,8 @@
 import {
   BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, IcosahedronGeometry, InstancedMesh, MeshLambertMaterial, Object3D, OctahedronGeometry, type Vector3,
+  DataTexture, LinearFilter, LinearMipmapLinearFilter, RedFormat, IcosahedronGeometry, InstancedMesh, MeshLambertMaterial, Object3D, OctahedronGeometry, Vector3,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { SUN_POSITION } from '../weather/FlightWeather'
 import { airfield, buildings, gridStep, harbour, islandElevation, islandVertex, station, stationRoad } from '../../content/maps/archipelago'
 import { outcrops, rockHeight } from '../../content/maps/karsts'
 import { hash, noise } from '../../content/maps/terrainNoise'
@@ -35,22 +34,29 @@ function palmGeometry(distant = false) {
 }
 
 // A small, mipmapped ground mask gives tree clusters and buildings contact
-// shadows. No per-frame shadow pass across the whole archipelago.
+// shadows. No per-frame shadow pass across the whole archipelago. The stamps are
+// kept, and pressed again when the time of day moves the light.
 function shadeMask() {
   const size = 2048, pixels = new Uint8Array(size * size)
   const texture = new DataTexture(pixels, size, size, RedFormat)
   texture.minFilter = LinearMipmapLinearFilter
   texture.magFilter = LinearFilter
-  texture.generateMipmaps = texture.needsUpdate = true
-  const [sx, sy, sz] = SUN_POSITION
-  function stamp(x: number, z: number, height: number, dx: number, dz: number, round: boolean, hardness = 1) {
-    const u = size / 2 + (x - height*sx/sy)/5, v = size / 2 + (z - height*sz/sy)/5
+  texture.generateMipmaps = true
+  const stamps: number[] = []
+  const stamp = (x: number, z: number, height: number, dx: number, dz: number, round: boolean, hardness = 1) => { stamps.push(x, z, height, dx, dz, round ? hardness : 0) }
+  function cast(sun: Vector3) {
+    pixels.fill(0)
+    for (let i = 0; i < stamps.length; i += 6) press(sun, stamps[i], stamps[i+1], stamps[i+2], stamps[i+3], stamps[i+4], stamps[i+5])
+    texture.needsUpdate = true
+  }
+  function press(sun: Vector3, x: number, z: number, height: number, dx: number, dz: number, hardness: number) {
+    const u = size / 2 + (x - height*sun.x/sun.y)/5, v = size / 2 + (z - height*sun.z/sun.y)/5
     const a = dx/5, b = dz/5
     for (let i = Math.floor(u-a); i <= u+a; i++) for (let j = Math.floor(v-b); j <= v+b; j++) {
       if (i < 0 || i >= size || j < 0 || j >= size) continue
       const d = ((i+.5-u)/a)**2 + ((j+.5-v)/b)**2
       const index = j*size+i
-      pixels[index] = Math.max(pixels[index], round ? 222 * Math.min(1, hardness * (1 - d)) : 245)
+      pixels[index] = Math.max(pixels[index], hardness ? 222 * Math.min(1, hardness * (1 - d)) : 245)
     }
   }
   // Project the actual silhouettes, leaving the water open between pillars.
@@ -68,7 +74,7 @@ function shadeMask() {
     stamp(b.x,b.z,b.h*.15,b.dx,b.dz,b.kind === 'dish')
     stamp(b.x,b.z,b.h*.88,b.dx,b.dz,b.kind === 'dish')
   }
-  return { texture, stamp }
+  return { texture, stamp, cast }
 }
 
 export function forest(low: boolean) {
@@ -151,7 +157,7 @@ export function forest(low: boolean) {
       grove.geometry = grove.material === green ? (far ? distant : tree) : (far ? farPalm : palm)
     }
   }
-  return { group, shade: shade.texture, update, dispose() {
+  return { group, shade: shade.texture, castShade: shade.cast, update, dispose() {
     group.children.forEach(m => { if (m instanceof InstancedMesh) m.dispose() })
     shade.texture.dispose(); distant.dispose(); tree.dispose(); palm.dispose(); farPalm.dispose(); green.dispose(); fronds.dispose()
   } }

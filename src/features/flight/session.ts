@@ -11,6 +11,7 @@ import type { CameraTrace } from '../../render/cameraTrace'
 import type { CoreTuning } from '../../game/flightCore/profile'
 import type { CourseLevel } from '../../game/playground/course'
 import type { PlayerStatus } from '../../game/playground/playerStatus'
+import type { WeatherTuning } from '../../game/weather/tuning'
 import type { MatchConfig } from '../../game/match/config'
 /** 'arcade': the chase camera ported from example/flight-control (the default); 'chase': the FR2
  * rewrite camera; 'legacy': FlightCamera. The last two are kept for Flight Lab comparison. */
@@ -26,6 +27,8 @@ export interface FlightSession {
   /** Mirrors the saved graphics settings; effects read it every frame. */
   graphics: GraphicsSettings
   vaporLab?: VaporLabState
+  /** Single weather, sky and sun values on top of the presets. Nothing sets it yet: the future Dev page will (src/game/weather/tuning.ts). */
+  weatherTuning?: WeatherTuning
   running: boolean
   /** Playground modifier, null for none; read when the scene creates its runtime. */
   targetDrone: TargetDroneMode | null

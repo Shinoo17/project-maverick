@@ -33,16 +33,61 @@
 
 แก้รูปทรงแผนที่ได้ด้วย [scripts/alps/build.py](../../scripts/alps/build.py) ค่าที่ปรับได้อยู่ต้นไฟล์: ระดับ ความกว้าง และความลึกของทะเลสาบ (`LAKES`) ลานเป้าหมาย (`SITE`) หุบเขาของเส้นทางโจมตี (`STRIKE`) และภูเขานอกขอบ (`FAR`) แก้แล้วรัน `python3 scripts/alps/build.py` ใช้เวลาราว 40 วินาที สคริปต์เขียน `public/alps/terrain.bin` และตัวเลขใน `alps.json` ใหม่ ต้องมี Python พร้อม numpy, scipy และ numba กับโฟลเดอร์ `example/alps-map-source` ซึ่งอยู่ในเครื่องและไม่ได้อยู่ใน git
 
-## สภาพอากาศ
+## วัน เวลา และสภาพอากาศ
 
-Alps Valley มีแต่ท้องฟ้าโปร่ง หน้าตั้งค่าจึงซ่อนตัวเลือก Weather บนแผนที่นี้
+ใน Training เปิดช่อง **สภาพอากาศ (Weather)** แล้วเลือกจากค่าที่กำหนดไว้ 3 กลุ่ม เปลี่ยนได้โดยคงเที่ยวบินเดิม เมื่อเปลี่ยนแผนที่จะกลับไปใช้ค่าของแผนที่นั้น
 
-เปลี่ยน Weather ก่อนบินหรือระหว่างพักใน Training ได้โดยคงเที่ยวบินเดิม เมื่อเปลี่ยนแผนที่จะกลับไปใช้ค่าแผนที่ [weatherForFlight](../../src/content/maps/index.ts) เลือกค่าที่ส่งเข้ามาก่อนค่าแผนที่ แล้วจึงใช้ `sunny` หากไม่มีทั้งคู่
+- **วัน** 3 แบบ: กลางฤดูร้อน กลางวันเท่ากลางคืน กลางฤดูหนาว
+- **เวลา** 8 แบบ: รุ่งเช้า สาย เที่ยง บ่าย พระอาทิตย์ตก พลบค่ำ กลางคืน แสงเหนือ
+- **สภาพอากาศ** 12 แบบ: `clear`, `partly-cloudy`, `overcast`, `pre-rain`, `rain`, `heavy-rain`, `thunderstorm`, `post-rain`, `fog`, `snow`, `blizzard`, `sandstorm` และ "ฝนแล้วแดด" ซึ่งเปลี่ยนตามเวลา
 
-[WeatherSystem](../../src/game/weather/WeatherSystem.ts) รับ `sunny`, `cloudy`, `rain`, `storm` หรือกำหนดลำดับตามเวลาจำลองเป็นวินาที เช่น Clearing ในหน้าเกม
+| ไฟล์ | หน้าที่ |
+|---|---|
+| [presets.ts](../../src/game/weather/presets.ts) | ค่าของอากาศทั้ง 12 แบบ ตัวเลขมาจาก `example/Strata-Weather.html` |
+| [WeatherSystem.ts](../../src/game/weather/WeatherSystem.ts) | ค่าอากาศ ณ เวลาจำลองหนึ่ง รับชื่อเดียวหรือลำดับเวลา |
+| [daytime.ts](../../src/game/weather/daytime.ts) | วันและเวลา → ตำแหน่งดวงอาทิตย์ |
+| [sky.ts](../../src/render/weather/sky.ts) | สีท้องฟ้าและแสงที่ตกถึงพื้น |
+| [grade.ts](../../src/render/weather/grade.ts) | โทนภาพสุดท้าย: tone curve, contrast และขอบภาพที่เข้มลง |
+| [mapAir.ts](../../src/render/weather/mapAir.ts) | ความสูงฐานเมฆ หมอก และแสงเดิมของแต่ละแผนที่ |
+| [clouds/](../../src/render/weather/clouds/) | เมฆ เงาเมฆ หมอก หิมะ ทราย สายฟ้า แสงเหนือ เริ่มอ่านที่ `WeatherLayer.ts` |
+| [FlightWeather.ts](../../src/render/weather/FlightWeather.ts) | รวมทุกอย่างให้ฉาก น้ำ ฝน และเลนส์ใช้ค่าเดียวกัน |
+
+แผนที่ตั้งค่าเริ่มต้นได้ด้วย `weather` และ `daytime` หากไม่ระบุจะใช้ `partly-cloudy` และสายของกลางฤดูร้อน Alps Valley ใช้ `clear` และสายของกลางฤดูหนาว การแข่งใช้ค่าของแผนที่เสมอ [weatherForFlight](../../src/content/maps/index.ts) ให้ค่าที่ภารกิจส่งมามาก่อนค่าของแผนที่
 
 ```ts
-const clearing = { initial: 'rain', changes: [{ at: 20, to: 'sunny', duration: 10 }] } as const
+const clearing = { initial: 'rain', changes: [{ at: 20, to: 'partly-cloudy', duration: 10 }] } as const
 ```
+
+บนแผนที่ระดับน้ำทะเล ฐานเมฆอยู่ที่ 1.1–1.8 กม. เมื่อกล้องอยู่ในเมฆ กระจกจะมีเม็ดน้ำละเอียดเกาะ และแห้งในราว 2 วินาทีหลังออกจากเมฆ (`cloudWater` ใน [rainConfig.ts](../../src/render/weather/rainConfig.ts)) ปิดได้ที่ "หยดน้ำบนจอ" เมฆมีผลต่อภาพเท่านั้น ไม่บังเรดาร์ มิสไซล์ หรือสายตาของบอท
+
+### แสงและโทนภาพ
+
+แสงทุกอย่างในฉากเดินตามสูตรของ `example/Strata-Weather.html`
+
+- **โทนภาพ** ใช้ tone curve ของตัวอย่าง ไม่ใช่ ACES ของ Three.js ซึ่งทำให้ฟ้าซีด โรงเก็บเครื่องบินและหน้าพรีวิวยังใช้ ACES
+- **แสงบนพื้น** `uSunTint` ตามสีดวงอาทิตย์ และ `uSkyTint` ตามสีขอบฟ้า ค่า 1 คือเที่ยงวันฟ้าใส แต่ละแผนที่คูณค่านี้กับแสงฐานของตัวเอง
+- **เงา** เงาเมฆมาจาก `cloudLight` และเงาภูเขาจาก `landLight` ใน [cloudLight.ts](../../src/render/weather/cloudLight.ts) Crimson Canyon และ Alps Valley คำนวณเงาภูเขาไว้ล่วงหน้าเอง
+- **หมอกตามระยะ** ชั้นเมฆวาดให้ทุกแผนที่ (`overlayShader`) shader ของแผนที่วาดหมอกเองเฉพาะตอนปิดเมฆ พื้นที่ไกลเกินครึ่งของระยะมองจะค่อย ๆ กลืนกับท้องฟ้าและเมฆ
+- **เครื่องบิน** โลหะสะท้อนสีท้องฟ้าปัจจุบัน ([skyEnvironment.ts](../../src/render/aircraft/skyEnvironment.ts))
+
+จุดที่ตั้งใจให้ต่างจากตัวอย่าง: กลางคืนแสงจันทร์สว่างกว่า หมอกทึบสีเทากว่าเพื่อให้อ่าน HUD ออก และหินแดงใน Crimson Canyon ลดความจัดของสีตอนพระอาทิตย์ตก
+
+### คุณภาพและต้นทุน
+
+Settings → Graphics → **เมฆและหมอก** "ปิด" จะวาดเมฆเป็นแผ่นเรียบกับหมอกธรรมดา ตารางนี้เป็นเวลา GPU ต่อเฟรมทั้งภาพ วัดเมื่อ 2026-12-25 บน Apple M3 Pro ที่ 2160 × 1215 แผนที่ Sea & Islands ระบบเดิมใช้ 6.4–7.2 ms
+
+| เมฆและหมอก | มีเมฆบางส่วน | อยู่ในเมฆครึ้ม |
+|---|---|---|
+| ปิด | 8.0 ms | 7.8 ms |
+| ต่ำ (ชุด Medium) | 8.7 ms | 9.2 ms |
+| กลาง (ชุด High ค่าเริ่มต้น) | 9.8 ms | 10.9 ms |
+| สูง (ชุด Ultra) | 12.6 ms | 15.3 ms |
+| สูงสุด | 18.4 ms | 24.5 ms |
+
+### จุดต่อสำหรับหน้า Dev
+
+ยังไม่มีหน้าปรับค่าขั้นสูง แต่เตรียมจุดต่อไว้แล้วใน [tuning.ts](../../src/game/weather/tuning.ts) `weatherControls` และ `lookControls` บอกชื่อ ช่วงค่า และกลุ่มของทุกตัวเลื่อน หน้า Dev เพียงเขียนค่าลง `FlightSession.weatherTuning` แล้วเรียก `session.invalidate()` ฉากจะอ่านค่าในเฟรมถัดไป ค่าที่เกินช่วงถูกตัดให้อยู่ในช่วง
+
+### ผลต่อส่วนอื่น
 
 [คลื่น](../../src/render/water/waves.ts) ปรับความสูง ความเร็ว และลมตามอากาศ [ทิศลม](../../src/render/weather/wind.ts) ใช้ร่วมกับฝนและผิวน้ำ ระดับสัมผัสน้ำของเครื่องบินยังอิงผิวน้ำในแบบจำลอง ความชื้นมีผลต่อ [ไอควบแน่น](../vapor-overhaul-plan.md) ปรับฝน หยดน้ำ แสงแฟลร์ และเอฟเฟกต์น้ำแยกกันได้ใน Settings → Graphics

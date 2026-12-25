@@ -8,10 +8,12 @@ export interface AlpsScene {
   readonly group: Group
   /** Rebakes the sunlight when the bake size changes. Call once before the first frame. */
   setQuality(quality: AlpsQuality): void
+  /** Points the light (`towards` it, unit length) and bakes the shadows it casts. */
+  setSun(towards: Vector3): void
   /** Picks the terrain patches for `camera`; call every frame after it moves. `dt`: simulation seconds. */
   update(camera: PerspectiveCamera, dt: number): void
   dispose(): void
 }
 export const ALPS_QUALITY: Record<AlpsQuality, { lodRange: number; trees: number; treeStep: number; water: number; detail: 0 | 1; light: number }>
-/** `weather`: the flight's shared uniforms, for the water and the sky. `sun`: towards the sun. */
-export function createAlpsScene(renderer: WebGLRenderer, world: AlpsWorld, art: AlpsArt, options: { weather: FlightWeather['uniforms']; sun: Vector3 }): AlpsScene
+/** `weather`: the flight's shared uniforms, for the water and the light. Call `setSun` before the first frame. */
+export function createAlpsScene(renderer: WebGLRenderer, world: AlpsWorld, art: AlpsArt, options: { weather: FlightWeather['uniforms'] }): AlpsScene

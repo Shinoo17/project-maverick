@@ -1,12 +1,12 @@
 /*
-Alps Valley in the flight scene. Clear weather only for now: no clouds, haze or rain, so unlike
-the other maps it does not mount RangeAtmosphere. The jet keeps the shared daylight, turned to
-this map's morning sun.
+Alps Valley in the flight scene. The sky, lights and weather are the shared ones (RangeAtmosphere);
+the land draws no haze of its own, so the cloud layer lays it on (overlayShader in weather/clouds/glsl.ts).
 */
 import { use, useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import type { Group, PerspectiveCamera } from 'three'
 import { loadAlps, type AlpsWorld } from '../../../content/maps/alpsWorld'
+import { RangeAtmosphere } from '../../range/TrainingRange'
 import type { FlightWeather } from '../../weather/FlightWeather'
 import { createAlpsArt, type AlpsArt } from './alpsArt'
 import { createAlpsScene, type AlpsScene } from './alpsScene'
@@ -31,9 +31,10 @@ export function AlpsValley({ weather }: { weather: FlightWeather }) {
 
   // Built in the effect, not memoised: the baked sunlight would not survive StrictMode's extra cleanup.
   useEffect(() => {
-    const alps = scene.current = createAlpsScene(gl, world, art, { weather: weather.uniforms, sun: weather.sun })
+    const alps = scene.current = createAlpsScene(gl, world, art, { weather: weather.uniforms })
     root.current!.add(alps.group)
-    return () => { alps.group.removeFromParent(); alps.dispose(); scene.current = null }
+    const unfollow = weather.followSun(alps.setSun)
+    return () => { unfollow(); alps.group.removeFromParent(); alps.dispose(); scene.current = null }
   }, [gl, world, art, weather])
   useEffect(() => { scene.current?.setQuality(quality); invalidate() }, [quality, gl, world, art, weather, invalidate])
   useEffect(() => {
@@ -48,10 +49,7 @@ export function AlpsValley({ weather }: { weather: FlightWeather }) {
     clock.current = now
   }, .5)
   return <>
-    {/* A plain colour, which the vapor composite needs; the sky is drawn over it. */}
-    <color attach="background" args={['#8fa8c4']} />
-    <primitive object={weather.ambient} />
-    <primitive object={weather.light} />
+    <RangeAtmosphere weather={weather} />
     <group ref={root} dispose={null} />
   </>
 }

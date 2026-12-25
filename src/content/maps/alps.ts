@@ -7,5 +7,6 @@ export const alps: MapDefinition = {
   name: { en: 'Alps Valley', th: 'หุบเขาแอลป์' },
   info: { en: '36 × 36 km · mountain valleys · three lakes · bridges to fly under', th: '36 × 36 กม. · หุบเขาสูง · ทะเลสาบ 3 แห่ง · สะพานให้บินลอด' },
   flight: { scene: 'alps' },
-  world: { alps: true, clearSky: true },
+  weather: 'clear', daytime: { day: 'winter', time: 'morning' },
+  world: { alps: true },
 }

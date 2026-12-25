@@ -4,12 +4,14 @@ import { SUN_POSITION } from '../weather/sun'
 import type { WaterMap } from '../../game/flight/water'
 import { oceanSize } from './OceanSim'
 
-/** Towards the sun, below the surface. Refraction pulls it closer to the zenith. */
-export const sunBelow = (() => {
-  const sun = new Vector3(...SUN_POSITION).normalize()
+/** Towards the sun, below the surface. Refraction pulls it closer to the zenith. One flight at a time
+ * looks through the water, so the passes share this vector; `sinkSun` keeps it on the time of day. */
+export const sunBelow = new Vector3()
+export function sinkSun(sun: Vector3) {
   const x = sun.x / 1.333, z = sun.z / 1.333
-  return new Vector3(x, Math.sqrt(1 - x * x - z * z), z)
-})()
+  sunBelow.set(x, Math.sqrt(1 - x * x - z * z), z)
+}
+sinkSun(new Vector3(...SUN_POSITION).normalize())
 
 const waters = {
   // Colour scattered back by the water, loss per metre along a view ray, loss of daylight per metre of depth.
@@ -25,7 +27,7 @@ const waters = {
 export function mediumUniforms() {
   return {
     uBody: { value: new Vector3() }, uExtinction: { value: new Vector3() }, uDaylight: { value: new Vector3() },
-    uSunBelow: { value: sunBelow }, uSun: { value: new Vector3(...SUN_POSITION).normalize() },
+    uSunBelow: { value: sunBelow },
     /** Share of the long swell, as in basin.ts. */
     uSwell: { value: 1 },
   }
@@ -43,14 +45,15 @@ export function setMedium(u: ReturnType<typeof mediumUniforms>, map: WaterMap, a
 /** Brightness of the sky and the sun over the water, from the weather. */
 export function daylight(weather: Record<string, IUniform>) {
   const light = weather.uLight.value as number, sun = weather.uSunlight.value as number
-  return { sky: light ** .42 * MathUtils.lerp(.78, 1, sun) + .5 * (weather.uFlash.value as number), sun: sun * light }
+  const day = weather.uDay.value as number
+  return { sky: day * light ** .42 * MathUtils.lerp(.78, 1, sun) + .5 * (weather.uFlash.value as number), sun: day * sun * light }
 }
 
 export const mediumShader = /* glsl */ `
 uniform vec3 uBody, uExtinction, uDaylight, uSunBelow;
-uniform float uLight, uSunlight, uFlash, uCover;
+uniform float uLight, uSunlight, uFlash, uCover, uDay;
 // Eyes and cameras open up in the dark, so a storm keeps more light down here than its share.
-float skyLevel() { return pow(uLight,.42)*mix(.78,1.,uSunlight) + .5*uFlash; }
+float skyLevel() { return uDay*pow(uLight,.42)*mix(.78,1.,uSunlight) + .5*uFlash; }
 vec3 bodyColor() {
   // A closed cloud deck takes the colour out of the water, as it does from above.
   float grey = dot(uBody,vec3(.25,.5,.25));
@@ -104,9 +107,9 @@ vec2 undersideSlope(vec2 p, float footprint) {
 vec3 skyAbove(vec3 T, float rough) {
   float e = max(T.y,0.);
   vec3 sky = mix(uHaze,zenith,1.-exp(-e*4.6));
-  sky = mix(sky,vec3(.52,.6,.68)*(.3+.7*uLight),.55*uCover);
+  sky = mix(sky,vec3(.52,.6,.68)*(.3+.7*uLight)*uDay,.55*uCover);
   float mu = max(0.,dot(T,uSun));
-  return sky + uSunlight*vec3(1.,.93,.78)*(9.*pow(mu,mix(900.,120.,rough))+.9*pow(mu,14.));
+  return sky + uDay*uSunlight*vec3(1.,.93,.78)*(9.*pow(mu,mix(900.,120.,rough))+.9*pow(mu,14.));
 }
 vec3 underside(vec3 eye, vec3 dir, float range, float pixel) {
   vec2 p = eye.xz + dir.xz*range;

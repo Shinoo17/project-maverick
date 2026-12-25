@@ -1,0 +1,59 @@
+/*
+The day of the year and the time of day, as presets. The sun's place comes from both.
+
+The maps light their ground from the north-east. That is where the sun stands on a mid-morning
+in the southern hemisphere: midsummer gives the light of Saltwind, Sea & Islands and Crimson
+Canyon (62° up), and midwinter gives Alps Valley's (27° up). So one latitude serves every map,
+and each map's own light is one of the presets.
+*/
+export const dayPresets = ['summer', 'equinox', 'winter'] as const
+export type DayPreset = typeof dayPresets[number]
+/** 'aurora' is the same hour as 'night', with the northern lights. */
+export const timePresets = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'aurora'] as const
+export type TimePreset = typeof timePresets[number]
+
+export interface DayTime { readonly day: DayPreset; readonly time: TimePreset }
+
+export interface SunPlace {
+  /** Local solar time, 0–24. */
+  hour: number
+  /** Degrees above the horizon; negative at night. */
+  elevation: number
+  /** Unit vector towards the sun: +X north, +Y up, +Z east. */
+  direction: readonly [x: number, y: number, z: number]
+}
+
+const latitude = 33 * Math.PI / 180
+const tilt: Record<DayPreset, number> = { summer: 23.4, equinox: 0, winter: -23.4 }
+const declination = (day: DayPreset) => tilt[day] * Math.PI / 180
+
+/** Hours from noon to sunset. */
+export const halfDay = (day: DayPreset) => Math.acos(-Math.tan(latitude) * Math.tan(declination(day))) * 12 / Math.PI
+
+/** Dawn, sunset and dusk follow the length of the day, so they look the same in every season. */
+export function hourOf({ day, time }: DayTime) {
+  const half = halfDay(day)
+  switch (time) {
+    case 'dawn': return 12 - half + .4
+    case 'morning': return 10.25
+    case 'noon': return 12
+    case 'afternoon': return 12 + half * .62
+    case 'sunset': return 12 + half - .28
+    case 'dusk': return 12 + half + .62
+    default: return 23
+  }
+}
+
+export function sunAt(when: DayTime): SunPlace {
+  const hour = hourOf(when), angle = (hour - 12) * Math.PI / 12, d = declination(when.day)
+  const x = Math.sin(d) * -Math.cos(latitude) + Math.cos(d) * Math.cos(angle) * Math.sin(latitude)
+  const y = Math.sin(d) * Math.sin(latitude) + Math.cos(d) * Math.cos(angle) * Math.cos(latitude)
+  const z = -Math.cos(d) * Math.sin(angle)
+  return { hour, elevation: Math.asin(y) * 180 / Math.PI, direction: [x, y, z] }
+}
+
+/** 'HH:MM' for the menu. */
+export function clockText(hour: number) {
+  const minutes = Math.round(hour * 60) % 1440
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+}

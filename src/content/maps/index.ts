@@ -1,6 +1,7 @@
 import { alps } from './alps'
 import { crimson } from './crimson'
-import type { WeatherConfig } from '../../game/weather/WeatherSystem'
+import type { DayTime } from '../../game/weather/daytime'
+import type { WeatherConfig, WeatherKind } from '../../game/weather/WeatherSystem'
 import type { PveModeId } from '../pve/modes'
 import { flatRange } from './flatRange'
 import { islands } from './islands'
@@ -17,6 +18,9 @@ can show it with a reason. A map is listed on PVE Setup when `pveModes` is not e
 in the flight page's map picker when it declares `flight`.
 */
 export type { DevGridPalette, FlightSceneSpec, MapDefinition, MapStatus } from './types'
+
+/** The weather over a map that names none. */
+export const defaultWeather: WeatherKind = 'partly-cloudy'
 
 export const maps: readonly MapDefinition[] = [
   // PVE maps (docs/game-design/20-game-shell.md, mockup 3b).
@@ -50,7 +54,12 @@ export function getMap(id: string): MapDefinition {
 
 /** Accepts a mission definition or a training setup. An explicit forecast wins over the map. */
 export function weatherForFlight({ mapId, weather }: { mapId: string; weather?: WeatherConfig }): WeatherConfig {
-  return weather ?? getMap(mapId).weather ?? 'sunny'
+  return weather ?? getMap(mapId).weather ?? defaultWeather
+}
+
+/** The day and time a map's light was made in. A flight that names neither uses exactly that light. */
+export function mapDayTime(mapId: string): DayTime {
+  return getMap(mapId).daytime ?? { day: 'summer', time: 'morning' }
 }
 
 /** A PVE match can start only on a ready map that declares the chosen mode. */

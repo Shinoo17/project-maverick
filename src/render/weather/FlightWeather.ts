@@ -2,42 +2,70 @@ import { transmissionUniforms } from '../water/transmission'
 import { WeatherWaves } from '../water/waves'
 import { rippleUniforms } from '../water/ripples'
 import { SUN_POSITION } from './sun'
+import { sinkSun } from '../water/medium'
 import { causticTexture } from '../water/shallows'
-import { Color, DirectionalLight, FogExp2, HemisphereLight, MathUtils, Vector3, type PerspectiveCamera } from 'three'
-import { WeatherSystem, type WeatherConfig } from '../../game/weather/WeatherSystem'
+import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera } from 'three'
+import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
+import { sunAt, type DayTime } from '../../game/weather/daytime'
+import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
 import { flatRangeAtmosphere } from '../vapor/atmosphere'
+import { WeatherLayer } from './clouds/WeatherLayer'
 import { lensUniforms } from './lens'
+import { mapLight, type MapLight } from './mapAir'
 import { RainGlass } from './RainGlass'
-import { rainParameters } from './rainConfig'
+import { cloudWater, rainParameters } from './rainConfig'
 import { createRain } from './rain'
+import { SkyLight } from './sky'
+import { windToward } from './wind'
 
 export { SUN_POSITION }
-const clearHaze = new Color('#c4d4de'), cloudHaze = new Color('#a9b6c1')
-const rainHaze = new Color('#8194a3'), stormHaze = new Color('#565f69')
-const clearSky = new Color('#2366ac'), cloudSky = new Color('#788999')
-const stormSky = new Color('#27384e')
 
-/** Shared by both map types, the ground shader and the final scene composite. */
+const { smoothstep } = MathUtils
+const nightFloor = new Vector3(.045, .075, .125)
+
+/** Shared by every map: the sky, the lights, the ground shaders and the final scene composite. */
 export class FlightWeather {
   readonly air = { ...flatRangeAtmosphere }
-  readonly fog = new FogExp2(clearHaze, .00016)
+  readonly fog = new FogExp2('#c4d4de', .00016)
   readonly ambient = new HemisphereLight('#dce9f7', '#857761', 1.5)
   readonly light = new DirectionalLight('#fff3e0', 3.1)
+  private readonly ambientColor = this.ambient.color.clone()
+  private readonly groundColor = this.ambient.groundColor.clone()
+  private readonly lightColor = this.light.color.clone()
   readonly rain = createRain()
   readonly lens = lensUniforms()
   readonly glass = new RainGlass()
   readonly waves = new WeatherWaves()
   readonly ripples = rippleUniforms()
   readonly transmission = transmissionUniforms()
+  readonly sky = new SkyLight()
+  /** Clouds, fog, snow, lightning, aurora: everything drawn as a volume. */
+  readonly layer: WeatherLayer
   private readonly caustics = causticTexture()
+  private readonly noShade = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat)
   readonly uniforms = {
     ...this.waves.uniforms, ...this.ripples, ...this.transmission, uCaustics: { value: this.caustics },
-    uLinearSky: this.glass.linearSky, uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
-    uSeconds: { value: 0 }, uCover: { value: 0 },
+    uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
+    uSeconds: { value: 0 }, uCover: { value: 0 }, uCumulus: { value: 0 },
     uLight: { value: 1 }, uSunlight: { value: 1 }, uFlash: { value: 0 },
-    zenith: { value: clearSky.clone() },
+    zenith: { value: new Color() },
+    /** Towards the light that casts shadows (the moon at night), and towards the disc in the sky. */
+    uSun: { value: this.sky.key }, uDisc: { value: new Vector3(0, 1, 0) },
+    uSunTint: { value: this.sky.sunTint }, uSkyTint: { value: this.sky.skyTint }, uAirTint: { value: this.sky.airTint },
+    /** Brightness of the day for the underwater view, 0–1. */
+    uDay: { value: 1 },
+    heightTex: { value: null as DataTexture | null }, heightSpan: { value: 1 },
+    uCloudShade: { value: this.noShade as DataTexture | WeatherLayer['shade']['texture'] }, uShadeFrame: { value: new Vector4() },
+    /** 1 while the sky draws its flat cloud sheet instead of the volume. */
+    uSheet: { value: 1 },
   }
+  /** Day and time chosen for this flight; undefined = the light the map was made in. */
+  when?: DayTime
+  /** Single values on top of the preset, for the future Dev page. */
+  tuning?: WeatherTuning
+  /** Cloud on the glass, 0–1: follows the cloud around the aircraft with a short lag. */
+  mist = 0
   private system = new WeatherSystem()
   private config?: WeatherConfig
   private start = 0
@@ -45,19 +73,66 @@ export class FlightWeather {
   private speed = 0
   /** Rain drift towards the right of the view, m/s. */
   private crossWind = 0
+  private sunKey = ''
+  private readonly followers = new Set<(key: Vector3) => void>()
 
-  /** Towards the sun, unit length. */
-  readonly sun: Vector3
+  /** Towards the sun, unit length. Below the horizon at night. */
+  readonly sun = new Vector3()
 
-  constructor(private readonly clearDensity = .00016, sun: readonly [number, number, number] = SUN_POSITION) {
-    this.sun = new Vector3(...sun).normalize()
-    this.uniforms.uDensity.value = this.fog.density = clearDensity
-    this.light.position.set(...sun)
+  constructor(private readonly map: MapLight = mapLight()) {
+    this.noShade.needsUpdate = true
+    this.layer = new WeatherLayer(map)
+    // One object each: the layer loads the map's heights, and the ground shaders read them.
+    Object.assign(this.uniforms, { heightTex: this.layer.uniforms.heightTex, heightSpan: this.layer.uniforms.heightSpan })
+    this.uniforms.uDensity.value = this.fog.density = map.clearDensity
+    this.placeSun()
+  }
+
+  /**
+  Calls back with the direction towards the light, now and whenever the time of day changes. For
+  what a map bakes from it: shadows on the ground, mirrors that follow the sun. Returns the undo.
+  */
+  followSun(follower: (key: Vector3) => void) {
+    this.followers.add(follower)
+    follower(this.sky.key)
+    return () => { this.followers.delete(follower) }
+  }
+
+  private readonly mirror = { zenith: new Vector3(), horizon: new Vector3(), ground: new Vector3() }
+  /** The sky and ground as the airframe's metal reflects them. */
+  reflection() {
+    const { sky, mirror } = this, { zenith, horizon, ground } = mirror, { cover } = sky
+    // A closed deck hangs as a bright grey sheet over the jet. The jet keeps an outline on the darkest night.
+    zenith.copy(sky.zenith).lerp(horizon.copy(sky.horizon).multiplyScalar(.8), .75 * cover).add(nightFloor)
+    horizon.copy(sky.horizon).multiplyScalar(.75).add(nightFloor)
+    ground.set(.235, .184, .12).multiply(sky.airTint)
+    return mirror
+  }
+
+  private placeSun() {
+    const { when, tuning } = this, place = tuning?.sun
+    const key = place ? `${place.elevation}/${place.azimuth}` : when ? `${when.day}/${when.time}` : ''
+    if (key === this.sunKey && this.sun.lengthSq()) return
+    this.sunKey = key
+    if (place) {
+      const e = MathUtils.degToRad(place.elevation), a = MathUtils.degToRad(place.azimuth)
+      this.sun.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e))
+    } else this.sun.set(...(when ? sunAt(when).direction : this.map.sun)).normalize()
+    this.sky.update(tunedWeather(this.system.sample(0)), tunedLook(tuning), this.sun, 0)
+    const { uDisc } = this.uniforms
+    // The glint on water stays under the disc, also when the disc is lower than any shadow.
+    uDisc.value.copy(this.sun.y > -.07 ? this.sun : this.sky.key)
+    uDisc.value.y = Math.max(.015, uDisc.value.y)
+    sinkSun(uDisc.value)
+    this.light.position.copy(this.sky.key).multiplyScalar(600)
+    this.layer.cut()
+    for (const follower of this.followers) follower(this.sky.key)
   }
 
   update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean, spray = 0, coverage?: number) {
     // Training may select a new forecast while paused, partway through a flight.
     if (config !== this.config) {
+      if (this.config) this.layer.cut()
       this.config = config
       this.system = new WeatherSystem(config)
       this.start = clock
@@ -66,44 +141,71 @@ export class FlightWeather {
       this.start = this.last = 0
       this.glass.dispose()
       this.speed = velocity.length()
-      this.crossWind = 0
+      this.crossWind = this.mist = 0
       const u = this.rain.material.uniforms
       u.uTravel.value = u.uFallT.value = u.uWindT.value = 0
     }
+    this.placeSun()
     const dt = Math.max(0, clock - this.last)
     this.last = clock
-    const conditions = this.system.sample(clock - this.start)
-    const { cover, rain: amount, storm } = conditions
-    // Preserve the range's lighting curve separately from rainny's shared intensity.
-    const rain = .58 * amount + .42 * storm
-    this.air.humidity = flatRangeAtmosphere.humidity + .065 * cover + .075 * rain
-    // Single soft pulses in the cloud deck, deterministic on restart.
-    const pulse = Math.abs((clock + 3) % 11 - 5.5)
-    const flash = reducedMotion ? 0 : storm * (1 - MathUtils.smoothstep(pulse, 0, .36))
-    const sunlight = 1 - MathUtils.smoothstep(cover, .1, .78)
-    const light = 1 - .26 * cover - .38 * rain - .14 * storm + .42 * flash
-    this.light.intensity = 3.1 * (.9 * sunlight + .1 * light)
-    this.ambient.intensity = 1.5 * (light + .4 * cover + .3 * flash)
-    this.fog.color.copy(clearHaze).lerp(cloudHaze, cover).lerp(rainHaze, rain).lerp(stormHaze, storm).multiplyScalar(1 + flash)
-    this.fog.density = this.clearDensity + .000045 * cover + .00023 * rain + .00022 * storm
+    const { map, sky, layer } = this, look = tunedLook(this.tuning)
+    const preset = tunedWeather(this.system.sample(clock - this.start), this.tuning)
+    const weather: WeatherState = { ...preset, base: Math.max(map.floor + 350, map.cloudBase(preset.base)) }
+    const height = camera.position.y
+    sky.update(weather, look, this.sun, height / 1000)
+    this.speed += (velocity.length() - this.speed) * Math.min(1, dt * 1.5)
+
+    layer.update({
+      weather, look, light: sky, toSun: this.sun, wind: windToward, clock, dt, reset, camera, velocity,
+      quality: graphics.clouds, flakes: graphics.rain, aurora: this.when?.time === 'aurora', reducedMotion,
+    })
+    const cloudy = layer.active, inside = smoothstep(layer.inCloud, .02, .4)
+    this.mist += (inside - this.mist) * Math.min(1, dt * (inside > this.mist ? 1.6 : 1.1))
+
+    // Rain and storm as the glass, the streaks and the sea know them. Dry above the clouds.
+    const falling = precipitation(weather), wet = Math.min(1, falling.rain / .6)
+    const storm = Math.min(wet, weather.storm)
+    const under = 1 - smoothstep(height, weather.base, weather.base + .66 * weather.thick)
+    const amount = wet * under, gust = storm * under
+    this.air.humidity = flatRangeAtmosphere.humidity + .065 * sky.cover + .075 * (.58 * amount + .42 * gust)
+
+    const flash = Math.min(1, layer.uniforms.spark.value / 2.4)
+    // Inside a cloud the light comes from all around.
+    const sunHere = sky.sunlightHere * (1 - .55 * (cloudy ? this.mist : 0))
+    this.light.intensity = 3.5 * (.9 * sunHere + .1)
+    this.light.color.copy(this.lightColor); tint(this.light.color, sky.sunTint)
+    this.ambient.intensity = 1.15 * (1 + .4 * (1 - sunHere) + .3 * flash)
+    this.ambient.color.copy(this.ambientColor); tint(this.ambient.color, sky.skyTint)
+    this.ambient.groundColor.copy(this.groundColor); tint(this.ambient.groundColor, sky.airTint)
+    this.fog.color.setRGB(sky.horizon.x, sky.horizon.y, sky.horizon.z).multiplyScalar(1 + .8 * flash)
+    // Far ground fades to about 2% at the visibility. Fog banks have their own volume.
+    const haze = 1.98 / (weather.visibility * 1000) * (cloudy ? 1 - .6 * weather.bank : 1)
+    const flat = map.clearDensity && Math.hypot(map.clearDensity, .85 * haze)
+    // The cloud layer draws the air over everything solid. What is transparent comes after it, with
+    // about the same haze at 5 km: `aerial` in clouds/glsl.ts, in a form three's fog knows.
+    const thickness = MathUtils.lerp(2.13 / weather.visibility, .022, weather.bank) + weather.fog * .00054 * (1 - weather.bank) + weather.humidity * .00006
+    layer.airDensity = Math.sqrt(5 * thickness) / 5000
+    this.fog.density = cloudy ? 0 : flat
     const u = this.uniforms
     u.uDensity.value = this.fog.density
-    u.zenith.value.copy(clearSky).lerp(cloudSky, cover).lerp(stormSky, rain)
-    u.uCover.value = cover
+    u.zenith.value.setRGB(sky.zenith.x, sky.zenith.y, sky.zenith.z)
+    u.uCover.value = sky.cover
+    u.uCumulus.value = sky.cumulus
+    u.uSheet.value = cloudy ? 0 : 1
+    u.uDay.value = Math.max(.05, sky.day)
     // A sunken camera draws no landscape, so there is room for real waves on the surface above it.
-    this.waves.update(conditions, dt, reset, graphics.waterEffects === 'high' || camera.position.y - this.uniforms.uWaterLevel.value < -.6)
-    u.uLight.value = light
+    this.waves.update({ cover: sky.cover, rain: wet, storm, wind: weather.wind }, dt, reset, graphics.waterEffects === 'high' || camera.position.y - this.uniforms.uWaterLevel.value < -.6)
+    u.uLight.value = sky.light + .42 * flash
     u.uFlash.value = flash
-    u.uSunlight.value = sunlight
+    u.uSunlight.value = sky.sunlight
     u.uSeconds.value = clock
 
     // example/rainny/js/World.js and main.js, driven by the flight clock.
-    this.speed += (velocity.length() - this.speed) * Math.min(1, dt * 1.5)
     const [rightX, , rightZ] = camera.matrixWorld.elements
-    const gust = 1 + .3 * Math.sin(clock * .23) + .2 * Math.sin(clock * .71 + 2)
-    this.crossWind += (this.waves.wind.across({ x: rightX, z: rightZ }) * gust - this.crossWind) * Math.min(1, dt * 2)
+    const breeze = 1 + .3 * Math.sin(clock * .23) + .2 * Math.sin(clock * .71 + 2)
+    this.crossWind += (this.waves.wind.across({ x: rightX, z: rightZ }) * breeze - this.crossWind) * Math.min(1, dt * 2)
     const streaks = this.rain
-    const frame = rainParameters(amount, amount > 0 ? storm / amount : 0, this.speed)
+    const frame = rainParameters(amount, amount > 0 ? gust / amount : 0, this.speed)
     const detail = graphics.rain === 'high' ? 1 : graphics.rain === 'low' ? .4 : 0
     streaks.geometry.instanceCount = Math.floor(frame.streaks * detail * (reducedMotion ? .45 : 1))
     streaks.visible = streaks.geometry.instanceCount > 0
@@ -113,26 +215,41 @@ export class FlightWeather {
     uniforms.uWindT.value += this.crossWind * dt
     uniforms.uVel.value.set(this.crossWind, -9, this.speed + .5)
     uniforms.uFlash.value = flash
+    uniforms.uDaylight.value = .16 + .84 * sky.day
     uniforms.uWeather.value = Math.pow(frame.weatherMix, .4)
     if (graphics.screenDrops) {
       const splashing = spray > amount && !this.glass.hasSurfaceWater && !coverage
-      const wet = splashing ? rainParameters(spray, 0, this.speed) : frame
-      this.glass.update(wet.options, wet.wetTarget, dt * (reducedMotion ? .35 : 1), flash, coverage)
+      // Cloud water shows until the rain is heavier than it.
+      const misty = cloudWater(this.mist, this.speed)
+      const water = splashing ? rainParameters(spray, 0, this.speed) : amount > .3 * this.mist ? frame : misty
+      this.glass.update(water.options, Math.max(water.wetTarget, misty.wetTarget), dt * (reducedMotion ? .35 : 1), flash, coverage, .1 + .9 * sky.day)
     }
     else this.glass.dispose()
 
     const uv = this.lens.sunUV.value.copy(this.sun).transformDirection(camera.matrixWorldInverse)
     // Full strength inside 3°, gone by 12°. Also reject off-screen suns at high zoom.
-    const alignment = MathUtils.smoothstep(-uv.z, .97815, .99863)
+    const alignment = smoothstep(-uv.z, .97815, .99863)
+    // What a closed deck lets through is glow, not a disc.
+    const shine = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12)
     this.lens.lensGhosts.value = graphics.lensFlare === 'high'
-    if (graphics.lensFlare !== 'off' && alignment > 0 && sunlight > 0) {
+    if (graphics.lensFlare !== 'off' && alignment > 0 && shine > 0) {
       uv.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)
       const edge = Math.min(uv.x, 1 - uv.x, uv.y, 1 - uv.y)
-      uv.z = sunlight * alignment * (reducedMotion ? .45 : 1) * MathUtils.smoothstep(edge, 0, .08)
+      uv.z = shine * alignment * (reducedMotion ? .45 : 1) * smoothstep(edge, 0, .08)
     } else uv.z = 0
   }
 
+  /** After the clouds' shadow map is drawn, before the ground reads it. */
+  applyShade() {
+    const { uCloudShade, uShadeFrame } = this.uniforms, { shaded, shade, shadeOrigin } = this.layer
+    uCloudShade.value = shaded ? shade.texture : this.noShade
+    uShadeFrame.value.set(shadeOrigin.x, shadeOrigin.y, this.map.floor, shaded ? 1 : 0)
+  }
+
   dispose() {
+    this.followers.clear()
+    this.layer.dispose()
+    this.noShade.dispose()
     this.waves.dispose()
     this.caustics.dispose()
     this.glass.dispose()
@@ -142,3 +259,5 @@ export class FlightWeather {
     this.ambient.dispose()
   }
 }
+
+function tint(color: Color, by: Vector3) { color.r *= by.x; color.g *= by.y; color.b *= by.z }

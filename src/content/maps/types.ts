@@ -1,3 +1,4 @@
+import type { DayTime } from '../../game/weather/daytime'
 import type { WeatherConfig } from '../../game/weather/WeatherSystem'
 import type { LocalizedText } from '../schemas'
 import type { PveModeId } from '../pve/modes'
@@ -41,13 +42,15 @@ export interface MapDefinition {
   pveModes: PveModeId[]
   /** Present when the flight page can fly this map. */
   flight?: FlightSceneSpec
+  /** The weather here unless the player or a mission picks another; `defaultWeather` without it. */
   weather?: WeatherConfig
+  /** The day and time the map's light was made in; a summer morning without it (`mapDayTime`). */
+  daytime?: DayTime
   /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
    * ceiling stays). `islands`: solid coastal terrain and a 20 km square. `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
    * courses (src/game/playground/course.ts) can be flown here. `alps`: Alps Valley's terrain and bridges are
-   * solid (alpsWorld.ts, loaded before the flight). `clearSky`: no clouds, haze or rain drawn yet, so the
-   * weather picker is hidden. */
-  world?: { crimson?: true; alps?: true; clearSky?: true; islands?: true; boundless?: boolean; canyon?: boolean; courses?: boolean
+   * solid (alpsWorld.ts, loaded before the flight). */
+  world?: { crimson?: true; alps?: true; islands?: true; boundless?: boolean; canyon?: boolean; courses?: boolean
     /** Where the arcade core can take off and land (src/game/arcadeCore/landing.ts). */
     airfield?: AirfieldSurface }
   /** Where match aircraft spawn (src/game/match/spawns.ts): each team's points, every one

@@ -1,3 +1,4 @@
+import { vignetteShader } from '../weather/grade'
 import { lensShader } from '../weather/lens'
 import { pressureCloudShader } from './cloudShader'
 import { exhaustShader } from '../exhaust/shaders'
@@ -15,7 +16,7 @@ precision highp sampler3D;
 uniform sampler2D sceneDepth;
 uniform sampler3D noiseTex;
 uniform mat4 inverseProjection, cameraWorld, worldToAircraft;
-uniform vec3 cameraLocal;
+uniform vec3 cameraLocal, sunWorld;
 uniform float densityGain, noiseGain, turbulence;
 varying vec2 vUv;
 
@@ -31,7 +32,7 @@ void viewRay(vec2 uv, float depth, out vec3 worldRay, out vec3 ray, out float su
   surfaceDistance = length(viewSurface.xyz / viewSurface.w) * length(localRay);
 }
 
-float forwardLightOf(vec3 worldRay) { return pow(max(0.0, dot(worldRay, normalize(vec3(100.0, 600.0, 300.0)))), 6.0); }
+float forwardLightOf(vec3 worldRay) { return pow(max(0.0, dot(worldRay, sunWorld)), 6.0); }
 
 ${pressureCloudShader}
 `
@@ -138,6 +139,8 @@ void main() {
 export const vaporFragment = /* glsl */ `
 ${bodyShader}
 uniform sampler2D sceneColor;
+// Daylight on white air: 1 on a clear midday.
+uniform vec3 airLight;
 // JetExhaust heat haze: signed UV offsets at half resolution (exhaust/heatHaze.ts).
 uniform sampler2D heatDistort;
 uniform bool heatOn;
@@ -155,6 +158,7 @@ vec4 filtered(sampler2D tex, vec2 uv, vec2 texel) {
 
 ${exhaustShader}
 ${lensShader}
+${vignetteShader}
 
 void main() {
   vec4 base = texture2D(sceneColor, vUv);
@@ -179,14 +183,16 @@ void main() {
     float totalOptical = vapor.a;
     transmission = exp(-min(totalOptical, 12.0));
     vec3 combinedLight = vapor.rgb / max(.00001, totalOptical);
-    color = illuminatedScene * transmission + combinedLight * (1.0 - transmission);
+    color = illuminatedScene * transmission + combinedLight * airLight * (1.0 - transmission);
   }
   if (mistOn) {
     // The transparent mist target already contains premultiplied light.
     vec4 mist = texture2D(mistTex, vUv);
-    color = color * (1.0 - mist.a) + mist.rgb;
+    color = color * (1.0 - mist.a) + mist.rgb * airLight;
     transmission *= 1.0 - mist.a;
   }
+  // A flight's own finish. The studios keep their backdrop even.
+  if (!solidBackground) color *= vignetteAt(vUv);
   gl_FragColor = vec4(color, base.a);
   #include <tonemapping_fragment>
   #ifdef TONE_MAPPING
