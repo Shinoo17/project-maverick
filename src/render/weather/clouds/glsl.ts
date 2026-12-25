@@ -2,7 +2,8 @@
 Shaders of the volumetric weather, ported from example/Strata-Weather.html. Lengths are in km here,
 unlike the rest of the game. Changed from the example: heights count from each map's own floor
 (`groundLow`), the ground comes from a height texture of the map, the shadows follow `key` (the sun,
-or the moon at night), and the sheet's names for the frame come from the flight.
+or the moon at night), and the sheet's names for the frame come from the flight. The high ice is soft
+patches, not fibres, and storm clouds are entered with short steps: both used to show as stripes.
 */
 
 /** Every uniform the passes share, and the functions they all use. */
@@ -220,19 +221,23 @@ void main(){
  float s0=(iceH-.26-eye.y)/dy,s1=(iceH+.26-eye.y)/dy;
  float i0=max(0.,min(s0,s1)),i1=min(limit,max(s0,s1));
  if(i1>i0&&cover>.025){
-  float icount=3.+detail;
   tc=(i0+i1)*.5;
-  for(int j=0;j<6;j++){
-   if(float(j)>=icount)break;
-   vec3 ip=eye+rd*mix(i0,i1,(float(j)+jitter)/icount);
-   vec2 p=ip.xz-windOff*1.85;
-   float y=(ip.y-iceH)*3.846;
-   float warp=textureLod(vol,vec3(p*.026,evo*.014+.26),.25).b;
-   vec3 w=vec3(p.x*.042+p.y*.021,p.y*.059+y*.018+warp*.15+p.x*.024,evo*.006+y*.061+warp*.074);
-   vec4 ci=textureLod(vol,w,0.);
-   ice+=smoothstep(.38,.74,ci.r+.3*(textureLod(vol,w*vec3(1.6,6.2,1.)+ci.b*.08,0.).b-.5))*(1.-y*y);
-  }
-  ice=(1.-exp(-ice*.29*(i1-i0)/icount))*sat(cover*2.)*(1.-smoothstep(27.,52.,tc))*(tc>terrain?gone:1.);
+  // Seen flat, one pixel covers kilometres of it: blur what the pixel cannot show. The patches would
+  // also squash into thin lines, so towards the horizon the ice becomes an even veil.
+  float iceLod=clamp(log2(max(1.,tc*2.*focal*cpx.y/max(.02,abs(dy))*4.)),0.,3.);
+  float even=1.-.8*smoothstep(.12,.6,abs(dy));
+  // Soft patches, about as long as they are wide, read once in the middle of the layer. The example
+  // stretches the noise into long fibres and sums it along the ray, which smears it further: over a
+  // storm that looks like brush strokes. Turned off the axes of the noise's lattice.
+  vec2 p=mat2(.84,.54,-.54,.84)*((eye+rd*tc).xz-windOff*1.85);
+  vec3 w=vec3(p.x*.042,evo*.006,p.y*.051);
+  vec4 warp=textureLod(vol,w*.62+vec3(.26,evo*.014,.1),iceLod);
+  w.xz+=(warp.bg-.5)*.035;
+  float patches=textureLod(vol,w,iceLod+.8).r+.24*(textureLod(vol,w*2.7,iceLod+2.).b-.5);
+  // The layer is thickest in its middle: the mean of 1 - y² over the part the ray crosses.
+  float y0=(eye.y+dy*i0-iceH)*3.846,y1=(eye.y+dy*i1-iceH)*3.846;
+  ice=mix(smoothstep(.32,.82,patches),.3,even)*max(0.,1.-(y0*y0+y0*y1+y1*y1)/3.);
+  ice=(1.-exp(-ice*.29*(i1-i0)))*sat(cover*2.)*(1.-smoothstep(27.,52.,tc))*(tc>terrain?gone:1.);
   iceLight=mix(haze,hzn*.58+sunRGB*.88,aerial(vec3(0.,iceH,0.),tc));
   if(dy<0.){sum=iceLight*ice;trans=1.-ice;moment=tc*ice;}
  }
@@ -242,6 +247,7 @@ void main(){
   float k=sat((span-3.)*.069)*.89;
   float n=min(steps,max(12.,span/(.021+.004*start)));
   float invN=1./n;
+  float clearT=start;bool thin=true;
   for(int j=0;j<160;j++){
    float i=float(j);
    if(i>=n||trans<.015)break;
@@ -256,25 +262,44 @@ void main(){
    float lod=clamp(log2(max(1.,footprint*8.6)),0.,2.4);
    float level=max(lod,smoothstep(16.,30.,t)*2.4);
    float den=field(p,level,t<30.);
-   if(den<.00015)continue;
+   if(den<.00015){thin=true;clearT=t;continue;}
+   // Storm cloud turns opaque within a few long steps, and its surface would show them as bands.
+   // Halve back to where it begins, and go on from there with four short steps in place of each,
+   // until little shows through. Calm weathers have no such walls of cloud.
+   bool opaque=den>.06&&ds>.1,split=opaque&&storm>.1&&trans>.12&&t<26.;
    // At low optical depth, refine density only. Reuse the same light estimate.
-   if(detail>.5&&den<.38&&ds>.045&&level<2.2){
+   if(!split&&detail>.5&&den<.38&&ds>.045&&level<2.2){
     vec3 halfStep=rd*(ds*.295);
     float a0=field(p-halfStep,level,true),a1=field(p+halfStep,level,true);
     float refine=(1.-smoothstep(.12,.38,den))*smoothstep(.045,.14,ds);
     den=mix(den,.44*den+.28*(a0+a1),refine);
    }
-   float opacity=(1.-exp(-den*ds*6.6))*(t>terrain?gone:1.);
-   vec3 source=mix(hzn*.46,sunRGB*.65+hzn*.5,sat((p.y-base)/thick));
-   if(detail>.5||t<18.){
-    // The light changes slowly along a ray, so one lookup between two samples serves both.
-    if(j-litAt>1){lit=lighting(p+rd*ds*.5,t,den,lod,mu);litAt=j;}
-    source=mix(lit,source,detail>.5?0.:smoothstep(12.,18.,t));
+   float from=t0,len=ds,parts=split?4.:1.;
+   if(split&&thin){
+    float a=clearT,b=t;
+    for(int i=0;i<5;i++){float m=.5*(a+b);if(field(eye+rd*m,level,t<30.)>.06)b=m;else a=m;}
+    from=b;len=t0+ds-b;
    }
-   float viewT=aerial(p,t);
-   source=mix(haze,source,viewT*(1.-smoothstep(37.,55.,t)));
-   sum+=trans*opacity*source;moment+=t*trans*opacity;
-   trans*=1.-opacity;
+   thin=!opaque;clearT=t;
+   for(float m=0.;m<parts;m++){
+    if(trans<.015)break;
+    float size=ds;
+    if(split){
+     size=len/parts;t=from+size*(m+.5);p=eye+rd*t;
+     den=field(p,level,t<30.);
+    }
+    float opacity=(1.-exp(-den*size*6.6))*(t>terrain?gone:1.);
+    vec3 source=mix(hzn*.46,sunRGB*.65+hzn*.5,sat((p.y-base)/thick));
+    if(detail>.5||t<18.){
+     // The light changes slowly along a ray, so one lookup between two samples serves both.
+     if(split?m==0.||m==2.:j-litAt>1){lit=lighting(p+rd*size*.5,t,den,lod,mu);litAt=j;}
+     source=mix(lit,source,detail>.5?0.:smoothstep(12.,18.,t));
+    }
+    float viewT=aerial(p,t);
+    source=mix(haze,source,viewT*(1.-smoothstep(37.,55.,t)));
+    sum+=trans*opacity*source;moment+=t*trans*opacity;
+    trans*=1.-opacity;
+   }
   }
  }
  if(dy>0.){sum+=trans*ice*iceLight;moment+=trans*tc*ice;trans*=1.-ice;}
