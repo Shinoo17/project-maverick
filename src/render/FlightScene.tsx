@@ -65,6 +65,7 @@ import type { RwrDriver } from '../features/flight/RwrScope'
 import { createRwrFrame } from './rwrFrame'
 import { canvasDpr, type GraphicsSettings } from './graphicsSettings'
 import type { AudioSettings } from './audio/audioSettings'
+import { measureFrame, placeStudioCamera, skyClock, tunnelFlight } from './studio/studioView'
 import { applyCoreTuning } from '../features/flight/coreTuning'
 import { matchSessionConfig } from '../features/flight/matchSession'
 import type { MatchState } from '../game/match/match'
@@ -108,6 +109,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const rigTick = useRef(-1)
   const waterPullback = useRef(0)
   const impactView = useRef<ReturnType<typeof impactEntry> | null>(null)
+  // The Studio's camera last frame: coming back to the flight's own, the rig starts afresh.
+  const studioCamera = useRef('game')
+  // The sky it drew last, to start another one at once.
+  const studioSky = useRef<readonly unknown[]>([])
   const previous = useRef<AircraftState | null>(null), current = useRef<AircraftState | null>(null)
   const wasRunning = useRef(false), fps = useRef({ frames: 0, since: -1 })
   // When the menu comes up after the player's death (simulation seconds): once the wreck is down, or at once off the map.
@@ -210,6 +215,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   useFrame(({ camera, size, viewport }, dt) => {
     const runtime = session.runtime
     if (!runtime || !group.current) return
+    const studio = session.studio
+    if (studio) measureFrame(studio, gl, dt)
     const rigReset = reset.current !== session.resetId
     const rig: CameraRig = diagnosticView || session.cameraRig === 'legacy' ? legacyRig : session.cameraRig === 'chase' ? chaseRig : arcadeRig
     // A camera switched in mid-flight starts from its own first frame.
@@ -231,6 +238,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
         // Refreshed per simulation tick, not per rendered frame, so the aim controller answers
         // the same at 30 fps as at 144.
         session.input.pose = live
+        if (session.studio?.command) return session.studio.command(tick, id, live)
         const target = previousWorld.current.aircraft.find(entity => entity.id === live.targeting.targetId)
         session.input.target = target ?? null
         // Mouse aim: the assist draws the aim once per rendered frame (below), like the hand moving
@@ -258,7 +266,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const state = current.current!
     const tick = runtime.snapshot().tick
     const rigDt = session.running ? Math.min(dt, .1) * session.timeScale : rigTick.current >= 0 ? Math.max(0, tick - rigTick.current) * WORLD_STEP : 0
-    updateRig(state, rigDt, rigReset)
+    const posed = studio?.tunnel ? tunnelFlight(state, studio.tunnel) : null
+    if (posed) updateRig(posed.state, Math.min(dt, .1), rigReset, posed.flight)
+    else updateRig(state, rigDt, rigReset)
     rigTick.current = tick
     const simClock = ((world.current?.tick ?? 0) - 1 + alpha) * WORLD_STEP
     // A match respawn, read from the snapshot (the event would only be drained below, a frame late):
@@ -315,7 +325,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     } else { releaseGunLock(gunLock); session.input.aimHeld = false }
     // Keep a skidding airframe visible even after it comes to rest.
     const hit = wreck?.water
-    group.current.visible = !wreck?.landed || wreck.skid || !!hit
+    group.current.visible = (!wreck?.landed || wreck.skid || !!hit) && (studio?.showAircraft ?? true)
     rig.baseFov = session.cameraFov; rig.snapFov = !session.running
     rig.gunZoom = session.running && firing.current && state.alive ? zoomOn(camera, world.current, state.targeting.targetId) : 0
     const aiming = session.preset === 'mouse' && session.input.aim.synced && state.alive
@@ -332,7 +342,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     if (rigReset || !state.alive) waterPullback.current = 0
     else waterPullback.current += (10 * spray - waterPullback.current) * (1 - Math.exp(-5 * rigDt))
     let submerged = false
-    if (hit) {
+    if (studio && studio.camera !== studioCamera.current) { studioCamera.current = studio.camera; rig.reset() }
+    if (studio && studio.camera !== 'game') {
+      session.input.waterLook = undefined
+      impactView.current = null
+      waterPullback.current = 0
+      underwater.clear()
+      placeStudioCamera(studio, camera as PerspectiveCamera, group.current, state, Math.min(dt, .1))
+    } else if (hit) {
       const lens = camera as PerspectiveCamera, jet = group.current.position
       // The shot counts heights from its own water, which a lake holds above sea level.
       lens.position.y -= hit.base; jet.y -= hit.base
@@ -359,8 +376,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
         camera.position.y = Math.max(waterLevel(state, camera.position.x, camera.position.z) + .85, camera.position.y)
       }
     }
+    if (studio) {
+      if (studio.camera === 'game') placeStudioCamera(studio, camera as PerspectiveCamera, group.current, state, 0)
+      studio.air = atmosphere.air
+      // The sky and the camera move on while the flight stands still.
+      if (!session.running) invalidate()
+    }
     const lab = session.vaporLab
-    if (lab) {
+    if (lab && !studio) {
       // Orbit the displayed aircraft while the runtime stays paused.
       const horizon = Math.cos(lab.elevation), lens = camera as PerspectiveCamera
       camera.position.set(-Math.cos(lab.yaw) * horizon, Math.sin(lab.elevation), Math.sin(lab.yaw) * horizon)
@@ -381,7 +404,11 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
     atmosphere.tuning = session.weatherTuning
-    atmosphere.update(weather, Math.max(0, simClock), rigReset, camera as PerspectiveCamera, pose.velocity, session.graphics, session.reducedMotion,
+    // The time slider moves the sun through the same sky: clouds and wind go on.
+    const skyNow = [atmosphere, weather, when]
+    const cut = !!studio && (skyNow[0] !== studioSky.current[0] || !studio.gradualSky && (weather !== studioSky.current[1] || when !== studioSky.current[2] && when?.hour === undefined))
+    studioSky.current = skyNow
+    atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)
     if (state.islands || state.canyon || state.crimson || state.alps) {

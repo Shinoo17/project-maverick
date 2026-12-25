@@ -6,9 +6,9 @@
    #/settings). The dialog is modal, so Settings must live inside it. */
 import { createRef, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { selectAircraft, selectCamera, selectControls, selectKeyboard, useSessionSettings } from '../../app/sessionStore'
-import { cameraModeOption, nextCameraSettings } from '../../game/camera/cameraSettings'
-import { actionForCode, type FlightAction } from '../../game/input/keyBindings'
+import { selectAircraft, useSessionSettings } from '../../app/sessionStore'
+import { cameraModeOption } from '../../game/camera/cameraSettings'
+import type { FlightAction } from '../../game/input/keyBindings'
 import { useReducedMotion, useUiScale } from '../menu/hooks'
 import { SettingsPanel } from '../settings/SettingsPanel'
 import { bindingNames } from '../settings/KeyPrompt'
@@ -20,13 +20,13 @@ import type { DayTime } from '../../game/weather/daytime'
 import { defaultFlightMapId, getMap, mapDayTime, weatherForFlight } from '../../content/maps'
 import { defaultBotSetup, type BotLoadout } from '../../game/bot/botSetup'
 import { FlightInput } from '../../game/input/FlightInput'
-import { MOUSE } from '../../game/control/config'
 import { FlightInstruments, FlightSystemStatus, type HudDriver } from './FlightInstruments'
 import type { AircraftState } from '../../game/state/WorldState'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { CameraRigId, FlightSession } from './session'
+import { takePointer, useFlightControls } from './useFlightControls'
 import { VaporLab } from './VaporLab'
 import { PlaygroundHud } from './PlaygroundHud'
 import { CourseHud } from './CourseHud'
@@ -57,20 +57,6 @@ import type { MatchConfig } from '../../game/match/config'
 import { getPveMode } from '../../content/pve/modes'
 import './flight.css'
 
-/*
-Takes the pointer with the system's pointer acceleration off where the browser can (raw counts,
-as example/flight-control's MouseInput asks): the same travel of the hand is then the same turn of
-the aim whether the hand moves fast or slowly, which is what makes a flick repeatable. A browser
-that does not know the option locks the ordinary way.
-*/
-function lockPointer(element: Element): Promise<void> | void {
-  const ask = (options?: { unadjustedMovement: boolean }) => (element.requestPointerLock as (options?: { unadjustedMovement: boolean }) => Promise<void> | void).call(element, options)
-  const request = ask({ unadjustedMovement: true })
-  return request?.catch((error: unknown) => {
-    if (error instanceof DOMException && error.name === 'NotSupportedError') return ask()
-    throw error
-  })
-}
 /** Simulation ticks the result banner stays up before Results (2 s). */
 const RESULTS_DELAY = 120
 /** "1v1", "2v2": aircraft per team. */
@@ -178,76 +164,14 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   // The launch button takes focus once it can be used, so Enter starts or resumes the flight.
   // It is disabled while loading, so the dialog's own first focus cannot land on it.
   useEffect(() => { if (ready && !running && (view === 'pause' || view === 'results')) launch.current?.focus({ preventScroll: true }) }, [ready, running, view])
-  useEffect(() => {
-    const keydown = (e: KeyboardEvent) => {
-      if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes((e.target as HTMLElement)?.tagName)) return
-      if (!session.running) return
-      if (e.code === 'Escape' || e.code === 'KeyP') { e.preventDefault(); pause(); return }
-      const bound = actionForCode(session.input.keyboard.bindings, e.code)
-      if (!bound) return
-      e.preventDefault()
-      if (bound.action === 'cameraCycle') { if (!e.repeat) { selectCamera(nextCameraSettings(session.camera)); setCameraChanged(true) }; return }
-      // G: Aim limited ↔ Aim free (example/flight-control). Saved with the mouse settings.
-      if (bound.action === 'aimLimit') { if (!e.repeat) selectControls({ aimLimit: session.input.mouse.aimLimit === 'limited' ? 'free' : 'limited' }); return }
-      // M: Mouse + Keyboard ↔ Keyboard only, in flight. Keyboard only lets the pointer go and keeps
-      // flying; Mouse + Keyboard takes the pointer (a key press is a user gesture) or pauses if refused.
-      if (bound.action === 'inputMode') { if (!e.repeat) switchPreset(session.preset === 'mouse' ? 'keyboard' : 'mouse'); return }
-      if ((bound.action === 'fireGun' || bound.action === 'fireMissile' || bound.action === 'countermeasure') && !e.repeat) refuseIfBlocked(bound.action)
-      session.input.press(e.code, e.repeat)
-    }
-    const switchPreset = (next: 'mouse' | 'keyboard') => {
-      session.preset = next
-      selectKeyboard({ preset: next })
-      if (next === 'keyboard') { if (document.pointerLockElement === surface.current) document.exitPointerLock(); return }
-      try { const request = surface.current ? lockPointer(surface.current) : undefined; request?.then(() => session.input.engage(), pause) } catch { pause() }
-    }
-    const keyup = (e: KeyboardEvent) => session.input.held.delete(e.code)
-    // The keyboard preset has no pointer lock, but free look still turns the camera with the mouse.
-    // A delta past MOUSE.maxEventDelta is a pointer-lock glitch, not the hand (as the example's MouseInput drops it): it would throw the aim tens of degrees.
-    const move = (e: MouseEvent) => {
-      if (!session.running || Math.abs(e.movementX) > MOUSE.maxEventDelta || Math.abs(e.movementY) > MOUSE.maxEventDelta) return
-      const enabled = session.preset === 'mouse' ? document.pointerLockElement === surface.current
-        : session.input.waterLook || session.input.holds('freeLook')
-      if (enabled) session.input.move(e.movementX, e.movementY)
-    }
-    // Only a press made while already locked fires: the click that takes the lock never does (doc 02).
-    const mousedown = (e: MouseEvent) => {
-      if (!session.running || document.pointerLockElement !== surface.current || session.preset !== 'mouse') return
-      if (e.button === 0) { session.input.mouseGun = true; refuseIfBlocked('fireGun') }
-      // Right button: launch the selected missile (weapon panel rules).
-      if (e.button === 2) { session.input.pressLaunch(); refuseIfBlocked('fireMissile') }
-    }
-    // The right button launches; it never opens the browser menu over the flight.
-    const menu = (e: MouseEvent) => { if (session.running) e.preventDefault() }
-    const mouseup = (e: MouseEvent) => { if (e.button === 0) session.input.mouseGun = false }
-    const lock = () => { session.input.clear(); if (!document.pointerLockElement && session.preset === 'mouse' && session.running) pause() }
-    const hidden = () => { if (document.hidden) pause() }
-    addEventListener('keydown', keydown); addEventListener('keyup', keyup); addEventListener('mousemove', move); addEventListener('blur', pause)
-    addEventListener('mousedown', mousedown); addEventListener('mouseup', mouseup); addEventListener('contextmenu', menu)
-    document.addEventListener('pointerlockchange', lock); document.addEventListener('visibilitychange', hidden)
-    return () => {
-      removeEventListener('keydown', keydown); removeEventListener('keyup', keyup); removeEventListener('mousemove', move); removeEventListener('blur', pause)
-      removeEventListener('mousedown', mousedown); removeEventListener('mouseup', mouseup); removeEventListener('contextmenu', menu)
-      document.removeEventListener('pointerlockchange', lock); document.removeEventListener('visibilitychange', hidden)
-      session.running = false; session.input.clear(); if (document.pointerLockElement === surface.current) document.exitPointerLock()
-    }
-  }, [pause, session, refuseIfBlocked])
+  const cameraCycled = useCallback(() => setCameraChanged(true), [])
+  useFlightControls({ session, surface, pause, refuse: refuseIfBlocked, onCameraCycle: cameraCycled })
   async function begin() {
     session.input.clear(); setPointerError(false)
     // Close the top-layer dialog before asking the browser to lock the scene.
     closeDialog()
     try {
-      if (session.preset === 'mouse') {
-        if (!surface.current?.requestPointerLock) throw new Error('Pointer lock unavailable')
-        await new Promise<void>((resolve, reject) => {
-          const cleanup = () => { document.removeEventListener('pointerlockchange', changed); document.removeEventListener('pointerlockerror', denied); clearTimeout(timeout) }
-          const changed = () => { if (document.pointerLockElement === surface.current) { cleanup(); resolve() } }
-          const denied = (reason?: unknown) => { cleanup(); reject(reason instanceof Error ? reason : new Error('Pointer lock denied')) }
-          const timeout = setTimeout(denied, 3000)
-          document.addEventListener('pointerlockchange', changed); document.addEventListener('pointerlockerror', denied)
-          try { const request = lockPointer(surface.current!); request?.catch(denied) } catch { denied() }
-        })
-      }
+      if (session.preset === 'mouse') await takePointer(surface.current)
       if (session.preset === 'mouse') session.input.engage()
       session.running = true; session.runtime?.resume(); setRunning(true); setHasStarted(true); surface.current?.focus()
     } catch (error) { if (import.meta.env.DEV) console.warn('Flight pointer lock:', error); setPointerError(true); dialog.current?.showModal() }

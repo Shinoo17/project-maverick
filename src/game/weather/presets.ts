@@ -1,7 +1,7 @@
 /*
 The weather presets, ported from example/Strata-Weather-Integration.md. Plain numbers, no
 renderer. The player only ever picks a preset by name. Single values can be changed on top of
-one through tuning.ts, which is what the future Dev page will use.
+one through tuning.ts, as the Studio's Weather page does.
 */
 export const weatherKinds = [
   'clear', 'partly-cloudy', 'overcast', 'pre-rain', 'rain', 'heavy-rain',

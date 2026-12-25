@@ -74,13 +74,17 @@ export function traceTerrain(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
   return hit
 }
 
+/** Height of the solid surface under a point: below an arch, a roof or a deck it is the ground, not the top. */
+export function surfaceBelow(map: TerrainMap, x: number, y: number, z: number) {
+  return map.islands ? islandElevation(x, z, y) : map.crimson ? crimsonElevation(x, z, y) : map.alps ? alpsElevation(x, z) : map.canyon ? rangeElevation(x, y, z) : 0
+}
+
 /** Use the actual gradient on terrain triangles. On a vertical face, roof or
  * other solid without a height field, estimate the outward direction from
  * opposing samples of its collision volume. */
 export function surfaceNormal(map: TerrainMap, p: Vec3, velocity: Vec3, margin = terrainClearance) {
   const { x, y, z } = p
-  const height = (a: number, b: number) => margin + (map.islands ? islandElevation(a, b, y)
-    : map.crimson ? crimsonElevation(a, b, y) : map.alps ? alpsElevation(a, b) : map.canyon ? rangeElevation(a, y, b) : 0)
+  const height = (a: number, b: number) => margin + surfaceBelow(map, a, y, b)
   const floor = height(x, z)
   // At the foot of a wall a horizontal impact must not read as a flat
   // touchdown. Sample the wall just above the supporting floor.

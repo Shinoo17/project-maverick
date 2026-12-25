@@ -17,7 +17,7 @@ import { en } from '../src/locales/en'
 import { th } from '../src/locales/th'
 
 describe('weather presets', () => {
-  it('stay inside the ranges the Dev page will offer', () => {
+  it('stay inside the ranges the Studio offers', () => {
     for (const kind of weatherKinds) for (const key of weatherKeys) {
       const value = weatherPresets[kind][key], control = weatherControls[key]
       expect(Number.isFinite(value), `${kind}.${key}`).toBe(true)

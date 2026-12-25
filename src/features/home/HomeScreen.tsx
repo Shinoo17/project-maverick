@@ -5,7 +5,7 @@ button, and Mode, Hangar and Settings as quiet labels on hairlines, each with it
 Shortcuts: Enter = Play, M = Mode, H = Hangar, S = Settings.
 */
 import { useTranslation } from 'react-i18next'
-import { Crosshair, Plane, Settings, Warehouse } from 'lucide-react'
+import { Crosshair, Settings, Warehouse } from 'lucide-react'
 import { navigate, openSettings, routes } from '../../app/routes'
 import { selectLocale, useSessionSettings } from '../../app/sessionStore'
 import { getAircraft } from '../../content/aircraft'
@@ -13,6 +13,7 @@ import { getArcadeMode, getArcadeStage } from '../../content/arcade/modes'
 import { getMap } from '../../content/maps'
 import { difficulties, getPveMode } from '../../content/pve/modes'
 import type { Locale } from '../../content/schemas'
+import { Logo } from '../../ui/components/Logo'
 import { useCampaignProgress } from '../campaign/useCampaignProgress'
 import { useMenuHotkeys } from '../menu/hooks'
 import { Eyebrow, LaunchButton, MenuTile } from '../menu/parts'
@@ -31,7 +32,7 @@ export function HomeScreen() {
 
   return <div className="home menu-overlay">
     <header className="menu-topbar">
-      <p className="home-brand"><Plane size={22} strokeWidth={1.6} aria-hidden="true" />PROJECT MAVERICK</p>
+      <p className="home-brand"><Logo height={26} />PROJECT MAVERICK</p>
       <div className="home-pilot">
         <span>{t('homePilot')}</span>
         <strong>{callsign}</strong>

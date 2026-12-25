@@ -8,7 +8,7 @@ import { outcrops, rockHeight } from '../../content/maps/karsts'
 import { hash, noise } from '../../content/maps/terrainNoise'
 
 // A bent trunk with seven folded, drooping fronds. One mesh per palm prototype.
-function palmGeometry(distant = false) {
+export function palmGeometry(distant = false) {
   const trunk = new CylinderGeometry(.012, .025, .89, distant ? 3 : 5, 1, true).rotateZ(-.11).translate(.047, .38, 0).toNonIndexed()
   trunk.deleteAttribute('uv')
   const bark = new Float32Array(trunk.getAttribute('position').count * 3)
@@ -80,8 +80,8 @@ function shadeMask() {
   return { texture, stamp, cast }
 }
 
-export function forest(low: boolean) {
-  const shade = shadeMask()
+/** The inland tree, one metre tall at scale 1, and its crown alone. */
+export function treeGeometry() {
   const canopy = new IcosahedronGeometry(.5, 0).translate(0,.6,0)
   const crown = canopy.getAttribute('position')
   for (let i = 0; i < crown.count; i++) {
@@ -91,12 +91,19 @@ export function forest(low: boolean) {
   }
   const trunk = new CylinderGeometry(.032,.052,.62,4).translate(0,.12,0).toNonIndexed()
   const tree = mergeGeometries([canopy,trunk])
+  trunk.dispose()
+  return { tree, canopy }
+}
+
+export function forest(low: boolean) {
+  const shade = shadeMask()
+  const { tree, canopy } = treeGeometry()
   // Match the actual crown extents instead of inflating distant trees.
   canopy.computeBoundingBox()
   const { min, max } = canopy.boundingBox!
   const distant = new OctahedronGeometry(.5).scale(max.x-min.x,max.y-min.y,max.z-min.z)
     .translate((max.x+min.x)/2,(max.y+min.y)/2,(max.z+min.z)/2)
-  canopy.dispose(); trunk.dispose()
+  canopy.dispose()
   const groves: InstancedMesh[] = []
   const palm = palmGeometry(), farPalm = palmGeometry(true)
   const green = new MeshLambertMaterial({ flatShading: true })

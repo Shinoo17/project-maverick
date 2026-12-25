@@ -13,13 +13,16 @@ import { labConditions } from './vapor/mistModel'
 import { flightVaporConditions, stillAir } from './vapor/conditions'
 import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
-import { resolveExhaustStyle } from './exhaust/style'
+import { resolveExhaustStyle, type ExhaustStyle } from './exhaust/style'
+import { tunnelFlight } from './studio/studioView'
 
 /** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
 export function FlightEffects({ underwater, atmosphere, session, aircraft, aircraftId, nozzles, others }: { underwater: UnderwaterView; atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
   const gl = useThree(state => state.gl), invalidate = useThree(state => state.invalidate)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
+  // The Studio's exhaust look now on the flame, null for the airframe's own.
+  const styled = useRef<ExhaustStyle | null>(null)
   const reset = useRef(-1), tick = useRef(-1), warmed = useRef<CondensationVolume | null>(null)
   useEffect(() => {
     const effect = new CondensationVolume(gl, atmosphere.lens)
@@ -28,7 +31,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
   }, [gl, atmosphere])
   useEffect(() => {
     const flame = new JetExhaust(resolveExhaustStyle(aircraftId))
-    exhaust.current = flame
+    exhaust.current = flame; styled.current = null
     return () => { exhaust.current = null; flame.dispose() }
   }, [aircraftId])
   useEffect(() => {
@@ -65,21 +68,26 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     const now = world!.tick
     const dt = session.running ? Math.min(delta, .1) * session.timeScale : tick.current >= 0 ? Math.max(0, now - tick.current) * WORLD_STEP : 0
     tick.current = now
-    const graphics = session.graphics, lab = session.vaporLab
-    volume.current.quality = { vapor: lab?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
+    const graphics = session.graphics, lab = session.vaporLab, studio = session.studio
+    if (studio && styled.current !== studio.exhaustStyle) { styled.current = studio.exhaustStyle; flame.setStyle(studio.exhaustStyle ?? resolveExhaustStyle(aircraftId)) }
+    const hidden = !!studio && !studio.showAircraft
+    volume.current.quality = hidden ? { vapor: 'off', exhaust: 'off' } : { vapor: lab?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
     volume.current.setAntialias(gl, graphics.antialias)
     flame.setQuality(graphics.exhaust)
     volume.current.exhaustPlume = flame.activeStyle.volumePlume
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
-    const conditions = { ...flightExhaustConditions(state), nozzles }
+    const tunnel = studio?.tunnel
+    const conditions = { ...flightExhaustConditions(state, tunnel ? tunnelFlight(state, tunnel).flight : undefined), nozzles }
     const vaporDt = lab ? lab.paused ? 0 : Math.min(delta, .1) * lab.rate : dt
     const vapor = lab ? labConditions(lab.inputs) : underwater.active ? stillAir(atmosphere.air) : flightVaporConditions(state, atmosphere.air)
     volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
-    volume.current.updateExhaust(conditions, dt, session.reducedMotion)
+    // In the wind tunnel the flight stands still, and the flame burns on the lab's clock.
+    const flameDt = tunnel ? vaporDt : dt
+    volume.current.updateExhaust(conditions, flameDt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
-    flame.update(conditions, dt, camera, aircraft.current.matrixWorld, session.reducedMotion)
+    flame.update(conditions, flameDt, camera, aircraft.current.matrixWorld, session.reducedMotion)
     volume.current.airLight.copy(atmosphere.sky.airTint)
     const compositor = volume.current, matrix = aircraft.current.matrixWorld
     const drawAir = () => atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame], layer))

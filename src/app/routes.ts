@@ -17,8 +17,12 @@ export const routes = {
   flight: '#/flight',
   /** A PVE match, built from the saved PVE Setup (docs/game-design/23-match-loop.md). */
   match: '#/match',
-  /** Previous aircraft studio (stages, flight preview, weapons). Not linked from the menus. */
+  /** The Studio: the developer's page for one system at a time. Not linked from the menus. */
   studio: '#/studio',
+  studioMap: '#/studio/map',
+  studioWeather: '#/studio/weather',
+  studioEffects: '#/studio/effects',
+  studioModels: '#/studio/models',
 } as const
 export type RouteId = keyof typeof routes
 
@@ -27,6 +31,12 @@ export const menuRoutes = ['home', 'mode', 'hangar', 'armament', 'campaign', 'pv
 export type MenuRouteId = typeof menuRoutes[number]
 export function isMenuRoute(route: RouteId): route is MenuRouteId {
   return (menuRoutes as readonly RouteId[]).includes(route)
+}
+
+export const studioRoutes = ['studio', 'studioMap', 'studioWeather', 'studioEffects', 'studioModels'] as const
+export type StudioRouteId = typeof studioRoutes[number]
+export function isStudioRoute(route: RouteId): route is StudioRouteId {
+  return (studioRoutes as readonly RouteId[]).includes(route)
 }
 
 /**

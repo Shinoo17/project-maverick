@@ -73,7 +73,7 @@ export class FlightWeather {
   }
   /** Day and time chosen for this flight; undefined = the light the map was made in. */
   when?: DayTime
-  /** Single values on top of the preset, for the future Dev page. */
+  /** Single values on top of the preset, for the Studio's Weather page. */
   tuning?: WeatherTuning
   /** Cloud on the glass, 0–1: follows the cloud around the aircraft with a short lag. */
   mist = 0
@@ -143,13 +143,16 @@ export class FlightWeather {
     return mirror
   }
 
-  /** `gradual`: a new time of day makes the sun travel there. Otherwise it is there at once. */
-  private placeSun(clock: number, gradual: boolean) {
-    const { when, tuning } = this, place = tuning?.sun
-    const key = place ? `${place.elevation}/${place.azimuth}` : when ? `${when.day}/${when.time}` : ''
+  /**
+  `gradual`: a new time of day makes the sun travel there. Otherwise it is there at once.
+  `fresh`: nothing of an earlier sky is on screen.
+  */
+  private placeSun(clock: number, gradual: boolean, fresh = true) {
+    const { when, tuning } = this, place = tuning?.sun, byHand = !!place || when?.hour !== undefined
+    const key = place ? `${place.elevation}/${place.azimuth}` : when ? `${when.day}/${when.time}/${when.hour ?? ''}` : ''
     const changed = key !== this.sunKey || !this.sun.lengthSq()
-    // The Dev page's sun stands where its slider is.
-    if (changed) this.travel = gradual && !place ? { from: this.sun.toArray(), aurora: this.aurora, at: clock } : undefined
+    // The Studio's sun stands where its slider is.
+    if (changed) this.travel = gradual && !byHand ? { from: this.sun.toArray(), aurora: this.aurora, at: clock } : undefined
     else if (!gradual && this.travel) this.travel = undefined
     else if (!this.travel) return
     this.sunKey = key
@@ -171,7 +174,8 @@ export class FlightWeather {
     uDisc.value.y = Math.max(.015, uDisc.value.y)
     sinkSun(uDisc.value)
     this.light.position.copy(this.sky.key).multiplyScalar(600)
-    if (travel) return
+    // A slider moves the sun many times a second. As on a journey, what a map bakes then follows a slice a frame.
+    if (travel || byHand && !fresh) return
     this.layer.cut()
     for (const following of this.followers) this.bake(following, Infinity)
   }
@@ -197,7 +201,7 @@ export class FlightWeather {
       const u = this.rain.material.uniforms
       u.uTravel.value = u.uFallT.value = u.uWindT.value = 0
     }
-    this.placeSun(clock, underWay)
+    this.placeSun(clock, underWay, reset || !this.now)
     const until = performance.now() + BAKE_BUDGET
     for (const following of this.followers) this.bake(following, until)
     const dt = Math.max(0, clock - this.last)

@@ -1,0 +1,179 @@
+/*
+What the Studio (features/studio) adds to the flight scene. FlightScene reads `session.studio` every
+frame, so the panels write plain values here and never re-render the scene:
+
+- the camera: 'free' flies on its own, 'orbit' circles the aircraft, 'game' is the flight's own camera;
+- the sky's clock, which runs on while the flight is paused, so clouds, rain and lightning still move;
+- the wind tunnel: engine and stick values shown on a still aircraft instead of the simulated ones;
+- a maneuver flown from code instead of the pilot's keys;
+- read back by the panels: the drawn camera, the map's air, and what a frame costs.
+
+Headings are the HUD's: 0° north (+X), 90° east (+Z).
+*/
+import { MathUtils, Vector3, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three'
+import type { AircraftState, Vec3 } from '../../game/state/WorldState'
+import type { PilotCommand } from '../../game/runtime/commands'
+import { getFlightProfile } from '../../game/flight/profile'
+import { readFlight, type FlightReadout } from '../../game/flight/readout'
+import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
+import type { ExhaustStyle } from '../exhaust/style'
+import type { VaporAtmosphere } from '../vapor/atmosphere'
+
+export type StudioCamera = 'free' | 'orbit' | 'game'
+
+/** Engine and stick of the still aircraft. Stick axes are -1 to 1; nozzle angles in degrees, positive = exhaust up. */
+export interface WindTunnel {
+  throttle: number
+  burner: boolean
+  nozzlePitch: number
+  /** Added to the right nozzle and taken from the left: how the nozzles roll the jet. */
+  nozzleSplit: number
+  pitch: number
+  roll: number
+  yaw: number
+}
+
+export interface FrameCost { fps: number; calls: number; triangles: number; geometries: number; textures: number }
+
+export interface StudioView {
+  camera: StudioCamera
+  eye: Vector3
+  /** Degrees. */
+  heading: number
+  pitch: number
+  /** Vertical field of view of the free and orbit cameras, degrees. */
+  fov: number
+  /** Free camera: metres per second, and what the keys ask for (right, up, ahead), each -1 to 1. */
+  speed: number
+  move: { right: number; up: number; ahead: number; fast: boolean }
+  /** Orbit: radians and metres. `body` turns with the airframe; otherwise the horizon stays level. */
+  orbit: { yaw: number; elevation: number; distance: number; body: boolean }
+  showAircraft: boolean
+  /** Sky seconds per real second while the flight is paused. */
+  skyRate: number
+  /** A weather or time picked builds up over seconds, as in flight. Otherwise it is there at once. */
+  gradualSky: boolean
+  tunnel: WindTunnel | null
+  /** Replaces the airframe's own exhaust look. Compared by identity, so write a new object. */
+  exhaustStyle: ExhaustStyle | null
+  /** Flies the jet instead of the pilot. */
+  command: ((tick: number, entityId: string, state: AircraftState) => PilotCommand) | null
+  // --- Read by the panels ---
+  /** The map's air, as the vapor feels it. */
+  air: VaporAtmosphere | null
+  cost: FrameCost
+  // --- The scene's own ---
+  clock: number
+  simulated: number
+  velocity: Vector3
+  counted: { frames: number; seconds: number }
+}
+
+export function createStudioView(): StudioView {
+  return {
+    camera: 'free', eye: new Vector3(0, 400, 0), heading: 0, pitch: -8, fov: 60, speed: 250,
+    move: { right: 0, up: 0, ahead: 0, fast: false },
+    orbit: { yaw: .85, elevation: .35, distance: 26, body: true },
+    showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, command: null,
+    air: null, cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
+    clock: 0, simulated: 0, velocity: new Vector3(), counted: { frames: 0, seconds: 0 },
+  }
+}
+
+const { degToRad, radToDeg, clamp } = MathUtils
+/** Metres kept between the free camera and the ground or water under it. */
+export const EYE_CLEARANCE = 2
+/** The free camera's ceiling: above every cloud, and inside every map's view distance. */
+export const EYE_CEILING = 30_000
+const FAST = 6
+
+/** Unit vector the view looks along. */
+export function lookDirection({ heading, pitch }: Pick<StudioView, 'heading' | 'pitch'>, out = new Vector3()) {
+  const h = degToRad(heading), p = degToRad(pitch)
+  return out.set(Math.cos(h) * Math.cos(p), Math.sin(p), Math.sin(h) * Math.cos(p))
+}
+
+/** Points the free camera from where it is at a place. */
+export function lookAtPlace(view: StudioView, at: Vec3) {
+  const x = at.x - view.eye.x, y = at.y - view.eye.y, z = at.z - view.eye.z
+  view.heading = (radToDeg(Math.atan2(z, x)) + 360) % 360
+  view.pitch = clamp(radToDeg(Math.atan2(y, Math.hypot(x, z))), -89, 89)
+}
+
+/** Drag, in pixels, of the free camera. */
+export function turnView(view: StudioView, dx: number, dy: number) {
+  const k = view.fov / 700
+  view.heading = (view.heading - dx * k + 360) % 360
+  view.pitch = clamp(view.pitch + dy * k, -89, 89)
+}
+
+/** Seconds the sky is at. It never runs back: a restarted flight only stops adding to it. `cut`: the sky starts afresh. */
+export function skyClock(view: StudioView, simulated: number, dt: number, running: boolean, cut: boolean) {
+  if (cut) view.clock = 0
+  else view.clock += running ? Math.max(0, simulated - view.simulated) : dt * view.skyRate
+  view.simulated = simulated
+  return view.clock
+}
+
+const ahead = new Vector3(), before = new Vector3(), target = new Vector3()
+
+/** Draws the free or orbit camera; in the game's camera, takes its place instead, so leaving the jet starts from there. */
+export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, aircraft: Object3D, map: TerrainMap, dt: number) {
+  if (view.camera === 'game') {
+    view.eye.copy(camera.position)
+    camera.getWorldDirection(ahead)
+    view.heading = (radToDeg(Math.atan2(ahead.z, ahead.x)) + 360) % 360
+    view.pitch = clamp(radToDeg(Math.asin(clamp(ahead.y, -1, 1))), -89, 89)
+    return
+  }
+  camera.up.set(0, 1, 0)
+  if (view.camera === 'free') {
+    const { move, eye } = view
+    before.copy(eye)
+    lookDirection(view, ahead)
+    const h = degToRad(view.heading), step = view.speed * (move.fast ? FAST : 1) * dt
+    eye.addScaledVector(ahead, move.ahead * step)
+    eye.x -= Math.sin(h) * move.right * step
+    eye.z += Math.cos(h) * move.right * step
+    eye.y += move.up * step
+    const floor = Math.max(waterLevel(map, eye.x, eye.z), surfaceBelow(map, eye.x, Math.max(eye.y, before.y), eye.z)) + EYE_CLEARANCE
+    eye.y = clamp(eye.y, floor, Math.max(floor, EYE_CEILING))
+    if (dt > 0) view.velocity.copy(eye).sub(before).divideScalar(dt)
+    camera.position.copy(eye)
+    camera.lookAt(target.copy(eye).add(ahead))
+  } else {
+    const { yaw, elevation, distance, body } = view.orbit, flat = Math.cos(elevation)
+    ahead.set(-Math.cos(yaw) * flat, Math.sin(elevation), Math.sin(yaw) * flat).multiplyScalar(distance)
+    if (body) { ahead.applyQuaternion(aircraft.quaternion); camera.up.applyQuaternion(aircraft.quaternion) }
+    camera.position.copy(aircraft.position).add(ahead)
+    camera.lookAt(aircraft.position)
+    camera.up.set(0, 1, 0)
+    // The eye follows, so the free camera starts from this shot.
+    view.eye.copy(camera.position)
+    lookAtPlace(view, aircraft.position)
+  }
+  if (camera.fov !== view.fov) { camera.fov = view.fov; camera.updateProjectionMatrix() }
+}
+
+/** The still aircraft as the tunnel's stick and engine pose it. */
+export function tunnelFlight(state: AircraftState, tunnel: WindTunnel): { state: AircraftState; flight: FlightReadout } {
+  const { pitchRate, rollRate, yawRate } = getFlightProfile(state.aircraftId).flight
+  const posed = { ...state, rates: { pitch: tunnel.pitch * pitchRate, roll: tunnel.roll * rollRate, yaw: tunnel.yaw * yawRate } }
+  const flight = readFlight(state)
+  return { state: posed, flight: {
+    ...flight, power: tunnel.throttle, noseVelocityDeg: 0, incidenceDeg: 0, burner: { ...flight.burner, active: tunnel.burner },
+    nozzle: flight.nozzle && { left: tunnel.nozzlePitch - tunnel.nozzleSplit, right: tunnel.nozzlePitch + tunnel.nozzleSplit },
+  } }
+}
+
+/** Reads the frame before this one, all its passes together. Call once a frame, before anything is drawn. */
+export function measureFrame(view: StudioView, gl: WebGLRenderer, dt: number) {
+  const { info } = gl, { counted } = view
+  counted.frames++; counted.seconds += dt
+  if (counted.seconds >= .5) {
+    view.cost = { fps: Math.round(counted.frames / counted.seconds), calls: info.render.calls, triangles: info.render.triangles, geometries: info.memory.geometries, textures: info.memory.textures }
+    counted.frames = counted.seconds = 0
+  }
+  info.autoReset = false
+  info.reset()
+}

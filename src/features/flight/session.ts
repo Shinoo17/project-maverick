@@ -1,4 +1,5 @@
 import type { VaporLabState } from '../../render/vapor/config'
+import type { StudioView } from '../../render/studio/studioView'
 import type { GameRuntime } from '../../game/runtime/GameRuntime'
 import type { FlightInput, InputPreset } from '../../game/input/FlightInput'
 import type { CameraSettings } from '../../game/camera/cameraSettings'
@@ -27,7 +28,9 @@ export interface FlightSession {
   /** Mirrors the saved graphics settings; effects read it every frame. */
   graphics: GraphicsSettings
   vaporLab?: VaporLabState
-  /** Single weather, sky and sun values on top of the presets. Nothing sets it yet: the future Dev page will (src/game/weather/tuning.ts). */
+  /** The Studio's camera, sky clock and wind tunnel (src/render/studio/studioView.ts). Never set in the game itself. */
+  studio?: StudioView
+  /** Single weather, sky and sun values on top of the presets, set by the Studio's Weather page (src/game/weather/tuning.ts). */
   weatherTuning?: WeatherTuning
   running: boolean
   /** Playground modifier, null for none; read when the scene creates its runtime. */

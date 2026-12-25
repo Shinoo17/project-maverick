@@ -33,7 +33,7 @@ function site() {
 }
 
 const white = '#ece8db', orange = '#dc581e', steel = '#57636b', glass = '#233941'
-function airfield() {
+export function airfield() {
   const { add, box, tower, finish } = site()
   for (const x of hangars) {
     box(x, 6, 178, 70, 12, 46, '#b2b6b0')
@@ -89,7 +89,7 @@ function heliostats(sun: Vector3) {
   return list
 }
 
-function solarField() {
+export function solarField() {
   const { box, tower, finish } = site()
   const { x, z, height } = solar
   tower(x, 0, z, 10, 6, height - 24, white)
@@ -101,7 +101,7 @@ function solarField() {
 
 // One heliostat in its own frame: +Y is the mirror normal, X the level tilt axis through
 // the pivot. 4 × 3 facets, each canted a little toward the centre, on a dark backing plate.
-function mirrorFacets() {
+export function mirrorFacets() {
   const facets: BufferGeometry[] = []
   const cols = 4, rows = 3, w = 12 / cols, d = 9 / rows
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
@@ -113,13 +113,13 @@ function mirrorFacets() {
   facets.forEach(f => f.dispose())
   return geometry
 }
-function pedestal() {
+export function pedestal() {
   const { box, add, finish } = site()
   box(0, .2, 0, 1.4, .4, 1.4, '#a9a395')
   add(new CylinderGeometry(.24, .32, PIVOT - .4, 8), 0, (PIVOT - .4) / 2, 0, '#8d9396')
   return finish()
 }
-function mirrorFrame() {
+export function mirrorFrame() {
   const { box, add, finish } = site()
   box(0, .5, 0, 12.1, .1, 9.1, '#30373b')
   for (const x of [-4.5, -1.5, 1.5, 4.5]) box(x, .3, 0, .16, .3, 8.6, steel)
@@ -128,17 +128,17 @@ function mirrorFrame() {
   return finish()
 }
 
-const farm = turbines.map(t => ({ ...t, y: landscape(t.x, t.z).height + t.height }))
-function windFarm() {
+export const farm = turbines.map(t => ({ ...t, y: landscape(t.x, t.z).height + t.height }))
+export function windFarm(list = farm) {
   const { tower, box, finish } = site()
-  for (const { x, y, z, height } of farm) {
+  for (const { x, y, z, height } of list) {
     tower(x, y - height - 3, z, 5.4, 2.1, height + 3, white)
     box(x, y, z, 6.5, 6.5, 13, white)
     box(x, y, z + 5, 6.6, 6.6, 2, orange)
   }
   return finish()
 }
-function rotor() {
+export function rotor() {
   const { add, finish } = site()
   for (let i = 0; i < 3; i++) {
     const a = i * 2 * Math.PI / 3

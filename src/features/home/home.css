@@ -1,7 +1,6 @@
 /* Home: identity at the lower left, the main menu column at the lower right. */
 
 .home-brand { display: flex; align-items: center; gap: 12px; font-family: var(--font-display); font-weight: 600; font-size: 22px; letter-spacing: 0.18em; }
-.home-brand svg { color: var(--menu-accent); transform: rotate(-45deg); }
 
 .home-pilot { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-family: var(--font-display); }
 .home-pilot span { font-size: 12px; letter-spacing: var(--track-wide); color: var(--menu-muted); text-transform: uppercase; }

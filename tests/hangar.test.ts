@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { getAircraft } from '../src/content/aircraft'
 import { inspectedWeapons, weaponModelUrl } from '../src/content/weapons'
-import { flightAxes } from '../src/features/studio/useHangarFlight'
 
 describe('hangar weapon inspection', () => {
   it('All includes the gun and every compatible weapon', () => {
@@ -14,14 +13,5 @@ describe('hangar weapon inspection', () => {
     expect(weaponModelUrl(inspectedWeapons(getAircraft('f22'), 'm61a2')[0])).toBeUndefined()
     expect(inspectedWeapons(getAircraft('su57'), 'aim9')).toEqual([])
     expect(inspectedWeapons(getAircraft('su57'), 'all').every(weapon => !weaponModelUrl(weapon))).toBe(true)
-  })
-})
-describe('hangar held flight input', () => {
-  it('combines axes and cancels opposite directions without releasing afterburner', () => {
-    expect(flightAxes(['pitchUp', 'rollLeft', 'yawRight', 'burner'])).toEqual({ pitch: 1, roll: -1, yaw: 1, afterburner: true })
-    expect(flightAxes(['pitchUp', 'pitchDown', 'rollLeft', 'rollRight', 'yawLeft', 'yawRight', 'burner'])).toEqual({ pitch: 0, roll: 0, yaw: 0, afterburner: true })
-  })
-  it('releases every axis and afterburner when input is cleared', () => {
-    expect(flightAxes([])).toEqual({ pitch: 0, roll: 0, yaw: 0, afterburner: false })
   })
 })

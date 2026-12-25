@@ -577,6 +577,21 @@ export class GameRuntime {
     // Not a pilot command, so a replay cannot repeat it.
     this.statusTick = this.world.tick
   }
+  /** Studio: a fresh player aircraft in the air at `position`, flying along `direction` (any length). Works
+   * on a lost aircraft too. The rest of the world carries on. Not a pilot command, so a replay cannot repeat it. */
+  placePlayer(position: Vec3, direction: Vec3, speed: number = this.config.flightCore === 'arcade' ? arcadeSpawnSpeeds.free : practiceSpawns.free.speed) {
+    if (this.status === 'disposed' || this.config.match) return
+    const player = this.createAircraft(PLAYER_ID, this.config.aircraftIds[0], { ...position }, speed)
+    const flat = Math.hypot(direction.x, direction.z), length = Math.hypot(flat, direction.y) || 1
+    const yaw = facing(flat > 1e-6 ? direction.x : 1, flat > 1e-6 ? direction.z : 0), climb = Math.atan2(direction.y, flat) / 2
+    // The heading, then the climb about the wing (body +Z).
+    player.orientation = { x: yaw.y * Math.sin(climb), y: yaw.y * Math.cos(climb), z: yaw.w * Math.sin(climb), w: yaw.w * Math.cos(climb) }
+    player.velocity = { x: direction.x / length * speed, y: direction.y / length * speed, z: direction.z / length * speed }
+    if (player.arcadeFlight) player.arcadeFlight = createArcadeFlight(player)
+    this.world.aircraft[0] = player
+    if (this.world.playerCare) this.world.playerCare = createPlayerCare()
+    this.statusTick = this.world.tick
+  }
   reset(preset: PracticePreset = this.preset) {
     if (this.status === 'disposed') return
     this.preset = preset; this.track = []; this.tunedTick = 0; this.statusTick = 0; this.hits = []; this.events = []; this.nextEventId = 1; this.steering.clear()

@@ -12,7 +12,12 @@ export type DayPreset = typeof dayPresets[number]
 export const timePresets = ['dawn', 'morning', 'noon', 'afternoon', 'sunset', 'dusk', 'night', 'aurora'] as const
 export type TimePreset = typeof timePresets[number]
 
-export interface DayTime { readonly day: DayPreset; readonly time: TimePreset }
+export interface DayTime {
+  readonly day: DayPreset
+  readonly time: TimePreset
+  /** Any hour instead of the preset's, 0–24: the Studio's time slider. `time` then only says whether there are northern lights. */
+  readonly hour?: number
+}
 
 export interface SunPlace {
   /** Local solar time, 0–24. */
@@ -31,7 +36,8 @@ const declination = (day: DayPreset) => tilt[day] * Math.PI / 180
 export const halfDay = (day: DayPreset) => Math.acos(-Math.tan(latitude) * Math.tan(declination(day))) * 12 / Math.PI
 
 /** Dawn, sunset and dusk follow the length of the day, so they look the same in every season. */
-export function hourOf({ day, time }: DayTime) {
+export function hourOf({ day, time, hour }: DayTime) {
+  if (hour !== undefined) return hour
   const half = halfDay(day)
   switch (time) {
     case 'dawn': return 12 - half + .4
@@ -54,6 +60,14 @@ export function solarDirection(angle: number, d: number): SunPlace['direction'] 
 export function solarPlace([x, y, z]: SunPlace['direction']) {
   const sine = y * Math.sin(latitude) - x * Math.cos(latitude)
   return { angle: Math.atan2(-z, x * Math.sin(latitude) + y * Math.cos(latitude)), declination: Math.asin(Math.min(1, Math.max(-1, sine))) }
+}
+
+/** The preset whose light an hour is closest to, for a name. Never 'aurora'. */
+export function timeNear(day: DayPreset, hour: number): TimePreset {
+  const apart = (time: TimePreset) => { const gap = Math.abs(hourOf({ day, time }) - hour) % 24; return Math.min(gap, 24 - gap) }
+  // Night has no one hour: it lasts from dusk to dawn.
+  if (hour > hourOf({ day, time: 'dusk' }) + .4 || hour < hourOf({ day, time: 'dawn' }) - 1) return 'night'
+  return timePresets.filter(time => time !== 'aurora' && time !== 'night').reduce((best, time) => apart(time) < apart(best) ? time : best)
 }
 
 export function sunAt(when: DayTime): SunPlace {

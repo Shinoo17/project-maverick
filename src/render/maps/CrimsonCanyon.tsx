@@ -92,10 +92,11 @@ function* lightPlateau(mesh: BufferGeometry, sun: Vector3) {
   mesh.attributes.sun.needsUpdate = true
 }
 
-function archesAndTunnels() {
+/** The great arches and the river tunnels; the Studio builds one at a time. */
+export function archesAndTunnels(arches = vaults, creeks: readonly (typeof tributaries)[number][] = tributaries) {
   const pos: number[] = [], index: number[] = [], light: number[] = []
   const steps = 128, sides = 40
-  for (const arch of vaults) {
+  for (const arch of arches) {
     const start = light.length
     for (let i = 0; i <= steps; i++) {
       const u = arch.span*(2*i/steps-1)
@@ -115,7 +116,7 @@ function archesAndTunnels() {
   // Join the underside to the top of the ridge at the irregular mouth of
   // each tunnel. Cosine spacing puts more samples on the steep lips.
   const rows = 80, columns = 96
-  for (const creek of tributaries) {
+  for (const creek of creeks) {
     const first = light.length
     for (let i = 0; i <= rows; i++) {
       const u = creek.span*(2*i/rows-1)

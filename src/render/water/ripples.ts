@@ -7,6 +7,8 @@ const segments = 10
 export function rippleUniforms() {
   return {
     uWakeCount: { value: 0 },
+    // The flight's clock, which the path is stamped with; the water's own can run apart from it (Studio).
+    uWakeSeconds: { value: 0 },
     uWakePath: { value: Array.from({ length: segments + 1 }, () => new Vector4()) },
     uWakeBounds: { value: new Vector4() },
     uWash: { value: [new Vector4(0,0,0,0), new Vector4(0,0,0,0)] },
@@ -14,7 +16,7 @@ export function rippleUniforms() {
 }
 
 export function createRipples(uniforms: ReturnType<typeof rippleUniforms>) {
-  const { uWakeCount, uWakePath, uWakeBounds, uWash } = uniforms
+  const { uWakeCount, uWakeSeconds, uWakePath, uWakeBounds, uWash } = uniforms
   const path = uWakePath.value
   let count = 0, saved = -Infinity
   function reset() {
@@ -35,6 +37,7 @@ export function createRipples(uniforms: ReturnType<typeof rippleUniforms>) {
   function update(now: number) {
     while (count && now - path[count].z > 3.3) count--
     uWakeCount.value = count
+    uWakeSeconds.value = now
     if (!count) return
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity
     for (let i = 0; i <= count; i++) {
@@ -49,6 +52,7 @@ export function createRipples(uniforms: ReturnType<typeof rippleUniforms>) {
 
 export const rippleShader = /* glsl */ `
 uniform int uWakeCount;
+uniform float uWakeSeconds;
 uniform vec4 uWakePath[${segments + 1}], uWakeBounds, uWash[2];
 float wakeSlope(vec2 p, float fw, vec2 chop, inout vec2 tilt) {
   if(uWakeCount==0 || any(lessThan(p,uWakeBounds.xy)) || any(greaterThan(p,uWakeBounds.zw))) return 0.;
@@ -62,7 +66,7 @@ float wakeSlope(vec2 p, float fw, vec2 chop, inout vec2 tilt) {
     vec4 q=mix(a,b,t);
     vec2 d=p-q.xy;
     if(dot(d,d)<best) {
-      best=dot(d,d); offset=d; age=max(0.,uSeconds-q.z); drive=q.w;
+      best=dot(d,d); offset=d; age=max(0.,uWakeSeconds-q.z); drive=q.w;
     }
   }
   float dist=sqrt(best);

@@ -1,6 +1,6 @@
 /*
-Single weather values on top of a preset: the seam for the Dev page's advanced settings. That page
-is not built yet, and players only get presets.
+Single weather values on top of a preset, for the Studio's Weather page (features/studio). Players
+only get presets.
 
 `FlightSession.weatherTuning` holds the patch. The scene reads it every frame, so a slider that
 writes a new patch and calls `session.invalidate()` shows at once, paused or not. An empty patch is

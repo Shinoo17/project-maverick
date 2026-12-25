@@ -1,5 +1,5 @@
 /*
-Studio look shared by the aircraft studio (ObsidianScene) and the menu scene:
+The studio look of the menu scene:
 room-environment reflections, three rim lights and a dark reflective deck.
 */
 import { useEffect, type RefObject } from 'react'

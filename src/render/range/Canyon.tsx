@@ -57,7 +57,7 @@ function buildMesa() {
 
 // Evaluate strata per fragment: interpolating colours between grid vertices
 // produced vertical streaks and gave the walls the same tone as the flats.
-function rockMaterial(texture: DataTexture) {
+export function rockMaterial(texture: DataTexture) {
   const material = new MeshStandardMaterial({ roughness: .96 })
   material.onBeforeCompile = shader => {
     shader.uniforms.uRock = { value: texture }
@@ -112,7 +112,7 @@ function Mesa({ low, rock }: { low: boolean; rock: MeshStandardMaterial }) {
 
 // Both portals follow the bend and the natural vault profile. Duplicate the
 // perimeter vertices to preserve a sharp break at the sunlit lip.
-function buildRoof([from, to]: readonly [number, number]) {
+export function buildRoof([from, to]: readonly [number, number]) {
   const positions: number[] = [], index: number[] = []
   const steps = Math.ceil((to - from) / 30), lanes = 48
   function point(i: number, j: number, top: boolean) {
@@ -150,10 +150,10 @@ function surface(positions: number[], index: number[]) {
 }
 
 // Battered stacks cut from the same strata as the walls.
-function buildStacks() {
+export function buildStacks(list = spireSolids) {
   const positions: number[] = [], index: number[] = []
   const sides = 22
-  for (const s of spireSolids) {
+  for (const s of list) {
     const base = positions.length / 3
     for (let j = 0; j <= 20; j++) {
       const t = j / 20, y = s.bottom + t * (s.top - s.bottom)
@@ -176,10 +176,11 @@ function buildStacks() {
 type Part = { matrix: Matrix4; colour: string }
 const up = new Vector3(0, 1, 0), along = new Vector3(1, 0, 0)
 
-function buildStructures() {
+/** The bridges and the tunnel lamps; the Studio builds one bridge on its own. */
+export function buildStructures(bridges = bridgeSolids, tunnels = CANYON.tunnels) {
   const box = new BoxGeometry(), column = new CylinderGeometry(.85, 1, 1, 12)
   const steel: Part[] = [], concrete: Part[] = [], lights: Part[] = []
-  for (const { bridge, deck, piers, beams } of bridgeSolids) {
+  for (const { bridge, deck, piers, beams } of bridges) {
     const yaw = new Quaternion().setFromAxisAngle(up, Math.atan2(-deck.dz, deck.dx))
     const place = (u: number, y: number, forward = 0) =>
       new Vector3(deck.x - u * deck.dz + forward * deck.dx, y, deck.z + u * deck.dx + forward * deck.dz)
@@ -214,7 +215,7 @@ function buildStructures() {
       lights.push({ matrix: new Matrix4().compose(new Vector3(pier.x, pier.top - 12, pier.z), yaw, new Vector3(23, 2, 20)), colour: '#ffbe65' })
     }
   }
-  for (const [from, to] of CANYON.tunnels) {
+  for (const [from, to] of tunnels) {
     for (let x = from + 10; x <= to - 8; x += 40) {
       const d = centreDirection(x)
       const yaw = new Quaternion().setFromAxisAngle(up, Math.atan2(-d.z, d.x))
@@ -253,7 +254,7 @@ function buildStructures() {
 export function Canyon({ low, texture }: { low: boolean; texture: DataTexture }) {
   const details = useMemo(() => [...CANYON.tunnels.map(buildRoof), buildStacks()], [])
   const rock = useMemo(() => rockMaterial(texture), [texture])
-  const structures = useMemo(buildStructures, [])
+  const structures = useMemo(() => buildStructures(), [])
   useEffect(() => () => {
     details.forEach(geometry => geometry.dispose())
     rock.dispose(); structures.dispose()

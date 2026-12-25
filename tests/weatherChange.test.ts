@@ -167,6 +167,22 @@ describe('a change picked in flight', () => {
     view.dispose()
   })
 
+  it('follows the Studio\'s time slider at once, without a journey, and bakes shadows in slices', () => {
+    const { draw, view } = setup()
+    draw('clear', 0, true)
+    const baked: Vector3[] = []
+    view.followSun(function* (key) { for (let i = 0; i < 3; i++) yield true; baked.push(key.clone()) })
+    draw('clear', 10)
+    for (const hour of [15, 16, 17]) {
+      view.when = { day: 'equinox', time: 'noon', hour }; draw('clear', 10)
+      expect(view.sun.angleTo(new Vector3(...sunAt(view.when).direction))).toBeCloseTo(0)
+    }
+    expect(baked).toHaveLength(1)
+    for (let i = 0; i < 12; i++) draw('clear', 10)
+    expect(baked.at(-1)!.angleTo(view.sky.key)).toBeCloseTo(0)
+    view.dispose()
+  })
+
   it('fades the northern lights in', () => {
     const { draw, view } = setup(), power = () => view.layer.uniforms.arcPower.value as number
     view.when = { day: 'winter', time: 'night' }; draw('clear', 0, true); draw('clear', 10)

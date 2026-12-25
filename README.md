@@ -84,7 +84,7 @@ npm run build
 npm run preview
 ```
 
-See [architecture](docs/game-design/01-architecture.md) and [test coverage](docs/game-design/17-quality-and-balance.md). Open `#/studio` directly for the model inspector and animation stages. The [HUD and effects guide](docs/game-design/12-hud-and-feedback.md) lists the standalone previews.
+See [architecture](docs/game-design/01-architecture.md) and [test coverage](docs/game-design/17-quality-and-balance.md). Open `#/studio` directly for the developer's Studio: maps, weather, exhaust and vapor, and models. The [HUD and effects guide](docs/game-design/12-hud-and-feedback.md) lists the standalone previews.
 
 ## Weather
 
