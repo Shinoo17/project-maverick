@@ -183,6 +183,30 @@ describe('a change picked in flight', () => {
     view.dispose()
   })
 
+  it('starts baked shadows again from the newest sun once a draft shows, and finishes them when it rests', () => {
+    const { draw, view } = setup()
+    draw('clear', 0, true)
+    const drafts: Vector3[] = [], sharp: Vector3[] = [], hurried: boolean[] = []
+    view.followSun(function* (key, atOnce) {
+      hurried.push(atOnce)
+      if (!atOnce) { drafts.push(key.clone()); yield 'draft' }
+      for (let i = 0; i < 3; i++) yield true
+      sharp.push(key.clone())
+    })
+    expect(hurried).toEqual([true]); expect(sharp).toHaveLength(1)
+    draw('clear', 10)
+    const hours = [15, 15.5, 16, 16.5, 17]
+    for (const hour of hours) {
+      view.when = { day: 'equinox', time: 'noon', hour }; draw('clear', 10)
+      expect(drafts.at(-1)!.angleTo(view.sky.key)).toBeCloseTo(0)
+    }
+    expect(drafts).toHaveLength(hours.length); expect(sharp).toHaveLength(1)
+    for (let i = 0; i < 6; i++) draw('clear', 10)
+    expect(drafts).toHaveLength(hours.length); expect(sharp).toHaveLength(2)
+    expect(sharp[1].angleTo(view.sky.key)).toBeCloseTo(0)
+    view.dispose()
+  })
+
   it('fades the northern lights in', () => {
     const { draw, view } = setup(), power = () => view.layer.uniforms.arcPower.value as number
     view.when = { day: 'winter', time: 'night' }; draw('clear', 0, true); draw('clear', 10)

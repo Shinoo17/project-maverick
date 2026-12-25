@@ -86,7 +86,7 @@ function tile(xs: number[], zs: number[], horizon = false) {
 }
 
 export function SeaIslands({ weather }: { weather: FlightWeather }) {
-  const low = useThree(s => s.viewport.dpr < 1)
+  const low = useThree(s => s.viewport.dpr < 1), gl = useThree(s => s.gl)
   const texture = useMemo(surfaceTexture, [])
   const tiles = useMemo(() => {
     // Separate the horizon so it cannot inflate the bounds of coastal tiles.
@@ -101,7 +101,7 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
   const trees = useMemo(() => forest(low), [low])
   useFrame(({ camera }) => trees.update(camera.position))
   useEffect(() => () => trees.dispose(), [trees])
-  useEffect(() => weather.followSun(trees.castShade), [weather, trees])
+  useEffect(() => weather.followSun(sun => trees.castShade(gl, sun)), [weather, trees, gl])
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: groundVertex, fragmentShader: islandFragment,
     defines: { TROPICAL: 1, ...(low ? { LOW_DETAIL: 1 } : {}) },

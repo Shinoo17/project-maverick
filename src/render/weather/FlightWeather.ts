@@ -30,10 +30,13 @@ const BAKE_BUDGET = 2
 
 /**
 Gets the direction towards the light. Long work comes back as an iterator: it is done a slice a frame
-while the sun moves, and at once when the time of day jumps. A slice that yields true ends its frame.
+while the sun moves, and at once when the time of day jumps (`atOnce`). A slice that yields true ends
+its frame. One that yields 'draft' ends it too, and says that a rough result for this light is on
+screen: if the light moves on, the rest is dropped and the work starts again from the newest light.
 */
-export type SunFollower = (key: Vector3) => void | Iterator<boolean | void>
-interface Following { follow: SunFollower; key: Vector3; job?: Iterator<boolean | void> }
+export type SunFollower = (key: Vector3, atOnce: boolean) => void | Iterator<BakeSlice>
+export type BakeSlice = boolean | 'draft' | void
+interface Following { follow: SunFollower; key: Vector3; draft?: boolean; job?: Iterator<BakeSlice> }
 
 /** Shared by every map: the sky, the lights, the ground shaders and the final scene composite. */
 export class FlightWeather {
@@ -118,15 +121,18 @@ export class FlightWeather {
 
   /** Brings one follower up to the light of this moment, or as far as `until` allows. */
   private bake(following: Following, until: number) {
-    const { key } = this.sky
-    // A jump leaves nothing of the light before it.
-    if (until === Infinity && !following.key.equals(key)) following.job = undefined
+    const { key } = this.sky, moved = !following.key.equals(key)
+    // A jump leaves nothing of the light before it. Otherwise work without a draft runs to its end,
+    // or a sun that keeps moving would never show a shadow.
+    if (moved && (until === Infinity || following.draft)) { following.job?.return?.(); following.job = undefined }
     if (!following.job) {
-      if (following.key.equals(key)) return
-      following.job = following.follow(following.key.copy(key)) || undefined
+      if (!moved) return
+      following.draft = false
+      following.job = following.follow(following.key.copy(key), until === Infinity) || undefined
     }
     while (following.job) {
       const { done, value } = following.job.next()
+      if (value === 'draft') following.draft = true
       if (done) following.job = undefined
       else if (until !== Infinity && (value || performance.now() >= until)) return
     }

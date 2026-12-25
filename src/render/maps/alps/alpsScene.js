@@ -113,13 +113,20 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   const fsq = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
   fsq.frustumCulled = false; const bakeScene = new THREE.Scene(); bakeScene.add(fsq); const bakeCam = new THREE.Camera();
   const FV = 'void main(){gl_Position=vec4(position.xy,0.,1.);}';
+  /*
+  The sunlight has two passes. The draft is small enough to draw whole in one frame, so the shadows
+  keep up with a sun on the move. The sharp one follows in tiles once the sun rests. `MIXED` lays
+  either of them, or a blend, into the textures that the materials read.
+  */
+  const DRAFT = 512, FADE = 10
   /* Baked light keeps the sun it started with, while the one in the sky may move on. */
-  const bakedSun = new THREE.Vector3(0, 1, 0);
+  const bakedSun = new THREE.Vector3(0, 1, 0)
+  const mixing = { tDraft: { value: null }, tSharp: { value: null }, tStill: { value: null }, uSharp: { value: 0 } }
   /* Kept: the light is baked again and again while the sun moves. */
   const bakers = new Map()
   const baker = frag => {
     let mat = bakers.get(frag)
-    if (!mat) bakers.set(frag, mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uSun: { value: bakedSun } }, vertexShader: FV, fragmentShader: COMMON + 'uniform float uSize; out vec4 o;\n' + frag, depthTest: false, depthWrite: false }))
+    if (!mat) bakers.set(frag, mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, ...mixing, uSun: { value: bakedSun } }, vertexShader: FV, fragmentShader: COMMON + 'uniform sampler2D tDraft,tSharp,tStill; uniform float uSharp; out vec4 o;\n' + frag, depthTest: false, depthWrite: false }))
     return mat
   }
   /* One tile between yields; true ends the frame, for the graphics card's sake. */
@@ -135,38 +142,72 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   }
   const bake = (...args) => { for (const _ of bakeTiles(...args)); };
   const makeRT = s => { const rt = new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping }); rt.texture.anisotropy = aniso; return rt; };
+  const makeShadow = s => new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  /* Normal, bend of the ground, and how much of the sky it sees (ambient occlusion). */
   const rtN = makeRT(2048);
   bake(rtN, /* glsl */`void main(){ ivec2 i=ivec2(gl_FragCoord.xy);
     float l=hT(i-ivec2(1,0)),r=hT(i+ivec2(1,0)),d=hT(i-ivec2(0,1)),u=hT(i+ivec2(0,1)),c=hT(i);
     vec3 n=normalize(vec3(l-r,40.,d-u)); float e=0.; for(int k=0;k<8;k++){float a=float(k)*.7854; e+=hT(i+ivec2(round(vec2(cos(a),sin(a))*5.)));}
-    o=vec4(n.xz*.5+.5,SAT(.5+(e/8.-c)*.006),1.); }`);
+    vec2 p=(gl_FragCoord.xy-1024.5)*20.; float h=hNear(p);
+    float ao=0.; for(int k=0;k<12;k++){ float a=(float(k)+fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*437.5)*.5)*.5236; vec2 d=vec2(cos(a),sin(a)); float m=0.; float r=40.;
+      for(int j=0;j<7;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=1.95; } ao+=1.-m/sqrt(1.+m*m); }
+    o=vec4(n.xz*.5+.5,SAT(.5+(e/8.-c)*.006),ao/12.); }`, 4);
   U.tN.value = rtN.texture;
-  /* The light in use, and the one being baked: they swap when it is ready. */
-  let rtL = null, rtL2 = null;
-  function* bakeLight(size) {
-    if (rtL2?.width !== size) { rtL2?.dispose(); rtL2 = makeRT(size); }
-    const rt = rtL2;
-    yield* bakeTiles(rt, /* glsl */`#define SZ ${size}.
-    void main(){ vec2 p=((gl_FragCoord.xy-.5)*(2048./SZ)-1024.)*20.; float h=hNear(p); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz);
-      vec3 n=nDec(texture(tN,uvH(p)),vec2(.5)); float s=1.,t=26.;
-      for(int i=0;i<130;i++){ float y=h+8.+t*tn; if(y>4300.)break; float q=hNear(p+sd*t); s=min(s,(y-q)/(t*.022+6.)+.5); if(s<0.)break; t+=22.+t*.026; }
-      s=SAT(s); s=s*s*(3.-2.*s);
-      float ao=0.; for(int k=0;k<12;k++){ float a=(float(k)+fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*437.5)*.5)*.5236; vec2 d=vec2(cos(a),sin(a)); float m=0.; float r=40.;
-        for(int j=0;j<7;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=1.95; } ao+=1.-m/sqrt(1.+m*m); }
-      o=vec4(s,ao/12.,0.,1.); }`, 4);
-    if (rt !== rtL2) return; /* the size changed meanwhile */
-    [rtL, rtL2] = [rtL2, rtL]; U.tL.value = rtL.texture;
-  }
-
-  let rtR = makeRT(2048), rtR2 = null;
-  function* bakeFar() {
-    rtR2 ??= makeRT(2048);
-    yield* bakeTiles(rtR2, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
-    float h=hBil(p); vec3 n=normalize(vec3(hBil(p-vec2(60.,0.))-hBil(p+vec2(60.,0.)),120.,hBil(p-vec2(0.,60.))-hBil(p+vec2(0.,60.)))); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz), s=1., t=70.;
-    for(int i=0;i<56;i++){ float y=h+20.+t*tn; if(y>4600.)break; s=min(s,(y-hNear(p+sd*t))/(t*.03+12.)+.5); if(s<0.)break; t+=50.+t*.05; } s=SAT(s); s=s*s*(3.-2.*s);
+  /* The same of the far mountains. */
+  const rtF = makeRT(2048);
+  bake(rtF, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
+    float h=hBil(p); vec3 n=normalize(vec3(hBil(p-vec2(60.,0.))-hBil(p+vec2(60.,0.)),120.,hBil(p-vec2(0.,60.))-hBil(p+vec2(0.,60.))));
     float ao=0.; for(int k=0;k<6;k++){ float a=float(k)*1.0472+.4; vec2 d=vec2(cos(a),sin(a)); float m=0., r=130.; for(int j=0;j<4;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=2.3; } ao+=1.-m/sqrt(1.+m*m); }
-    o=vec4(n.xz*.5+.5,s,ao/6.); }`, 4);
-    [rtR, rtR2] = [rtR2, rtR]; U.tRN.value = rtR.texture;
+    o=vec4(n.xz*.5+.5,1.,ao/6.); }`, 4);
+
+  /* `s` is how far the sun's ray clears the ground: shadow below 0, light above 1. The draft keeps it
+     from -8 to 8 and cuts the edge after it is enlarged, which keeps the edge crisp. */
+  const shadeEnd = size => size === DRAFT ? 'o=vec4((s+8.)/16.); }' : 's=SAT(s); o=vec4(s*s*(3.-2.*s)); }'
+  const shadeStart = size => `#define SZ ${size}.\n` + (size === DRAFT ? '#define TOP 8.\n#define LOW -8.\n' : '#define TOP 1.\n#define LOW 0.\n')
+  const nearShade = size => shadeStart(size) + /* glsl */`
+    void main(){ vec2 p=(gl_FragCoord.xy*(2048./SZ)-1024.5)*20.; float h=hNear(p); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz);
+      float s=TOP,t=26.;
+      for(int i=0;i<130;i++){ float y=h+8.+t*tn; if(y>4300.)break; float q=hNear(p+sd*t); s=min(s,(y-q)/(t*.022+6.)+.5); if(s<LOW)break; t+=22.+t*.026; }
+      ` + shadeEnd(size)
+  const farShade = size => shadeStart(size) + /* glsl */`
+    void main(){ vec2 p=(gl_FragCoord.xy*(2048./SZ)-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<-120.*(2048./SZ)){ o=vec4(1.); return; }
+      float h=hBil(p); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz), s=TOP, t=70.;
+      for(int i=0;i<56;i++){ float y=h+20.+t*tn; if(y>4600.)break; s=min(s,(y-hNear(p+sd*t))/(t*.03+12.)+.5); if(s<LOW)break; t+=50.+t*.05; }
+      ` + shadeEnd(size)
+  const MIXED = /* glsl */`
+    float draft(vec2 uv){ vec2 q=uv*${DRAFT}.-.5, i=floor(q), f=q-i, g=1.-f;
+      vec2 w0=g*g*g/6., w1=2./3.-.5*f*f*(2.-f), w3=f*f*f/6., w2=1.-w0-w1-w3, a=w0+w1, b=w2+w3;
+      vec4 at=(vec4(i-.5+w1/a,i+1.5+w3/b))/${DRAFT}.;
+      float s=mix(mix(texture(tDraft,at.zw).r,texture(tDraft,at.xw).r,a.x),mix(texture(tDraft,at.zy).r,texture(tDraft,at.xy).r,a.x),a.y);
+      s=SAT(s*16.-8.); return s*s*(3.-2.*s); }
+    float shade(vec2 uv){ return uSharp>=1.?texture(tSharp,uv).r:uSharp<=0.?draft(uv):mix(draft(uv),texture(tSharp,uv).r,uSharp); }
+`
+  const NEAR = MIXED + 'void main(){ vec2 uv=gl_FragCoord.xy/vec2(textureSize(tSharp,0)); o=vec4(shade(uv),texture(tStill,uv).a,0.,1.); }'
+  const FARTHER = MIXED + 'void main(){ vec2 uv=gl_FragCoord.xy/vec2(textureSize(tSharp,0)); vec4 s=texture(tStill,uv); o=vec4(s.xy,shade(uv),s.w); }'
+  /* Shadow tiles, drafts, and what the materials read. The near two get their size from setQuality. */
+  let nearSharp = null, rtL = null
+  const farSharp = makeShadow(2048), nearDraft = makeShadow(DRAFT), farDraft = makeShadow(DRAFT), rtR = makeRT(2048)
+  U.tRN.value = rtR.texture
+  /* 1: the sharp shadows are on screen, 0: the draft. */
+  let sharpness = 0
+  function lay(rt, frag, small, sharp, still) {
+    mixing.uSharp.value = sharpness; mixing.tDraft.value = small.texture; mixing.tSharp.value = sharp.texture; mixing.tStill.value = still.texture
+    bake(rt, frag)
+  }
+  const layFar = () => lay(rtR, FARTHER, farDraft, farSharp, rtF)
+  const layNear = () => { if (rtL) lay(rtL, NEAR, nearDraft, nearSharp, rtN) }
+  const draftFar = () => { bake(farDraft, farShade(DRAFT)); layFar() }
+  const draftNear = () => { if (rtL) bake(nearDraft, nearShade(DRAFT)); layNear() }
+  const step = to => { sharpness = to > sharpness ? Math.min(1, sharpness + 1 / FADE) : Math.max(0, sharpness - 1 / FADE) }
+  function* fade(to) {
+    while (sharpness !== to) { step(to); layFar(); layNear(); yield true }
+  }
+  function* bakeSharp() {
+    yield* bakeTiles(farSharp, farShade(2048), 4)
+    if (!nearSharp) return
+    const size = lightSize
+    // Another quality has baked its own meanwhile.
+    for (const slice of bakeTiles(nearSharp, nearShade(size), 4)) { yield slice; if (size !== lightSize) return }
   }
 
   /* ---------- Terrain: CDLOD over one height map, one draw call ---------- */
@@ -451,14 +492,28 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     U.uZen.value.set(z.r, z.g, z.b); U.uHor.value.set(h.r, h.g, h.b);
   }
   let lightSize = 0
-  /* Towards the sun or the moon. Bakes the light on the land again, in slices. */
-  function* setSun(sun) {
-    if (bakedSun.distanceToSquared(sun) < 1e-8) return
+  let baked = false, nearTurn = false
+  /* Towards the sun or the moon. Bakes the light on the land again: a draft, then the rest in slices. */
+  function* setSun(sun, atOnce = false) {
+    const moved = bakedSun.distanceToSquared(sun)
+    if (baked && moved < 1e-8) return
+    baked = false
     /* The eye adapts at once to another time of day, and not to a sun on its way. */
-    if (bakedSun.distanceToSquared(sun) > .1) adaptT = -1000
+    if (moved > .1) adaptT = -1000
     bakedSun.copy(sun).normalize()
-    yield* bakeFar(); yield* shadeStructures()
-    if (lightSize) yield* bakeLight(lightSize)
+    if (!atOnce) {
+      // The map and the far mountains take turns while the sun moves: half the work a frame.
+      step(0); nearTurn = !nearTurn
+      if (nearTurn) draftNear(); else draftFar()
+      yield 'draft'
+      if (nearTurn) draftFar(); else draftNear()
+      yield true
+      // The sharp shadows still show in part, and their textures are about to change.
+      yield* fade(0)
+    }
+    yield* shadeStructures(); yield* bakeSharp()
+    if (atOnce) { sharpness = 1; layFar(); layNear() } else yield* fade(1)
+    baked = true
   }
   function setQuality(name) {
     const c = ALPS_QUALITY[name]; U.uR0.value = c.lodRange; tMat.defines.DETAIL = c.detail; tMat.needsUpdate = true
@@ -466,10 +521,14 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     // The wave grid copies the water material's settings, so it is built again with them.
     waves?.mesh.removeFromParent(); waves?.dispose(); waves = createWaveGrid(wMat, { head: COMMON + LAKE }); group.add(waves.mesh)
     treeMat.uniforms.uN.value = c.trees; treeMat.uniforms.uStep.value = c.treeStep; treeGeo.instanceCount = c.trees * c.trees
-    if (lightSize !== c.light) for (const _ of bakeLight(lightSize = c.light));
+    if (lightSize !== c.light) {
+      lightSize = c.light; nearSharp?.dispose(); rtL?.dispose()
+      nearSharp = makeShadow(lightSize); rtL = makeRT(lightSize); U.tL.value = rtL.texture
+      bake(nearDraft, nearShade(DRAFT)); bake(nearSharp, nearShade(lightSize), 4); layNear()
+    }
   }
   return {
     group, setQuality, setSun, update,
-    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const mat of bakers.values()) mat.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); for (const rt of [rtR, rtR2, rtL, rtL2]) rt?.dispose(); },
+    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const mat of bakers.values()) mat.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); for (const rt of [rtF, rtR, rtL, farSharp, nearSharp, farDraft, nearDraft]) rt?.dispose(); },
   }
 }
