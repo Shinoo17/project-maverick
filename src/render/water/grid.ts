@@ -41,7 +41,13 @@ export interface WaveDomain {
 export function waveField(tiles: BufferGeometry[], domain: WaveDomain) {
   const { west, north, east, south, step } = domain
   const width = (east - west) / step + 1, height = (south - north) / step + 1
-  const data = new Float32Array(width * height * 4)
+  const texture = new DataTexture(new Float32Array(width * height * 4), width, height, RGBAFormat, FloatType)
+  fillField(texture, tiles, domain)
+  return texture
+}
+
+function fillField(texture: DataTexture, tiles: BufferGeometry[], { west, north, step }: WaveDomain) {
+  const { width, height } = texture.image, data = texture.image.data as Float32Array
   for (const tile of tiles) {
     const { position, zone, sun } = tile.attributes
     for (let i = 0; i < position.count; i++) {
@@ -60,9 +66,7 @@ export function waveField(tiles: BufferGeometry[], domain: WaveDomain) {
       }
     }
   }
-  const texture = new DataTexture(data, width, height, RGBAFormat, FloatType)
   texture.needsUpdate = true
-  return texture
 }
 
 const fieldShader = /* glsl */ `
@@ -204,6 +208,8 @@ export function createWaveGrid(terrain: ShaderMaterial, map: { tiles: BufferGeom
     update(altitude: number) {
       mesh.visible = active.value = terrain.uniforms.uWaveReady.value && altitude > 0 && altitude < maxAltitude
     },
+    /** Copies the tiles again, after their light was baked anew. */
+    relight() { if (field && 'tiles' in map) fillField(field, map.tiles, map.domain) },
     dispose() {
       active.value = false
       field?.dispose()

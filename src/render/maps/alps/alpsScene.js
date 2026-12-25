@@ -49,7 +49,7 @@ export function createAlpsScene(renderer, world, art, { weather }) {
   /* ---------- Shared shader code ---------- */
   const U = {
     tRN: { value: null }, tH: { value: tH }, tM: { value: tM }, tD: { value: tD }, tC: { value: tC }, tK: { value: tK }, tA: { value: tA }, tAN: { value: tAN }, uGate: { value: gates.filter(g => g.top && g.n !== 'rockarch').map(g => new THREE.Vector4(g.x, g.g + g.top - 5, g.z, Math.atan2(g.dz, g.dx))) }, uTown: { value: Array.from({ length: 7 }, (_, i) => i === 6 ? new THREE.Vector3(site.x, site.z, site.length * .85) : new THREE.Vector3(1e7, 1e7, 1)) }, tN: { value: null }, tL: { value: null },
-    uCam: { value: new THREE.Vector3() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uSunCol: { value: new THREE.Vector3() },
+    uCam: { value: new THREE.Vector3() }, uSun: weather.uSun, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uSunCol: { value: new THREE.Vector3() },
     uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() },
     uExpo: { value: 1 }, uTime: { value: 0 }, uAgl2: { value: 0 }, uR0: { value: 1450 },
     uFwd: { value: new THREE.Vector2(1, 0) },
@@ -113,13 +113,22 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   const fsq = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)));
   fsq.frustumCulled = false; const bakeScene = new THREE.Scene(); bakeScene.add(fsq); const bakeCam = new THREE.Camera();
   const FV = 'void main(){gl_Position=vec4(position.xy,0.,1.);}';
-  function bake(rt, frag, tiles = 1) {
-    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: U, vertexShader: FV, fragmentShader: COMMON + 'uniform float uSize; out vec4 o;\n' + frag, depthTest: false, depthWrite: false });
-    fsq.material = mat; const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false;
+  /* Baked light keeps the sun it started with, while the one in the sky may move on. */
+  const bakedSun = new THREE.Vector3(0, 1, 0);
+  /* One tile between yields; true ends the frame, for the graphics card's sake. */
+  function* bakeTiles(rt, frag, tiles = 1) {
+    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uSun: { value: bakedSun } }, vertexShader: FV, fragmentShader: COMMON + 'uniform float uSize; out vec4 o;\n' + frag, depthTest: false, depthWrite: false });
     const s = rt.width / tiles, mips = rt.texture.generateMipmaps; rt.scissorTest = true;
-    for (let j = 0; j < tiles; j++) for (let i = 0; i < tiles; i++) { rt.texture.generateMipmaps = mips && i === tiles - 1 && j === tiles - 1; rt.scissor.set(i * s, j * s, s, s); renderer.setRenderTarget(rt); renderer.render(bakeScene, bakeCam); }
-    rt.texture.generateMipmaps = mips; renderer.setRenderTarget(prev); renderer.autoClear = ac; mat.dispose();
+    try {
+      for (let j = 0; j < tiles; j++) for (let i = 0; i < tiles; i++) {
+        const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; fsq.material = mat;
+        rt.texture.generateMipmaps = mips && i === tiles - 1 && j === tiles - 1; rt.scissor.set(i * s, j * s, s, s); renderer.setRenderTarget(rt); renderer.render(bakeScene, bakeCam);
+        rt.texture.generateMipmaps = mips; renderer.setRenderTarget(prev); renderer.autoClear = ac;
+        yield true;
+      }
+    } finally { mat.dispose(); }
   }
+  const bake = (...args) => { for (const _ of bakeTiles(...args)); };
   const makeRT = s => { const rt = new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping }); rt.texture.anisotropy = aniso; return rt; };
   const rtN = makeRT(2048);
   bake(rtN, /* glsl */`void main(){ ivec2 i=ivec2(gl_FragCoord.xy);
@@ -127,11 +136,12 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     vec3 n=normalize(vec3(l-r,40.,d-u)); float e=0.; for(int k=0;k<8;k++){float a=float(k)*.7854; e+=hT(i+ivec2(round(vec2(cos(a),sin(a))*5.)));}
     o=vec4(n.xz*.5+.5,SAT(.5+(e/8.-c)*.006),1.); }`);
   U.tN.value = rtN.texture;
-  let rtL = null;
-  function bakeLight(size) {
-    if (rtL?.width !== size) { rtL?.dispose(); rtL = makeRT(size); }
-    U.tL.value = null;
-    bake(rtL, /* glsl */`#define SZ ${size}.
+  /* The light in use, and the one being baked: they swap when it is ready. */
+  let rtL = null, rtL2 = null;
+  function* bakeLight(size) {
+    if (rtL2?.width !== size) { rtL2?.dispose(); rtL2 = makeRT(size); }
+    const rt = rtL2;
+    yield* bakeTiles(rt, /* glsl */`#define SZ ${size}.
     void main(){ vec2 p=((gl_FragCoord.xy-.5)*(2048./SZ)-1024.)*20.; float h=hNear(p); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz);
       vec3 n=nDec(texture(tN,uvH(p)),vec2(.5)); float s=1.,t=26.;
       for(int i=0;i<130;i++){ float y=h+8.+t*tn; if(y>4300.)break; float q=hNear(p+sd*t); s=min(s,(y-q)/(t*.022+6.)+.5); if(s<0.)break; t+=22.+t*.026; }
@@ -139,16 +149,20 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       float ao=0.; for(int k=0;k<12;k++){ float a=(float(k)+fract(sin(dot(gl_FragCoord.xy,vec2(12.9,78.2)))*437.5)*.5)*.5236; vec2 d=vec2(cos(a),sin(a)); float m=0.; float r=40.;
         for(int j=0;j<7;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=1.95; } ao+=1.-m/sqrt(1.+m*m); }
       o=vec4(s,ao/12.,0.,1.); }`, 4);
-    U.tL.value = rtL.texture;
+    if (rt !== rtL2) return; /* the size changed meanwhile */
+    [rtL, rtL2] = [rtL2, rtL]; U.tL.value = rtL.texture;
   }
 
-  const rtR = makeRT(2048);
-  const bakeFar = () => bake(rtR, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
+  let rtR = makeRT(2048), rtR2 = null;
+  function* bakeFar() {
+    rtR2 ??= makeRT(2048);
+    yield* bakeTiles(rtR2, /* glsl */`void main(){ vec2 p=(gl_FragCoord.xy-1024.)*60.; vec2 e=abs(p)-20000.; if(max(e.x,e.y)<0.){ o=vec4(.5,.5,1.,1.); return; }
     float h=hBil(p); vec3 n=normalize(vec3(hBil(p-vec2(60.,0.))-hBil(p+vec2(60.,0.)),120.,hBil(p-vec2(0.,60.))-hBil(p+vec2(0.,60.)))); vec2 sd=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz), s=1., t=70.;
     for(int i=0;i<56;i++){ float y=h+20.+t*tn; if(y>4600.)break; s=min(s,(y-hNear(p+sd*t))/(t*.03+12.)+.5); if(s<0.)break; t+=50.+t*.05; } s=SAT(s); s=s*s*(3.-2.*s);
     float ao=0.; for(int k=0;k<6;k++){ float a=float(k)*1.0472+.4; vec2 d=vec2(cos(a),sin(a)); float m=0., r=130.; for(int j=0;j<4;j++){ m=max(m,(hNear(p+d*r)-h)/r); r*=2.3; } ao+=1.-m/sqrt(1.+m*m); }
     o=vec4(n.xz*.5+.5,s,ao/6.); }`, 4);
-  U.tRN.value = rtR.texture;
+    [rtR, rtR2] = [rtR2, rtR]; U.tRN.value = rtR.texture;
+  }
 
   /* ---------- Terrain: CDLOD over one height map, one draw call ---------- */
   const group = new THREE.Group(); group.name = 'AlpsMap';
@@ -381,9 +395,9 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
         n=normalize(n-(tx*(t.g-.5)+ty*(t.b-.5))*k*smoothstep(2500.,400.,dist)); float nl=max(dot(n,uSun),0.); vec3 c=a*(uSunCol*nl*l.r+uAmb*(.55+.45*n.y)*mix(l.g,1.,.35)+uSunCol*.05*l.g); o=vec4(tone(c),1.); }` }));
     g.setAttribute('sh', new THREE.BufferAttribute(new Float32Array(K.length), 1)); m.frustumCulled = false; m.renderOrder = -1; group.add(m); structures = m;
   }
-  function shadeStructures() { /* Sun or mountain shadow per vertex of the bridges and rocks. */
-    const p = structures.geometry.attributes.position.array, q = structures.geometry.attributes.sh, s = U.uSun.value, memo = new Map();
-    for (let i = 0; i < q.count; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], k = Math.round(x / 6) + '_' + Math.round(y / 8) + '_' + Math.round(z / 6); let v = memo.get(k); if (v === undefined) { v = 0; for (const o of [-12, 12]) { let ok = 1; for (let t = 25, j = 0; j < 70; j++) { const h = y + s.y * t; if (h > 4300) break; if (getHeight(x + s.x * t + o, z + s.z * t - o) > h) { ok = 0; break; } t += 22 + t * .06; } v += ok / 2; } memo.set(k, v); } q.array[i] = v; } q.needsUpdate = true;
+  function* shadeStructures() { /* Sun or mountain shadow per vertex of the bridges and rocks. */
+    const p = structures.geometry.attributes.position.array, q = structures.geometry.attributes.sh, s = bakedSun, memo = new Map();
+    for (let i = 0; i < q.count; i++) { const x = p[i * 3], y = p[i * 3 + 1], z = p[i * 3 + 2], k = Math.round(x / 6) + '_' + Math.round(y / 8) + '_' + Math.round(z / 6); let v = memo.get(k); if (v === undefined) { v = 0; for (const o of [-12, 12]) { let ok = 1; for (let t = 25, j = 0; j < 70; j++) { const h = y + s.y * t; if (h > 4300) break; if (getHeight(x + s.x * t + o, z + s.z * t - o) > h) { ok = 0; break; } t += 22 + t * .06; } v += ok / 2; } memo.set(k, v); } q.array[i] = v; if (i % 500 === 499) yield; } q.needsUpdate = true;
   }
 
   /* ---------- Waterfalls: ribbons on the cliffs, one mesh ---------- */
@@ -432,12 +446,14 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     U.uZen.value.set(z.r, z.g, z.b); U.uHor.value.set(h.r, h.g, h.b);
   }
   let lightSize = 0
-  /* Towards the sun or the moon. Bakes the light on the land again. */
-  function setSun(sun) {
-    if (U.uSun.value.distanceToSquared(sun) < 1e-8) return
-    U.uSun.value.copy(sun).normalize(); adaptT = -1000
-    bakeFar(); shadeStructures()
-    if (lightSize) bakeLight(lightSize)
+  /* Towards the sun or the moon. Bakes the light on the land again, in slices. */
+  function* setSun(sun) {
+    if (bakedSun.distanceToSquared(sun) < 1e-8) return
+    /* The eye adapts at once to another time of day, and not to a sun on its way. */
+    if (bakedSun.distanceToSquared(sun) > .1) adaptT = -1000
+    bakedSun.copy(sun).normalize()
+    yield* bakeFar(); yield* shadeStructures()
+    if (lightSize) yield* bakeLight(lightSize)
   }
   function setQuality(name) {
     const c = ALPS_QUALITY[name]; U.uR0.value = c.lodRange; tMat.defines.DETAIL = c.detail; tMat.needsUpdate = true
@@ -445,10 +461,10 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
     // The wave grid copies the water material's settings, so it is built again with them.
     waves?.mesh.removeFromParent(); waves?.dispose(); waves = createWaveGrid(wMat, { head: COMMON + LAKE }); group.add(waves.mesh)
     treeMat.uniforms.uN.value = c.trees; treeMat.uniforms.uStep.value = c.treeStep; treeGeo.instanceCount = c.trees * c.trees
-    if (lightSize !== c.light) bakeLight(lightSize = c.light)
+    if (lightSize !== c.light) for (const _ of bakeLight(lightSize = c.light));
   }
   return {
     group, setQuality, setSun, update,
-    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); rtR.dispose(); rtL?.dispose(); },
+    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); for (const rt of [rtR, rtR2, rtL, rtL2]) rt?.dispose(); },
   }
 }

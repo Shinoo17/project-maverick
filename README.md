@@ -88,7 +88,7 @@ See [architecture](docs/game-design/01-architecture.md) and [test coverage](docs
 
 ## Weather
 
-In Training, open **Weather** in the briefing or pause menu and pick the day (3 presets), the time (8) and the weather (12). Changes keep the current flight. **Clearing** gives 20 seconds of rain followed by a 10-second transition to a partly cloudy sky. Restarting starts the forecast over. Selecting another map loads that map's default.
+In Training, open **Weather** in the briefing or pause menu and pick the day (3 presets), the time (8) and the weather (12). Changes keep the current flight and come in gradually over 30 seconds of flight; picked before take-off, they are there at once. **Clearing** gives 20 seconds of rain followed by a 10-second transition to a partly cloudy sky. Restarting starts the forecast over. Selecting another map loads that map's default.
 
 Set `weather` on a `MapDefinition` or `MissionDefinition`. Use one of the [presets](src/game/weather/presets.ts), such as `'partly-cloudy'` or `'thunderstorm'`, or supply a timeline. `daytime` on a map names the day and time its light was made in.
 

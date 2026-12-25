@@ -44,12 +44,21 @@ export function hourOf({ day, time }: DayTime) {
   }
 }
 
-export function sunAt(when: DayTime): SunPlace {
-  const hour = hourOf(when), angle = (hour - 12) * Math.PI / 12, d = declination(when.day)
+/** Towards the sun, from its angle past noon and its declination, both in radians. */
+export function solarDirection(angle: number, d: number): SunPlace['direction'] {
   const x = Math.sin(d) * -Math.cos(latitude) + Math.cos(d) * Math.cos(angle) * Math.sin(latitude)
   const y = Math.sin(d) * Math.sin(latitude) + Math.cos(d) * Math.cos(angle) * Math.cos(latitude)
-  const z = -Math.cos(d) * Math.sin(angle)
-  return { hour, elevation: Math.asin(y) * 180 / Math.PI, direction: [x, y, z] }
+  return [x, y, -Math.cos(d) * Math.sin(angle)]
+}
+/** The other way round, for any direction in the sky. */
+export function solarPlace([x, y, z]: SunPlace['direction']) {
+  const sine = y * Math.sin(latitude) - x * Math.cos(latitude)
+  return { angle: Math.atan2(-z, x * Math.sin(latitude) + y * Math.cos(latitude)), declination: Math.asin(Math.min(1, Math.max(-1, sine))) }
+}
+
+export function sunAt(when: DayTime): SunPlace {
+  const hour = hourOf(when), direction = solarDirection((hour - 12) * Math.PI / 12, declination(when.day))
+  return { hour, elevation: Math.asin(direction[1]) * 180 / Math.PI, direction }
 }
 
 /** 'HH:MM' for the menu. */

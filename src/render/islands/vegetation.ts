@@ -44,9 +44,12 @@ function shadeMask() {
   texture.generateMipmaps = true
   const stamps: number[] = []
   const stamp = (x: number, z: number, height: number, dx: number, dz: number, round: boolean, hardness = 1) => { stamps.push(x, z, height, dx, dz, round ? hardness : 0) }
-  function cast(sun: Vector3) {
+  function* cast(sun: Vector3) {
     pixels.fill(0)
-    for (let i = 0; i < stamps.length; i += 6) press(sun, stamps[i], stamps[i+1], stamps[i+2], stamps[i+3], stamps[i+4], stamps[i+5])
+    for (let i = 0; i < stamps.length; i += 6) {
+      press(sun, stamps[i], stamps[i+1], stamps[i+2], stamps[i+3], stamps[i+4], stamps[i+5])
+      if (i % 6000 === 5994) yield
+    }
     texture.needsUpdate = true
   }
   function press(sun: Vector3, x: number, z: number, height: number, dx: number, dz: number, hardness: number) {

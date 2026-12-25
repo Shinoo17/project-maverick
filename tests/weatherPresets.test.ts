@@ -114,7 +114,7 @@ describe('clouds', () => {
   const { volume, jitter } = cloudNoise()
   const shape = (kind: typeof weatherKinds[number]): CloudShape => {
     const w = weatherPresets[kind]
-    return { base: 1.2, thick: w.thick / 1000, cover: w.cover / 100, rho: w.density / 100, scale: w.scale / 100, sheet: w.sheet, storm: w.storm, turb: w.turb / 100, evo: 0, windOff: { x: 4, y: 0 } }
+    return { base: 1.2, thick: w.thick / 1000, cover: w.cover / 100, rho: w.density / 100, scale: w.scale / 100, sheet: w.sheet, storm: w.storm, turb: w.turb / 100, evo: 0, cloudOff: { x: 4, y: 0 } }
   }
   /** Share of a 40 km square with cloud at any height. */
   const covered = (kind: typeof weatherKinds[number]) => {

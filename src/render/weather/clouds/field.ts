@@ -8,7 +8,7 @@ import { CLOUD_VOLUME } from './noise'
 export interface CloudShape {
   base: number; thick: number; cover: number; rho: number; scale: number
   sheet: number; storm: number; turb: number; evo: number
-  windOff: { x: number; y: number }
+  cloudOff: { x: number; y: number }
 }
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
@@ -33,8 +33,8 @@ export const cloudTop = ({ base, thick, storm }: CloudShape) => base + thick * (
 export function cloudDensity(volume: Uint8Array, s: CloudShape, px: number, py: number, pz: number) {
   const h = (py - s.base) / s.thick
   if (h < -.14 || h > 1.12 + s.storm * .96 || s.cover < .001) return 0
-  const z = (pz - s.windOff.y) / s.scale
-  const x = (px - s.windOff.x) / s.scale + .16 * py + .16 * s.turb * Math.sin(z * .9 + s.evo)
+  const z = (pz - s.cloudOff.y) / s.scale
+  const x = (px - s.cloudOff.x) / s.scale + .16 * py + .16 * s.turb * Math.sin(z * .9 + s.evo)
   const y = py + s.evo * .18
   const region = (channel: number) => sample(volume, x * .033, .07 + s.evo * .008, z * .033, channel)
   const broad = region(2), regionR = region(0)

@@ -550,7 +550,7 @@ export const th: Translation = {
   timeOfDay: "เวลา", time_dawn: "รุ่งเช้า", time_morning: "สาย", time_noon: "เที่ยง", time_afternoon: "บ่าย", time_sunset: "พระอาทิตย์ตก", time_dusk: "พลบค่ำ", time_night: "กลางคืน", time_aurora: "แสงเหนือ",
   settingsClouds: "เมฆและหมอก", settingsCloudsDetail: "เมฆแบบปริมาตรที่บินทะลุได้ แนวหมอก และเงาเมฆบนพื้น ปิด = วาดเมฆเป็นแผ่นเรียบกับหมอกจางธรรมดา เป็นหนึ่งในตัวเลือกที่กิน GPU มากที่สุด",
   weather_map: "ตามแผนที่", weather_clearing: "ฝนแล้วแดด", weatherClearingDetail: "ฝนตก 20 วินาที แล้วฟ้าค่อย ๆ เปิดใน 10 วินาที",
-  weatherLive: "เปลี่ยนได้โดยไม่ต้องเริ่มบินใหม่",
+  weatherLive: "เปลี่ยนได้โดยไม่ต้องเริ่มบินใหม่", weatherGradual: "ค่อย ๆ เปลี่ยนใน {{seconds}} วินาทีหลังบินต่อ",
   settingsWaterEffects: "เอฟเฟกต์ผิวน้ำ", settingsWaterEffectsDetail: "ปรับระลอกคลื่น ฟอง และละอองน้ำขณะบินต่ำ ระดับสูงเพิ่มความละเอียดของละอองและแสดงรอยน้ำจากเครื่องบินที่อยู่ไกล และเปิดคลื่นจริงตอนฝนไม่ตก ระดับต่ำกว่านี้มีคลื่นเฉพาะตอนฝนและพายุ แม้ปิดก็ยังไถลบนผิวน้ำและจมได้",
   settingsRain: "คุณภาพฝน", settingsRainDetail: "ปรับจำนวนสายฝนในอากาศ เมื่อปิด ท้องฟ้าและทัศนวิสัยยังเปลี่ยนตามสภาพอากาศ",
   settingsScreenDrops: "หยดน้ำบนจอ", settingsScreenDropsDetail: "หยดน้ำหักเหภาพและไหลผ่านจอเร็วขึ้นตามความเร็วเครื่องบิน",

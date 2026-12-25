@@ -41,9 +41,9 @@ function plateau() {
 
 /**
 Bakes sunlight on the plateau: walks the grid away from the light, row by row, and lowers the
-shadow of the row before it by the light's slope.
+shadow of the row before it by the light's slope. Yields between rows, so a moving sun costs little a frame.
 */
-function lightPlateau(mesh: BufferGeometry, sun: Vector3) {
+function* lightPlateau(mesh: BufferGeometry, sun: Vector3) {
   const n = side, pos = mesh.attributes.position.array, light = mesh.attributes.sun.array as Float32Array
   const alongX = Math.abs(sun.x) > Math.abs(sun.z)
   const lead = alongX ? sun.x : sun.z, across = alongX ? sun.z : sun.x
@@ -85,6 +85,7 @@ function lightPlateau(mesh: BufferGeometry, sun: Vector3) {
       light[a] = Math.min(1,Math.max(0,.6+(y-shadow)/130))
     }
     ;[before, row] = [row, before]
+    if (r%16 === 15) yield
   }
   mesh.attributes.sun.needsUpdate = true
 }
@@ -151,12 +152,17 @@ export function CrimsonCanyon({ weather }: { weather: FlightWeather }) {
   useEffect(() => () => {
     scene.land.dispose(); scene.rock.dispose(); scene.material.dispose(); scene.surface.dispose()
   }, [scene])
-  // The waves copy the light on the river from the land, so they start again with new tiles.
-  const [tiles, setTiles] = useState<BufferGeometry[]>([])
-  useEffect(() => weather.followSun(sun => { lightPlateau(scene.land, sun); setTiles([scene.land]) }), [scene, weather])
+  // The waves copy the light on the river from the land, after each bake.
+  const [light, setLight] = useState(0)
+  const tiles = useMemo(() => [scene.land], [scene])
+  useEffect(() => weather.followSun(function* (sun) {
+    yield* lightPlateau(scene.land, sun)
+    yield true
+    setLight(count => count+1)
+  }), [scene, weather])
   return <>
     <RangeAtmosphere surface={scene.surface} weather={weather} />
-    {tiles[0] === scene.land && <WavePatch terrain={scene.material} tiles={tiles} domain={waveDomain} />}
+    {light > 0 && <WavePatch terrain={scene.material} tiles={tiles} domain={waveDomain} light={light} />}
     <mesh geometry={scene.land} material={scene.material} />
     <mesh geometry={scene.rock} material={scene.material} />
     <CrimsonScatter />

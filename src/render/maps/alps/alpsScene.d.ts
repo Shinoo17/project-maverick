@@ -8,8 +8,8 @@ export interface AlpsScene {
   readonly group: Group
   /** Rebakes the sunlight when the bake size changes. Call once before the first frame. */
   setQuality(quality: AlpsQuality): void
-  /** Points the light (`towards` it, unit length) and bakes the shadows it casts. */
-  setSun(towards: Vector3): void
+  /** Bakes the shadows of the light (`towards` it, unit length). Run it to the end, or a slice a frame. */
+  setSun(towards: Vector3): Generator<boolean | void, void>
   /** Picks the terrain patches for `camera`; call every frame after it moves. `dt`: simulation seconds. */
   update(camera: PerspectiveCamera, dt: number): void
   dispose(): void

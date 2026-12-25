@@ -29,6 +29,7 @@ import { difficulties } from '../../content/pve/modes'
 import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } from '../../game/bot/botSetup'
 import { dronePaths } from '../../game/playground/dronePath'
 import { clockText, dayPresets, halfDay, hourOf, timePresets, type DayTime } from '../../game/weather/daytime'
+import { CHANGE_SECONDS } from '../../game/weather/transition'
 import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem'
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { regenKinds, regenRules, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
@@ -137,7 +138,7 @@ export function PauseMenu(props: Props) {
     {panel && !props.match && <section className="pause-drawer mv-panel" aria-label={titles[panel]} key={panel}>
       <header className="pause-drawer-top">
         <h2>{titles[panel]}</h2>
-        {panel !== 'lab' && <small>{t(panel === 'weather' || panel === 'status' ? 'weatherLive' : 'pauseRestarts')}</small>}
+        {panel !== 'lab' && <small>{panel === 'weather' && props.state === 'paused' ? t('weatherGradual', { seconds: CHANGE_SECONDS }) : t(panel === 'weather' || panel === 'status' ? 'weatherLive' : 'pauseRestarts')}</small>}
         <button type="button" className="pause-close" aria-label={t('pauseClose')} onClick={() => setPanel(null)}><kbd className="mv-key" aria-hidden="true">ESC</kbd><X size={18} aria-hidden="true" /></button>
       </header>
       <div className="pause-drawer-body">

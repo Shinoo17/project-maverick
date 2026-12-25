@@ -32,7 +32,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     return () => { exhaust.current = null; flame.dispose() }
   }, [aircraftId])
   useEffect(() => {
-    const noon = vaporSun.clone(), unfollow = atmosphere.followSun(sun => vaporSun.copy(sun))
+    const noon = vaporSun.clone(), unfollow = atmosphere.followSun(sun => { vaporSun.copy(sun) })
     return () => { unfollow(); vaporSun.copy(noon) }
   }, [atmosphere])
   // Clouds that finish loading while the flight is paused still show.

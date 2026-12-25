@@ -7,6 +7,7 @@ import { causticTexture } from '../water/shallows'
 import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera } from 'three'
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
+import { CHANGE_SECONDS, changeWeather, SETUP_SECONDS, sunBetween } from '../../game/weather/transition'
 import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
 import { flatRangeAtmosphere } from '../vapor/atmosphere'
@@ -23,6 +24,15 @@ export { SUN_POSITION }
 
 const { smoothstep } = MathUtils
 const nightFloor = new Vector3(.045, .075, .125)
+/** Milliseconds a frame for the shadows that maps bake, while the sun moves. */
+const BAKE_BUDGET = 2
+
+/**
+Gets the direction towards the light. Long work comes back as an iterator: it is done a slice a frame
+while the sun moves, and at once when the time of day jumps. A slice that yields true ends its frame.
+*/
+export type SunFollower = (key: Vector3) => void | Iterator<boolean | void>
+interface Following { follow: SunFollower; key: Vector3; job?: Iterator<boolean | void> }
 
 /** Shared by every map: the sky, the lights, the ground shaders and the final scene composite. */
 export class FlightWeather {
@@ -73,8 +83,14 @@ export class FlightWeather {
   private speed = 0
   /** Rain drift towards the right of the view, m/s. */
   private crossWind = 0
+  /** The weather of this moment, before `tuning`. */
+  private now?: Readonly<WeatherState>
+  /** What the player changed in flight, and when: the weather, and the sun with its northern lights. */
+  private change?: { from: Readonly<WeatherState>; at: number }
+  private travel?: { from: readonly [number, number, number]; aurora: number; at: number }
+  private aurora = 0
   private sunKey = ''
-  private readonly followers = new Set<(key: Vector3) => void>()
+  private readonly followers = new Set<Following>()
 
   /** Towards the sun, unit length. Below the horizon at night. */
   readonly sun = new Vector3()
@@ -85,17 +101,34 @@ export class FlightWeather {
     // One object each: the layer loads the map's heights, and the ground shaders read them.
     Object.assign(this.uniforms, { heightTex: this.layer.uniforms.heightTex, heightSpan: this.layer.uniforms.heightSpan })
     this.uniforms.uDensity.value = this.fog.density = map.clearDensity
-    this.placeSun()
+    this.placeSun(0, false)
   }
 
   /**
-  Calls back with the direction towards the light, now and whenever the time of day changes. For
-  what a map bakes from it: shadows on the ground, mirrors that follow the sun. Returns the undo.
+  Calls back with the direction towards the light, now and whenever it moves. For what a map bakes
+  from it: shadows on the ground, mirrors that follow the sun. Returns the undo.
   */
-  followSun(follower: (key: Vector3) => void) {
-    this.followers.add(follower)
-    follower(this.sky.key)
-    return () => { this.followers.delete(follower) }
+  followSun(follow: SunFollower) {
+    const following: Following = { follow, key: new Vector3() }
+    this.followers.add(following)
+    this.bake(following, Infinity)
+    return () => { this.followers.delete(following); following.job?.return?.() }
+  }
+
+  /** Brings one follower up to the light of this moment, or as far as `until` allows. */
+  private bake(following: Following, until: number) {
+    const { key } = this.sky
+    // A jump leaves nothing of the light before it.
+    if (until === Infinity && !following.key.equals(key)) following.job = undefined
+    if (!following.job) {
+      if (following.key.equals(key)) return
+      following.job = following.follow(following.key.copy(key)) || undefined
+    }
+    while (following.job) {
+      const { done, value } = following.job.next()
+      if (done) following.job = undefined
+      else if (until !== Infinity && (value || performance.now() >= until)) return
+    }
   }
 
   private readonly mirror = { zenith: new Vector3(), horizon: new Vector3(), ground: new Vector3() }
@@ -109,15 +142,27 @@ export class FlightWeather {
     return mirror
   }
 
-  private placeSun() {
+  /** `gradual`: a new time of day makes the sun travel there. Otherwise it is there at once. */
+  private placeSun(clock: number, gradual: boolean) {
     const { when, tuning } = this, place = tuning?.sun
     const key = place ? `${place.elevation}/${place.azimuth}` : when ? `${when.day}/${when.time}` : ''
-    if (key === this.sunKey && this.sun.lengthSq()) return
+    const changed = key !== this.sunKey || !this.sun.lengthSq()
+    // The Dev page's sun stands where its slider is.
+    if (changed) this.travel = gradual && !place ? { from: this.sun.toArray(), aurora: this.aurora, at: clock } : undefined
+    else if (!gradual && this.travel) this.travel = undefined
+    else if (!this.travel) return
     this.sunKey = key
+    const { travel } = this, t = travel ? MathUtils.clamp((clock - travel.at) / CHANGE_SECONDS, 0, 1) : 1
+    const aurora = when?.time === 'aurora' ? 1 : 0
+    this.aurora = travel ? MathUtils.lerp(travel.aurora, aurora, t) : aurora
     if (place) {
       const e = MathUtils.degToRad(place.elevation), a = MathUtils.degToRad(place.azimuth)
       this.sun.set(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e))
-    } else this.sun.set(...(when ? sunAt(when).direction : this.map.sun)).normalize()
+    } else {
+      this.sun.set(...(when ? sunAt(when).direction : this.map.sun)).normalize()
+      if (travel) this.sun.set(...sunBetween(travel.from, this.sun.toArray(), t)).normalize()
+    }
+    if (t >= 1) this.travel = undefined
     this.sky.update(tunedWeather(this.system.sample(0)), tunedLook(tuning), this.sun, 0)
     const { uDisc } = this.uniforms
     // The glint on water stays under the disc, also when the disc is lower than any shadow.
@@ -125,19 +170,24 @@ export class FlightWeather {
     uDisc.value.y = Math.max(.015, uDisc.value.y)
     sinkSun(uDisc.value)
     this.light.position.copy(this.sky.key).multiplyScalar(600)
+    if (travel) return
     this.layer.cut()
-    for (const follower of this.followers) follower(this.sky.key)
+    for (const following of this.followers) this.bake(following, Infinity)
   }
 
   update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean, spray = 0, coverage?: number) {
-    // Training may select a new forecast while paused, partway through a flight.
+    // Training may select a new forecast while paused, partway through a flight. It then builds up
+    // from the weather of this moment, and a forecast's own timeline waits until it has.
+    const underWay = !reset && !!this.now && clock >= SETUP_SECONDS
     if (config !== this.config) {
-      if (this.config) this.layer.cut()
+      this.change = underWay ? { from: this.now!, at: clock } : undefined
+      if (this.config && !underWay) this.layer.cut()
       this.config = config
       this.system = new WeatherSystem(config)
-      this.start = clock
+      this.start = underWay ? clock + CHANGE_SECONDS : clock
     }
     if (reset) {
+      this.change = undefined
       this.start = this.last = 0
       this.glass.dispose()
       this.speed = velocity.length()
@@ -145,11 +195,19 @@ export class FlightWeather {
       const u = this.rain.material.uniforms
       u.uTravel.value = u.uFallT.value = u.uWindT.value = 0
     }
-    this.placeSun()
+    this.placeSun(clock, underWay)
+    const until = performance.now() + BAKE_BUDGET
+    for (const following of this.followers) this.bake(following, until)
     const dt = Math.max(0, clock - this.last)
     this.last = clock
     const { map, sky, layer } = this, look = tunedLook(this.tuning)
-    const preset = tunedWeather(this.system.sample(clock - this.start), this.tuning)
+    this.now = this.system.sample(clock - this.start)
+    if (this.change) {
+      const t = (clock - this.change.at) / CHANGE_SECONDS
+      if (t < 1) this.now = changeWeather(this.change.from, this.now, t)
+      else this.change = undefined
+    }
+    const preset = tunedWeather(this.now, this.tuning)
     const weather: WeatherState = { ...preset, base: Math.max(map.floor + 350, map.cloudBase(preset.base)) }
     const height = camera.position.y
     sky.update(weather, look, this.sun, height / 1000)
@@ -157,7 +215,7 @@ export class FlightWeather {
 
     layer.update({
       weather, look, light: sky, toSun: this.sun, wind: windToward, clock, dt, reset, camera, velocity,
-      quality: graphics.clouds, flakes: graphics.rain, aurora: this.when?.time === 'aurora', reducedMotion,
+      quality: graphics.clouds, flakes: graphics.rain, aurora: this.aurora, reducedMotion,
     })
     const cloudy = layer.active, inside = smoothstep(layer.inCloud, .02, .4)
     this.mist += (inside - this.mist) * Math.min(1, dt * (inside > this.mist ? 1.6 : 1.1))

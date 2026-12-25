@@ -57,12 +57,12 @@ function layerUniforms() {
   for (const name of ['vol', 'blue', 'blurSource', 'haloMap', 'polarMap', 'heightTex', 'distanceMap', 'cloudMap', 'zMap', 'oldCloud', 'oldData', 'shadeMap', 'sceneDepth']) u[name] = uniform(null)
   for (const name of ['lastEye', 'eye', 'sun', 'key', 'sunRGB', 'zen', 'hzn', 'boltPos', 'boltEnd', 'boltRGB', 'advect', 'flightV', 'particleFlow', 'gust']) u[name] = uniform(new Vector3())
   for (const name of ['arcLow', 'arcMid', 'arcHigh', 'arcPink']) u[name] = uniform(new Color())
-  for (const name of ['blurAxis', 'px', 'cpx', 'windOff', 'shadowOrigin']) u[name] = uniform(new Vector2(1, 1))
+  for (const name of ['blurAxis', 'px', 'cpx', 'windOff', 'cloudOff', 'shadowOrigin']) u[name] = uniform(new Vector2(1, 1))
   for (const name of ['clock', 'aspect', 'focal', 'base', 'thick', 'cover', 'rho', 'scale', 'rain', 'moist', 'fog', 'vis', 'sheet', 'storm', 'bow', 'detail', 'steps', 'lights', 'spark', 'ambient', 'scatter', 'daylight', 'evo', 'turb', 'phase', 'taa', 'shafts', 'shadows', 'bank', 'ice', 'sand', 'arcTime', 'arcWave', 'arcArea', 'arcAltitude', 'arcPower', 'arcPulse', 'groundLow', 'shadeBase', 'landEnd']) u[name] = uniform(0)
   u.axis = uniform(new Matrix3()); u.lastVP = uniform(new Matrix4()); u.unproject = uniform(new Matrix4())
   u.moonDir = uniform(moonDirection)
   u.heightSpan = uniform(1); u.scale.value = u.focal.value = u.aspect.value = 1
-  u.windOff.value.set(4, 0)
+  u.windOff.value.set(4, 0); u.cloudOff.value.set(4, 0)
   return u
 }
 
@@ -73,7 +73,9 @@ export interface LayerFrame {
   wind: { x: number; z: number }
   clock: number; dt: number; reset: boolean
   camera: PerspectiveCamera; velocity: Vector3
-  quality: CloudQuality; flakes: EffectQuality; aurora: boolean; reducedMotion: boolean
+  quality: CloudQuality; flakes: EffectQuality; reducedMotion: boolean
+  /** Strength of the northern lights, 0–1. */
+  aurora: number
 }
 
 const cloudTarget = (count: number) => new WebGLRenderTarget(1, 1, { count, type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
@@ -153,7 +155,7 @@ export class WeatherLayer {
     this.lastEye.copy(u.eye.value)
     u.eye.value.multiplyScalar(.001)
     if (f.reset) {
-      u.windOff.value.set(4, 0); u.particleFlow.value.set(0, 0, 0)
+      u.windOff.value.set(4, 0); u.cloudOff.value.set(4, 0); u.particleFlow.value.set(0, 0, 0)
       u.evo.value = u.arcTime.value = 0; this.lightning.reset()
     }
     if (cut) this.cut()
@@ -162,6 +164,13 @@ export class WeatherLayer {
     const speed = w.wind / 3600, move = speed * dt, t = w.turb * .01, clock = f.clock
     u.advect.value.set(wind.x * move, 0, wind.z * move)
     u.windOff.value.x += u.advect.value.x; u.windOff.value.y += u.advect.value.z
+    u.cloudOff.value.x += u.advect.value.x; u.cloudOff.value.y += u.advect.value.z
+    // Clouds that change size do it around the eye. From the middle of the map they would race across the sky.
+    const size = fraction('scale'), grown = dt > 0 ? size / u.scale.value : 1
+    if (grown !== 1) {
+      const { x, z } = u.eye.value, off = u.cloudOff.value
+      off.set(x + (off.x - x) * grown, z + (off.y - z) * grown)
+    }
     u.evo.value += dt * .00024 * w.evolve
     u.gust.value.set(wind.x * speed, 0, wind.z * speed).multiplyScalar(1 + t * (.22 * Math.sin(clock * 1.24) + .115 * Math.sin(clock * 2.03)))
     u.gust.value.x += t * speed * .19 * Math.sin(clock * 1.5)
@@ -174,7 +183,7 @@ export class WeatherLayer {
     u.daylight.value = light.day; u.ambient.value = look.ambient * .01; u.scatter.value = look.scatter * .01
     u.clock.value = clock
     u.base.value = w.base * .001; u.thick.value = w.thick * .001
-    u.cover.value = fraction('cover'); u.rho.value = fraction('density'); u.scale.value = fraction('scale')
+    u.cover.value = fraction('cover'); u.rho.value = fraction('density'); u.scale.value = size
     u.rain.value = fraction('rain'); u.moist.value = fraction('humidity'); u.fog.value = fraction('fog'); u.vis.value = w.visibility
     u.turb.value = t; u.sheet.value = w.sheet; u.storm.value = w.storm; u.bow.value = w.bow
     u.bank.value = w.bank; u.ice.value = w.ice; u.sand.value = w.sand
@@ -189,7 +198,7 @@ export class WeatherLayer {
     u.aspect.value = camera.aspect
     u.focal.value = 1 / camera.projectionMatrix.elements[5]
 
-    u.arcPower.value = f.aurora ? look.auroraPower * .01 * (1 - light.day) : 0
+    u.arcPower.value = f.aurora * look.auroraPower * .01 * (1 - light.day)
     u.arcTime.value += dt * look.auroraSpeed * .01
     u.arcWave.value = look.auroraTurb * .01; u.arcArea.value = look.auroraCover * .01; u.arcAltitude.value = look.auroraHeight
     if (this.look !== look) {
@@ -221,8 +230,8 @@ export class WeatherLayer {
   }
 
   private shape(): CloudShape {
-    const { base, thick, cover, rho, scale, sheet, storm, turb, evo, windOff } = this.uniforms
-    return { base: base.value, thick: thick.value, cover: cover.value, rho: rho.value, scale: scale.value, sheet: sheet.value, storm: storm.value, turb: turb.value, evo: evo.value, windOff: windOff.value }
+    const { base, thick, cover, rho, scale, sheet, storm, turb, evo, cloudOff } = this.uniforms
+    return { base: base.value, thick: thick.value, cover: cover.value, rho: rho.value, scale: scale.value, sheet: sheet.value, storm: storm.value, turb: turb.value, evo: evo.value, cloudOff: cloudOff.value }
   }
 
   /** Forgets the last frames: the picture jumped. */

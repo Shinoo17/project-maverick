@@ -549,7 +549,7 @@ export const en = {
   timeOfDay: "Time", time_dawn: "Dawn", time_morning: "Morning", time_noon: "Noon", time_afternoon: "Afternoon", time_sunset: "Sunset", time_dusk: "Dusk", time_night: "Night", time_aurora: "Aurora",
   settingsClouds: "Clouds and fog", settingsCloudsDetail: "Volumetric clouds you can fly through, fog banks and cloud shadows. Off draws a flat cloud sheet and plain haze. One of the heaviest options for the GPU.",
   weather_map: "Map forecast", weather_clearing: "Clearing", weatherClearingDetail: "20 s of rain, then 10 s to clear",
-  weatherLive: "Keeps your flight in progress",
+  weatherLive: "Keeps your flight in progress", weatherGradual: "Changes gradually over {{seconds}} s of flight",
   settingsWaterEffects: "Water effects", settingsWaterEffectsDetail: "Controls wakes, foam and jet spray during low passes. High adds finer spray and wakes on distant aircraft. High also gives the sea real waves in dry weather; below it they appear only in rain and storms. Water contact and sinking still work when off.",
   settingsRain: "Rain quality", settingsRainDetail: "Controls the number of rain streaks in the air. Weather still affects the sky and visibility when streaks are off.",
   settingsScreenDrops: "Raindrops on screen", settingsScreenDropsDetail: "Drops refract the view and stream across the glass as you speed up.",

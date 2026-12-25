@@ -62,19 +62,22 @@ describe('flight weather', () => {
     expect(view.air).toEqual(flatRangeAtmosphere)
     draw(clearing, 100)
     const u = view.rain.material.uniforms
+    // Picked in flight: the rain has to build up first, and the forecast's own 20 s start after that.
+    expect(view.rain.visible).toBe(false)
+    draw(clearing, 130)
     const streaks = view.rain.geometry.instanceCount
     expect(streaks).toBeGreaterThan(500)
     expect(view.air.humidity).toBeGreaterThan(flatRangeAtmosphere.humidity)
-    draw(clearing, 125)
+    draw(clearing, 155)
     const distance = u.uTravel.value
     const wetness = view.glass.wetness
     expect(wetness).toBeGreaterThan(0)
-    draw(clearing, 125)
+    draw(clearing, 155)
     expect(view.glass.wetness).toBe(wetness)
     expect(u.uTravel.value).toBe(distance)
     expect(view.rain.geometry.instanceCount).toBeLessThan(streaks)
     expect(view.rain.geometry.instanceCount).toBeGreaterThan(0)
-    draw(clearing, 130)
+    draw(clearing, 160)
     expect(view.rain.visible).toBe(false)
     expect(view.glass.wetness).toBeLessThan(wetness)
     draw(clearing, 0, true)
@@ -96,14 +99,14 @@ describe('flight weather', () => {
     expect(cloudy).toBeGreaterThan(sunny)
     draw('thunderstorm')
     const storm = waves.value
-    draw(clearing, 10)
+    draw(clearing, 0, true)
     const rain = waves.value
     expect(rain).toBeGreaterThan(cloudy)
     expect(storm).toBeGreaterThan(rain)
-    draw(clearing, 35)
+    draw(clearing, 25)
     expect(waves.value).toBeGreaterThan(sunny)
     expect(waves.value).toBeLessThan(rain)
-    draw(clearing, 40)
+    draw(clearing, 30)
     expect(waves.value).toBeCloseTo(sunny)
     view.dispose()
   })
@@ -132,8 +135,10 @@ describe('flight weather', () => {
     expect(rainSpeed).toBeGreaterThan(1)
     draw('thunderstorm', 1)
     expect(time.value).toBe(rainSpeed)
-    draw('thunderstorm', 2)
-    const stormSpeed = time.value - rainSpeed
+    draw('thunderstorm', 40)
+    const built = time.value
+    draw('thunderstorm', 41)
+    const stormSpeed = time.value - built
     expect(stormSpeed).toBeGreaterThan(rainSpeed)
     draw('thunderstorm', 0, true)
     expect(time.value).toBe(0)
@@ -156,15 +161,15 @@ describe('flight weather', () => {
     draw('overcast')
     view.waves.render(renderer)
     expect(passes).toBe(0)
-    draw('rain', 1)
+    draw('rain', .5)
     view.waves.render(renderer)
     expect(passes).toBeGreaterThan(0)
     expect(target).toBe(original)
     expect(view.uniforms.uWaveReady.value).toBe(true)
     const wetPasses = passes
-    draw('rain', 1)
+    draw('rain', .5)
     view.waves.render(renderer)
-    draw('partly-cloudy', 2)
+    draw('partly-cloudy', .6)
     view.waves.render(renderer)
     expect(passes).toBe(wetPasses)
     expect(view.uniforms.uWaveReady.value).toBe(false)
@@ -192,9 +197,10 @@ describe('flight weather', () => {
     expect(updates(50)).toBeLessThanOrEqual(61)
     expect(updates(800)).toBeLessThanOrEqual(31)
     expect(updates(3000)).toBeLessThanOrEqual(16)
-    // A new forecast picked while paused shows at once, and only once.
-    const before = passes
+    // A paused sea draws once.
     draw('thunderstorm', 1)
+    const before = passes
+    draw('thunderstorm', 40)
     view.waves.render(renderer, 3000)
     const storm = passes
     expect(storm).toBeGreaterThan(before)
@@ -211,6 +217,7 @@ describe('flight weather', () => {
     draw('rain')
     const count = view.rain.geometry.instanceCount
     expect(count).toBeGreaterThan(0)
+    draw('thunderstorm', .5)
     draw('thunderstorm', 2.5)
     const storm = view.rain.geometry.instanceCount
     expect(storm).toBeGreaterThan(count)

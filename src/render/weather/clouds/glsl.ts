@@ -13,7 +13,7 @@ precision highp sampler3D;
 uniform sampler3D vol;
 uniform sampler2D blurSource,haloMap,polarMap,heightTex,blue,distanceMap,cloudMap,zMap,oldCloud,oldData,shadeMap;
 uniform vec3 moonDir,arcLow,arcMid,arcHigh,arcPink,lastEye,eye,sun,key,sunRGB,zen,hzn,boltPos,boltEnd,boltRGB,advect,flightV,particleFlow,gust;
-uniform vec2 blurAxis,px,cpx,windOff,shadowOrigin;
+uniform vec2 blurAxis,px,cpx,windOff,cloudOff,shadowOrigin;
 uniform mat3 axis;uniform mat4 lastVP;
 uniform float clock,aspect,focal,base,thick,cover,rho,scale,rain,moist,fog,vis,sheet,storm,bow,detail,steps,lights,spark,ambient,scatter,daylight,evo,turb,phase,taa,shafts,shadows,bank,ice,sand;
 uniform float arcTime,arcWave,arcArea,arcAltitude,arcPower,arcPulse,groundLow,heightSpan,shadeBase,landEnd;
@@ -98,7 +98,7 @@ export const densityShader = /* glsl */ `
 // The sheet and tower envelopes blend continuously through preset changes.
 float topY(){return base+thick*(1.12+storm*.96);}
 vec3 coords(vec3 p){
- p.xz=(p.xz-windOff)/scale;
+ p.xz=(p.xz-cloudOff)/scale;
  p.x+=.16*p.y+.16*turb*sin(p.z*.9+evo);
  p.y+=evo*.18;
  return p;
