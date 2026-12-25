@@ -114,6 +114,21 @@ describe('a change picked in flight', () => {
     view.dispose()
   })
 
+  it('builds up from the first moment of flight, also when paused within a second of take-off', () => {
+    const { draw, cover, view } = setup(), start = 1 / 60
+    draw('clear', 0, true); draw('clear', start)
+    const sun = view.sun.clone()
+    view.when = { day: 'equinox', time: 'sunset' }; draw('overcast', start)
+    expect(cover()).toBeCloseTo(.06)
+    expect(view.sun.angleTo(sun)).toBeCloseTo(0)
+    draw('overcast', start + CHANGE_SECONDS / 2)
+    expect(cover()).toBeGreaterThan(.3); expect(cover()).toBeLessThan(.7)
+    draw('overcast', start + CHANGE_SECONDS)
+    expect(cover()).toBeCloseTo(.93)
+    expect(view.sun.angleTo(new Vector3(...sunAt(view.when).direction))).toBeCloseTo(0)
+    view.dispose()
+  })
+
   it('keeps the cloud over the aircraft in place while clouds change size', () => {
     const { draw, view } = setup(), u = view.layer.uniforms
     const place = () => (u.eye.value.x - u.cloudOff.value.x) / u.scale.value

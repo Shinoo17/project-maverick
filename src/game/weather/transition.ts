@@ -6,9 +6,7 @@ import { weatherKeys, type WeatherKey, type WeatherState } from './presets'
 import { solarDirection, solarPlace } from './daytime'
 
 /** Seconds of flight that a change picked by the player takes. */
-export const CHANGE_SECONDS = 30
-/** Before this much flight there is nothing to change from: the pick is the weather to start in. */
-export const SETUP_SECONDS = 1
+export const CHANGE_SECONDS = 7
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
 /** 0 up to `from`, 1 from `to` on, with soft ends. */

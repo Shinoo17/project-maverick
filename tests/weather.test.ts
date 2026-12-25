@@ -3,6 +3,7 @@ import { PerspectiveCamera, Vector3, type WebGLRenderer } from 'three'
 import { defaultWeather, weatherForFlight } from '../src/content/maps'
 import { firstOperation } from '../src/content/campaign/firstOperation'
 import { weatherPresets, WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
+import { CHANGE_SECONDS } from '../src/game/weather/transition'
 import { FlightWeather, SUN_POSITION } from '../src/render/weather/FlightWeather'
 import { glassSize, KT_TO_MS, rainParameters } from '../src/render/weather/rainConfig'
 import { RaindropSim } from '../src/render/weather/rainny/RaindropSim.js'
@@ -64,20 +65,21 @@ describe('flight weather', () => {
     const u = view.rain.material.uniforms
     // Picked in flight: the rain has to build up first, and the forecast's own 20 s start after that.
     expect(view.rain.visible).toBe(false)
-    draw(clearing, 130)
+    const built = 100 + CHANGE_SECONDS
+    draw(clearing, built)
     const streaks = view.rain.geometry.instanceCount
     expect(streaks).toBeGreaterThan(500)
     expect(view.air.humidity).toBeGreaterThan(flatRangeAtmosphere.humidity)
-    draw(clearing, 155)
+    draw(clearing, built + 25)
     const distance = u.uTravel.value
     const wetness = view.glass.wetness
     expect(wetness).toBeGreaterThan(0)
-    draw(clearing, 155)
+    draw(clearing, built + 25)
     expect(view.glass.wetness).toBe(wetness)
     expect(u.uTravel.value).toBe(distance)
     expect(view.rain.geometry.instanceCount).toBeLessThan(streaks)
     expect(view.rain.geometry.instanceCount).toBeGreaterThan(0)
-    draw(clearing, 160)
+    draw(clearing, built + 30)
     expect(view.rain.visible).toBe(false)
     expect(view.glass.wetness).toBeLessThan(wetness)
     draw(clearing, 0, true)
@@ -161,15 +163,16 @@ describe('flight weather', () => {
     draw('overcast')
     view.waves.render(renderer)
     expect(passes).toBe(0)
-    draw('rain', .5)
+    const wet = .5 + CHANGE_SECONDS, calm = wet + .1
+    draw('rain', .5); draw('rain', wet)
     view.waves.render(renderer)
     expect(passes).toBeGreaterThan(0)
     expect(target).toBe(original)
     expect(view.uniforms.uWaveReady.value).toBe(true)
     const wetPasses = passes
-    draw('rain', .5)
+    draw('rain', wet)
     view.waves.render(renderer)
-    draw('partly-cloudy', .6)
+    draw('partly-cloudy', calm); draw('partly-cloudy', calm + CHANGE_SECONDS)
     view.waves.render(renderer)
     expect(passes).toBe(wetPasses)
     expect(view.uniforms.uWaveReady.value).toBe(false)
@@ -217,21 +220,22 @@ describe('flight weather', () => {
     draw('rain')
     const count = view.rain.geometry.instanceCount
     expect(count).toBeGreaterThan(0)
-    draw('thunderstorm', .5)
-    draw('thunderstorm', 2.5)
+    const built = .5 + CHANGE_SECONDS
+    draw('thunderstorm', .5); draw('thunderstorm', built)
+    draw('thunderstorm', built + 2)
     const storm = view.rain.geometry.instanceCount
     expect(storm).toBeGreaterThan(count)
     expect(view.glass.wetness).toBeGreaterThan(0)
     graphics.rain = 'low'
     graphics.screenDrops = false
-    draw('thunderstorm', 2.5, false, true)
+    draw('thunderstorm', built + 2, false, true)
     expect(view.uniforms.uFlash.value).toBe(0)
     expect(view.rain.geometry.instanceCount).toBeLessThan(storm)
     expect(view.rain.visible).toBe(true)
     expect(view.glass.wetness).toBe(0)
     graphics.rain = 'off'
     graphics.screenDrops = true
-    draw('thunderstorm', 3)
+    draw('thunderstorm', built + 2.5)
     expect(view.rain.visible).toBe(false)
     expect(view.fog.density).toBeGreaterThan(dry)
     expect(view.glass.wetness).toBeGreaterThan(0)

@@ -7,7 +7,7 @@ import { causticTexture } from '../water/shallows'
 import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
-import { CHANGE_SECONDS, changeWeather, SETUP_SECONDS, sunBetween } from '../../game/weather/transition'
+import { CHANGE_SECONDS, changeWeather, sunBetween } from '../../game/weather/transition'
 import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
 import { warmPrograms } from '../warm'
@@ -179,7 +179,8 @@ export class FlightWeather {
   update(config: WeatherConfig, clock: number, reset: boolean, camera: PerspectiveCamera, velocity: Vector3, graphics: GraphicsSettings, reducedMotion: boolean, spray = 0, coverage?: number) {
     // Training may select a new forecast while paused, partway through a flight. It then builds up
     // from the weather of this moment, and a forecast's own timeline waits until it has.
-    const underWay = !reset && !!this.now && clock >= SETUP_SECONDS
+    // Before take-off there is nothing to change from: the pick is the weather to start in.
+    const underWay = !reset && !!this.now && clock > 0
     if (config !== this.config) {
       this.change = underWay ? { from: this.now!, at: clock } : undefined
       if (this.config && !underWay) this.layer.cut()
