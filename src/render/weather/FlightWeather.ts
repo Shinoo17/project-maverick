@@ -4,12 +4,13 @@ import { rippleUniforms } from '../water/ripples'
 import { SUN_POSITION } from './sun'
 import { sinkSun } from '../water/medium'
 import { causticTexture } from '../water/shallows'
-import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera } from 'three'
+import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS, changeWeather, SETUP_SECONDS, sunBetween } from '../../game/weather/transition'
 import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
+import { warmPrograms } from '../warm'
 import { flatRangeAtmosphere } from '../vapor/atmosphere'
 import { WeatherLayer } from './clouds/WeatherLayer'
 import { lensUniforms } from './lens'
@@ -189,7 +190,7 @@ export class FlightWeather {
     if (reset) {
       this.change = undefined
       this.start = this.last = 0
-      this.glass.dispose()
+      this.glass.dry()
       this.speed = velocity.length()
       this.crossWind = this.mist = 0
       const u = this.rain.material.uniforms
@@ -282,7 +283,7 @@ export class FlightWeather {
       const water = splashing ? rainParameters(spray, 0, this.speed) : amount > .3 * this.mist ? frame : misty
       this.glass.update(water.options, Math.max(water.wetTarget, misty.wetTarget), dt * (reducedMotion ? .35 : 1), flash, coverage, .1 + .9 * sky.day)
     }
-    else this.glass.dispose()
+    else this.glass.dry()
 
     const uv = this.lens.sunUV.value.copy(this.sun).transformDirection(camera.matrixWorldInverse)
     // Full strength inside 3°, gone by 12°. Also reject off-screen suns at high zoom.
@@ -295,6 +296,15 @@ export class FlightWeather {
       const edge = Math.min(uv.x, 1 - uv.x, uv.y, 1 - uv.y)
       uv.z = shine * alignment * (reducedMotion ? .45 : 1) * smoothstep(edge, 0, .08)
     } else uv.z = 0
+  }
+
+  /**
+  Builds the programs of what this weather does not show yet. `world` is like the target the scene
+  is drawn to, `linear` like those of the passes after it; both are drawn over.
+  */
+  warm(renderer: WebGLRenderer, camera: PerspectiveCamera, world: WebGLRenderTarget, linear: WebGLRenderTarget) {
+    warmPrograms(renderer, camera, world, [this.rain, ...this.layer.hidden])
+    this.glass.warm(renderer, linear)
   }
 
   /** After the clouds' shadow map is drawn, before the ground reads it. */

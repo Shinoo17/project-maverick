@@ -7,6 +7,7 @@ import { RaindropSim, type DropOptions } from './rainny/RaindropSim.js'
 import { blurFrag, composeFrag, quadVert } from './rainny/shaders'
 import dropAlpha from './rainny/drop-alpha.png'
 import dropColor from './rainny/drop-color.png'
+import { warmPrograms } from '../warm'
 
 function loadSprite(url: string) {
   const image = new Image()
@@ -38,6 +39,28 @@ function seedSurfaceDrops(sim: RaindropSim) {
   }
 }
 
+/** The two shaders of the glass. They outlive a pass, which goes each time the glass dries. */
+function glassMaterials() {
+  const base = { vertexShader: quadVert, depthTest: false, depthWrite: false }
+  return {
+    blur: new ShaderMaterial({
+      ...base, fragmentShader: blurFrag,
+      uniforms: { tDiffuse: { value: null }, direction: { value: new Vector2() }, texelSize: { value: new Vector2() } },
+    }),
+    compose: new ShaderMaterial({
+      ...base, fragmentShader: composeFrag,
+      uniforms: {
+        tScene: { value: null }, tBlur: { value: null }, tWater: { value: null }, tWet: { value: null }, resolution: { value: new Vector2() },
+        minRefraction: { value: config.minRefraction }, refractionDelta: { value: config.maxRefraction - config.minRefraction },
+        brightness: { value: config.brightness }, alphaMultiply: { value: config.alphaMultiply },
+        alphaSubtract: { value: config.alphaSubtract }, renderShadow: { value: Number(config.renderShadow) },
+        specular: { value: config.specular }, wetRefract: { value: config.wetRefract }, vignette: { value: config.vignette },
+        blurMix: { value: 0 }, fogAmount: { value: 0 }, flash: { value: 0 }, daylight: { value: 1 }, time: { value: 0 }, glassEnabled: { value: 1 },
+      },
+    }),
+  }
+}
+
 /** The demo's GlassRenderer, with the flight compositor as its linear scene input.
  * The DOM instruments stay outside this pass. Allocate only on wet flights. */
 class GlassPass {
@@ -54,7 +77,7 @@ class GlassPass {
   private readonly compose: ShaderMaterial
   private readonly size = new Vector2()
 
-  constructor(renderer: WebGLRenderer, alpha: HTMLImageElement, color: HTMLImageElement, options: DropOptions) {
+  constructor(renderer: WebGLRenderer, { blur, compose }: ReturnType<typeof glassMaterials>, alpha: HTMLImageElement, color: HTMLImageElement, options: DropOptions) {
     this.sim = new RaindropSim(1, 1, 1, alpha, color, options)
     this.water = canvasTexture(this.sim.canvas)
     this.film = canvasTexture(this.sim.wet)
@@ -62,23 +85,12 @@ class GlassPass {
     this.target = new WebGLRenderTarget(1, 1, { type, depthBuffer: false })
     this.blurA = new WebGLRenderTarget(1, 1, { type, depthBuffer: false })
     this.blurB = new WebGLRenderTarget(1, 1, { type, depthBuffer: false })
-    const base = { vertexShader: quadVert, depthTest: false, depthWrite: false }
-    this.blur = new ShaderMaterial({
-      ...base, fragmentShader: blurFrag,
-      uniforms: { tDiffuse: { value: null }, direction: { value: new Vector2() }, texelSize: { value: new Vector2() } },
-    })
-    this.compose = new ShaderMaterial({
-      ...base, fragmentShader: composeFrag,
-      uniforms: {
-        tScene: { value: this.target.texture }, tBlur: { value: this.blurB.texture },
-        tWater: { value: this.water }, tWet: { value: this.film }, resolution: { value: new Vector2() },
-        minRefraction: { value: config.minRefraction }, refractionDelta: { value: config.maxRefraction - config.minRefraction },
-        brightness: { value: config.brightness }, alphaMultiply: { value: config.alphaMultiply },
-        alphaSubtract: { value: config.alphaSubtract }, renderShadow: { value: Number(config.renderShadow) },
-        specular: { value: config.specular }, wetRefract: { value: config.wetRefract }, vignette: { value: config.vignette },
-        blurMix: { value: 0 }, fogAmount: { value: 0 }, flash: { value: 0 }, daylight: { value: 1 }, time: { value: 0 }, glassEnabled: { value: 1 },
-      },
-    })
+    this.blur = blur
+    this.compose = compose
+    const u = compose.uniforms
+    u.tScene.value = this.target.texture; u.tBlur.value = this.blurB.texture
+    u.tWater.value = this.water; u.tWet.value = this.film
+    u.time.value = 0
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.compose)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
@@ -151,14 +163,15 @@ class GlassPass {
     this.water.dispose()
     this.film.dispose()
     this.quad.geometry.dispose()
-    this.blur.dispose()
-    this.compose.dispose()
+    for (const name of ['tScene', 'tBlur', 'tWater', 'tWet']) this.compose.uniforms[name].value = null
+    this.blur.uniforms.tDiffuse.value = null
   }
 }
 
 /** Wait for the two original sprites without blocking aircraft loading or a dry flight. */
 export class RainGlass {
   private pass?: GlassPass
+  private materials?: ReturnType<typeof glassMaterials>
   private alpha?: HTMLImageElement
   private color?: HTMLImageElement
   private options?: DropOptions
@@ -198,7 +211,7 @@ export class RainGlass {
     } else this.beads = Math.max(0, this.beads - dt)
     if (this.dipped) return
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt * (options.raining ? .5 : .3))
-    if (!options.raining && this.wetness < .001 && !this.beads) this.dispose()
+    if (!options.raining && this.wetness < .001 && !this.beads) this.dry()
     else this.options = options
   }
 
@@ -207,17 +220,33 @@ export class RainGlass {
     this.alpha ??= loadSprite(dropAlpha)
     this.color ??= loadSprite(dropColor)
     if (!this.alpha.naturalWidth || !this.color.naturalWidth) return drawWorld()
-    this.pass ??= new GlassPass(renderer, this.alpha, this.color, this.options)
+    this.pass ??= new GlassPass(renderer, this.materials ??= glassMaterials(), this.alpha, this.color, this.options)
     this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash, this.daylight, this.lift, this.beads)
     this.lift = false
     this.pass.render(renderer, drawWorld)
   }
 
-  dispose() {
+  /** Has the shaders ready before the first drop. The glass is the last pass, on to the canvas. */
+  warm(renderer: WebGLRenderer, linear: WebGLRenderTarget) {
+    const { blur, compose } = this.materials ??= glassMaterials(), geometry = new PlaneGeometry(2, 2), camera = new Camera()
+    warmPrograms(renderer, camera, null, [new Mesh(geometry, compose)])
+    warmPrograms(renderer, camera, linear, [new Mesh(geometry, blur)])
+    geometry.dispose()
+  }
+
+  /** No water on the glass. The shaders stay for the next time. */
+  dry() {
     this.pass?.dispose()
     this.pass = undefined
     this.options = undefined
     this.wetness = this.beads = 0
     this.dipped = this.lift = false
+  }
+
+  /** Frees the shaders too. StrictMode disposes what it goes on using: they are made again on use. */
+  dispose() {
+    this.dry()
+    this.materials?.blur.dispose(); this.materials?.compose.dispose()
+    this.materials = undefined
   }
 }

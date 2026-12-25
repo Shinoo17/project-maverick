@@ -265,7 +265,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const lifeNow = world.current?.match?.pilots[state.id]?.life ?? null
     if (life.current !== null && lifeNow !== life.current) {
       effects.releaseOwn(simClock)
-      atmosphere.glass.dispose()
+      atmosphere.glass.dry()
       previous.current = state; previousWorld.current = world.current
       rig.reset(); gunnery.reset(); rwrFrame.reset(); flightSound.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false; downAt.current = null
     }

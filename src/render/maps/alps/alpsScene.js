@@ -115,18 +115,23 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   const FV = 'void main(){gl_Position=vec4(position.xy,0.,1.);}';
   /* Baked light keeps the sun it started with, while the one in the sky may move on. */
   const bakedSun = new THREE.Vector3(0, 1, 0);
+  /* Kept: the light is baked again and again while the sun moves. */
+  const bakers = new Map()
+  const baker = frag => {
+    let mat = bakers.get(frag)
+    if (!mat) bakers.set(frag, mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uSun: { value: bakedSun } }, vertexShader: FV, fragmentShader: COMMON + 'uniform float uSize; out vec4 o;\n' + frag, depthTest: false, depthWrite: false }))
+    return mat
+  }
   /* One tile between yields; true ends the frame, for the graphics card's sake. */
   function* bakeTiles(rt, frag, tiles = 1) {
-    const mat = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, uniforms: { ...U, uSun: { value: bakedSun } }, vertexShader: FV, fragmentShader: COMMON + 'uniform float uSize; out vec4 o;\n' + frag, depthTest: false, depthWrite: false });
+    const mat = baker(frag);
     const s = rt.width / tiles, mips = rt.texture.generateMipmaps; rt.scissorTest = true;
-    try {
-      for (let j = 0; j < tiles; j++) for (let i = 0; i < tiles; i++) {
-        const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; fsq.material = mat;
-        rt.texture.generateMipmaps = mips && i === tiles - 1 && j === tiles - 1; rt.scissor.set(i * s, j * s, s, s); renderer.setRenderTarget(rt); renderer.render(bakeScene, bakeCam);
-        rt.texture.generateMipmaps = mips; renderer.setRenderTarget(prev); renderer.autoClear = ac;
-        yield true;
-      }
-    } finally { mat.dispose(); }
+    for (let j = 0; j < tiles; j++) for (let i = 0; i < tiles; i++) {
+      const prev = renderer.getRenderTarget(), ac = renderer.autoClear; renderer.autoClear = false; fsq.material = mat;
+      rt.texture.generateMipmaps = mips && i === tiles - 1 && j === tiles - 1; rt.scissor.set(i * s, j * s, s, s); renderer.setRenderTarget(rt); renderer.render(bakeScene, bakeCam);
+      rt.texture.generateMipmaps = mips; renderer.setRenderTarget(prev); renderer.autoClear = ac;
+      yield true;
+    }
   }
   const bake = (...args) => { for (const _ of bakeTiles(...args)); };
   const makeRT = s => { const rt = new THREE.WebGLRenderTarget(s, s, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.MirroredRepeatWrapping, wrapT: THREE.MirroredRepeatWrapping }); rt.texture.anisotropy = aniso; return rt; };
@@ -465,6 +470,6 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
   }
   return {
     group, setQuality, setSun, update,
-    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); for (const rt of [rtR, rtR2, rtL, rtL2]) rt?.dispose(); },
+    dispose() { waves?.dispose(); waves?.mesh.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); if (o.isInstancedMesh) o.dispose(); }); fsq.geometry.dispose(); for (const mat of bakers.values()) mat.dispose(); for (const t of [tH, tM, tD, tC, tK, tA, tAN, tS]) t.dispose(); rtN.dispose(); for (const rt of [rtR, rtR2, rtL, rtL2]) rt?.dispose(); },
   }
 }

@@ -229,6 +229,9 @@ export class WeatherLayer {
     else if (dt > 0) this.settling = 20
   }
 
+  /** What only some weathers show, for `FlightWeather.warm`. */
+  get hidden(): readonly Mesh[] { return [this.overlay, this.flakes, this.lightning.mesh, ...this.aurora.meshes] }
+
   private shape(): CloudShape {
     const { base, thick, cover, rho, scale, sheet, storm, turb, evo, cloudOff } = this.uniforms
     return { base: base.value, thick: thick.value, cover: cover.value, rho: rho.value, scale: scale.value, sheet: sheet.value, storm: storm.value, turb: turb.value, evo: evo.value, cloudOff: cloudOff.value }

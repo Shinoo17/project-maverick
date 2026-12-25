@@ -118,6 +118,8 @@ export class Aurora {
     u.haloMap.value = this.haloB.texture
   }
 
+  get meshes() { return [this.mesh, this.blur] }
+
   /** `quality` 0–3. The renderer's clear colour must be transparent black. */
   render(renderer: WebGLRenderer, camera: Camera, width: number, height: number, quality: number) {
     const { u, curtains, haloA, haloB, blur } = this

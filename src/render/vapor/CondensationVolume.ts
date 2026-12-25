@@ -1,4 +1,5 @@
 import { lensUniforms } from '../weather/lens'
+import { warmPrograms } from '../warm'
 import type { WeatherLayer } from '../weather/clouds/WeatherLayer'
 import {
   Camera, Color, Data3DTexture, DepthTexture, HalfFloatType, LinearFilter, Matrix4, Mesh,
@@ -90,6 +91,21 @@ export class CondensationVolume {
     this.quad = new Mesh(new PlaneGeometry(2, 2), this.material)
     this.quad.frustumCulled = false
     this.scene.add(this.quad)
+  }
+
+  /**
+  Builds the second program of the composite: it goes to the canvas, and on to the glass once that is wet.
+  It is the largest shader of a flight. `rest` gets two small targets for what others have to warm:
+  one like the scene's, one like those of the passes after it.
+  */
+  warm(renderer: WebGLRenderer, rest: (world: WebGLRenderTarget, linear: WebGLRenderTarget) => void) {
+    const { samples } = this.target, linear = new WebGLRenderTarget(8, 8, { type: this.target.texture.type, depthBuffer: false })
+    const world = new WebGLRenderTarget(8, 8, { type: this.target.texture.type, samples, depthBuffer: true })
+    world.depthTexture = new DepthTexture(8, 8, UnsignedIntType)
+    try {
+      warmPrograms(renderer, this.camera, linear, [this.quad])
+      rest(world, linear)
+    } finally { world.dispose(); linear.dispose() }
   }
 
   /** Graphics › Anti-aliasing. The multisampled target is rebuilt on its next use. */

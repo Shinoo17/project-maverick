@@ -7,7 +7,7 @@ The environment is applied to the aircraft's own copies of its materials, not to
 scene, so the ground and range keep their tuned lighting. The hangar lights the shared
 materials through scene.environment (StudioEnvironment), which these copies never touch.
 */
-import { BackSide, Mesh, MeshStandardMaterial, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, type Material, type Object3D, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { BackSide, CubeCamera, HalfFloatType, Mesh, MeshStandardMaterial, PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, Vector3, WebGLCubeRenderTarget, type Material, type Object3D, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 
 /** Linear light, as the sky draws it. */
 export interface SkyEnvironmentColors { zenith: Vector3; horizon: Vector3; ground: Vector3 }
@@ -23,6 +23,8 @@ export class SkyEnvironment {
   texture: Texture | null = null
   private generator?: PMREMGenerator
   private target?: WebGLRenderTarget
+  private cube?: WebGLCubeRenderTarget
+  private camera?: CubeCamera
   private readonly drawn = [new Vector3(), new Vector3(), new Vector3()]
   private readonly material = new ShaderMaterial({
     side: BackSide, depthWrite: false,
@@ -39,23 +41,27 @@ export class SkyEnvironment {
 
   constructor(private readonly renderer: WebGLRenderer) {}
 
-  /** Draws the reflection again once the sky has visibly changed. True: `texture` is a new one. */
+  /**
+  Draws the reflection again once the sky has visibly changed. True: it did. The sky goes through a
+  cube map of its own: PMREMGenerator.fromScene builds a new program and a new target on every call.
+  */
   update({ zenith, horizon, ground }: SkyEnvironmentColors) {
     const next = [zenith, horizon, ground]
     if (this.texture && next.every((color, i) => color.distanceTo(this.drawn[i]) < .02 + .06 * this.drawn[i].length())) return false
     next.forEach((color, i) => this.drawn[i].copy(color))
     this.generator ??= new PMREMGenerator(this.renderer)
-    const old = this.target
-    this.target = this.generator.fromScene(this.scene, .02)
+    this.cube ??= new WebGLCubeRenderTarget(256, { type: HalfFloatType })
+    this.camera ??= new CubeCamera(.1, 100, this.cube)
+    this.camera.update(this.renderer, this.scene)
+    this.target = this.generator.fromCubemap(this.cube.texture, this.target)
     this.texture = this.target.texture
-    old?.dispose()
     return true
   }
 
   /** Frees the GPU. The next `update` draws it again: StrictMode disposes what it goes on using. */
   dispose() {
-    this.target?.dispose(); this.generator?.dispose(); this.material.dispose()
-    this.target = this.generator = undefined
+    this.target?.dispose(); this.cube?.dispose(); this.generator?.dispose(); this.material.dispose()
+    this.target = this.cube = this.camera = this.generator = undefined
     this.texture = null
   }
 }

@@ -20,7 +20,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
   const gl = useThree(state => state.gl), invalidate = useThree(state => state.invalidate)
   const volume = useRef<CondensationVolume | null>(null)
   const exhaust = useRef<JetExhaust | null>(null)
-  const reset = useRef(-1), tick = useRef(-1)
+  const reset = useRef(-1), tick = useRef(-1), warmed = useRef<CondensationVolume | null>(null)
   useEffect(() => {
     const effect = new CondensationVolume(gl, atmosphere.lens)
     volume.current = effect
@@ -49,6 +49,11 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     if (state && (state.islands || state.canyon || state.crimson || state.alps)) {
       underwater.setQuality(session.graphics.waterEffects, session.graphics.antialias)
       underwater.warm(gl, camera as PerspectiveCamera)
+    }
+    // The same for rain, snow, lightning and drops on the glass: the weather may change in flight.
+    if (volume.current && warmed.current !== volume.current) {
+      warmed.current = volume.current
+      volume.current.warm(gl, (world, linear) => atmosphere.warm(gl, camera as PerspectiveCamera, world, linear))
     }
     const { layer } = atmosphere
     layer.prepare(gl, camera, gl.getDrawingBufferSize(size))
