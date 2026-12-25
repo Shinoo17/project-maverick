@@ -34,7 +34,7 @@ import { getFlightProfile, flightProfileVersion } from '../flight/profile'
 import { resolveSpeedLimits } from '../flight/speedLimits'
 import { dryThrustLimit } from '../flight/speed'
 import type { AircraftState, Vec3 } from '../state/WorldState'
-import { defaultFlightMapId, getMap } from '../../content/maps'
+import { defaultFlightMapId, getMap, playgroundCeiling } from '../../content/maps'
 import { airfield } from '../../content/maps/archipelago'
 import { createLandingState, groundStart, toggleGear } from '../arcadeCore/landing'
 import { traceTerrain } from '../flight/terrain'
@@ -266,6 +266,7 @@ export class GameRuntime {
       // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.
       ...(this.mapWorld.airfield && this.config.flightCore === 'arcade' && !this.config.match && id.startsWith('aircraft-') ? { airfield: structuredClone(this.mapWorld.airfield), landing: createLandingState(false) } : {}),
       ...(this.mapWorld.boundless ? { boundless: true } : {}),
+      ...(this.config.mode === 'playground' && !this.config.match ? { ceiling: playgroundCeiling } : {}),
       stores: fullArmament(getAircraft(aircraftId)), gun: createGunState(gunOf(aircraftId).weapon.id),
       position,
       orientation: { x: 0, y: 0, z: 0, w: 1 },

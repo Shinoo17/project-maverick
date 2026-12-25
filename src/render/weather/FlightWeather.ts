@@ -240,7 +240,8 @@ export class FlightWeather {
     this.fog.color.setRGB(sky.horizon.x, sky.horizon.y, sky.horizon.z).multiplyScalar(1 + .8 * flash)
     // Far ground fades to about 2% at the visibility. Fog banks have their own volume.
     const haze = 1.98 / (weather.visibility * 1000) * (cloudy ? 1 - .6 * weather.bank : 1)
-    const flat = map.clearDensity && Math.hypot(map.clearDensity, .85 * haze)
+    // From above 8 km most of the way down is thin air: the ground stays as clear as from there.
+    const flat = map.clearDensity && Math.hypot(map.clearDensity, .85 * haze) * Math.min(1, 8000 / Math.max(1, height))
     // The cloud layer draws the air over everything solid. What is transparent comes after it, with
     // about the same haze at 5 km: `aerial` in clouds/glsl.ts, in a form three's fog knows.
     const thickness = MathUtils.lerp(2.13 / weather.visibility, .022, weather.bank) + weather.fog * .00054 * (1 - weather.bank) + weather.humidity * .00006

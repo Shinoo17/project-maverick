@@ -175,7 +175,7 @@ describe('Alps Valley', () => {
 
   it('has a square flight area with a warning before the edge', () => {
     const state = structuredClone(fly().snapshot().aircraft[0])
-    expect(flightEdge(state, { x: 0, y: 3000, z: 0 })).toBe(5000)
+    expect(flightEdge(state, { x: 0, y: 15_000, z: 0 })).toBe(5000)
     expect(flightEdge(state, { x: 0, y: 3000, z: -alpsHalfWidth })).toBe(0)
     // The coarse far mountains start 2.5 km past it, out of a pilot's reach.
     expect(20480 - alpsHalfWidth).toBeGreaterThan(2000)

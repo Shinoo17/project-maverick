@@ -23,7 +23,7 @@ describe('Crimson Canyon', () => {
     expect(canPlayPve(crimson,'control-point')).toBe(false)
     const pilot = free().snapshot().aircraft[0]
     expect(flightEdge(pilot,{ x: 4999, z: -4999, y: 300 })).toBe(1)
-    expect(flightEdge(pilot,{ x: 0, z: 0, y: 7999 })).toBe(1)
+    expect(flightEdge(pilot,{ x: 0, z: 0, y: 19_999 })).toBe(1)
     const team = match().snapshot().aircraft
     expect(team).toHaveLength(10)
     expect(flightEdge(team[0],{ x: 0, z: 0, y: crimsonCeiling })).toBe(0)

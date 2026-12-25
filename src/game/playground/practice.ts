@@ -1,6 +1,7 @@
 import type { AircraftState, Quat, Vec3 } from '../state/WorldState'
 import type { PilotCommand } from '../runtime/commands'
 import { readFlight } from '../flight/readout'
+import { trainingMap } from '../../content/maps'
 import { createCourseProgress, type CourseLevel, type CourseProgress } from './course'
 export const practiceSpawns = {
   free: { altitude: 400, speed: 130 },
@@ -48,10 +49,10 @@ export function droneRespawnPose(player: AircraftState): { position: Vec3; headi
 }
 /** The combat bot (target drone 'bot') starts every life as a merge: `ahead` metres along the
  * player's heading, level, flying straight at the player at `speed`, between `minAltitude` and
- * `maxAltitude`. Where that point would lie past `maxRadius` (the bot's edge guard; the range ends at
+ * `underCeiling` metres below the altitude ceiling. Where that point would lie past `maxRadius` (the bot's edge guard; the range ends at
  * 8 km), it comes from the range centre's side of the player instead, so it never spawns at the
  * edge and dies there. Provisional. */
-export const combatBot = { ahead: 3000, above: 100, minAltitude: 500, maxAltitude: 6000, maxRadius: 5000, speed: 150 } as const
+export const combatBot = { ahead: 3000, above: 100, minAltitude: 500, underCeiling: 2000, maxRadius: 5000, speed: 150 } as const
 export function botSpawnPose(player: AircraftState): { position: Vec3; heading: Vec3; orientation: Quat } {
   let { fx, fz } = compassHeading(player)
   const p = player.position
@@ -60,7 +61,7 @@ export function botSpawnPose(player: AircraftState): { position: Vec3; heading: 
     if (toCentre > 1e-6) { fx = -p.x / toCentre; fz = -p.z / toCentre }
   }
   return {
-    position: { x: p.x + fx * combatBot.ahead, y: Math.min(combatBot.maxAltitude, Math.max(combatBot.minAltitude, p.y + combatBot.above)), z: p.z + fz * combatBot.ahead },
+    position: { x: p.x + fx * combatBot.ahead, y: Math.min((player.ceiling ?? trainingMap.radius) - combatBot.underCeiling, Math.max(combatBot.minAltitude, p.y + combatBot.above)), z: p.z + fz * combatBot.ahead },
     heading: { x: -fx, y: 0, z: -fz },
     orientation: facing(-fx, -fz),
   }

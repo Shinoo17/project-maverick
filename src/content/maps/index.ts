@@ -10,6 +10,8 @@ import type { MapDefinition } from './types'
 
 /** Default circular range, common altitude ceiling and free flight settings. */
 export const trainingMap = { id: 'flat-range', radius: 8000, spawnAltitude: 400, spawnSpeed: 130 } as const
+/** Altitude ceiling of a Playground flight, on every map. Matches keep trainingMap.radius, or Crimson's lower one. */
+export const playgroundCeiling = 20_000
 
 /*
 Map catalog. Each flyable or PVE map has its own file in this folder (types.ts says how

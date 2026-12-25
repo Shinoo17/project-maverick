@@ -71,6 +71,9 @@ import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
 interface Props { weather: WeatherConfig; when?: DayTime; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
+/** Far plane, metres. The ground fades out over the last half of it, so the view must grow as the jet climbs. */
+const VIEW_FAR = 14_000
+const viewFar = (altitude: number) => Math.max(VIEW_FAR, altitude * 2.6)
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, atmosphere }: Props & { atmosphere: FlightWeather }) {
@@ -370,6 +373,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       else camera.translateY(-halfHeight * .43)
       if (!lab.paused) invalidate()
     }
+    // Alps Valley sees 90 km at any height.
+    const view = camera as PerspectiveCamera, far = viewFar(camera.position.y)
+    if (!state.alps && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
     camera.updateMatrixWorld()
     const waves = atmosphere.uniforms
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
@@ -550,7 +556,7 @@ export default memo(function FlightScene(props: Props) {
   const atmosphere = useMemo(() => new FlightWeather(mapLight(props.mapId)), [props.mapId])
   useEffect(() => () => atmosphere.dispose(), [atmosphere])
   const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
-  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false, toneMapping: flightToneMapping }} camera={{ fov: 69, near: 0.5, far: 14000 }}>
+  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false, toneMapping: flightToneMapping }} camera={{ fov: 69, near: 0.5, far: VIEW_FAR }}>
     <MapEnvironment mapId={props.mapId} weather={atmosphere} /><AssetLoaderProvider><Suspense fallback={null}><FlightWorld {...props} atmosphere={atmosphere} /></Suspense></AssetLoaderProvider>
     {props.running && limit !== null && <FrameLimiter fps={limit} />}
   </Canvas>

@@ -55,7 +55,7 @@ Two tributaries cut through the ridges. Try flying at 110 m above the water, in 
 - [Echo Creek](docs/images/crimson-canyon/echo-creek.jpg) branches left before the western arch. Follow it northeast [under the ridge](docs/images/crimson-canyon/inside-echo-creek.jpg) for about 990 m to reach the northern loop.
 - [Cathedral Wash](docs/images/crimson-canyon/cathedral-wash.jpg) branches right in the central basin, beyond the western arch. Its narrower tunnel curves southeast for about 790 m towards the southern loop.
 
-The 10 × 10 km square has an 8,000 m free-flight ceiling and a 3,000 m **PVE → Team Deathmatch** ceiling. The northern and southern detours each run about 10.1 km between the outer basins. The six arches, tunnel roofs and terrain are solid. Scattered boulders and shrubs are decorative.
+The 10 × 10 km square has a 20,000 m Playground ceiling and a 3,000 m **PVE → Team Deathmatch** ceiling. The northern and southern detours each run about 10.1 km between the outer basins. The six arches, tunnel roofs and terrain are solid. Scattered boulders and shrubs are decorative.
 
 ### Sea & Islands
 
@@ -63,7 +63,7 @@ Open `#/flight`, select **Map → Sea & Islands** and start the flight. The appr
 
 For a tighter [5.12 km run](docs/map-idea.md), approach the eastern chain from the south, heading north at about 105 m above sea level. Fly through Moon Gate, weave between the paired walls and climb to 285 m for High Eye.
 
-The flying area is a 20 × 20 km square with an 8 km ceiling. The central 10 × 10 km contains the islands. Two ridgelines rise to about 1,180 m. The 22 Andaman models form the eastern chains, scattered headlands and shoreline rocks. GND, low-altitude warnings and collision use the same baked rock volumes at every LOD. Major buildings use simplified volumes. Trees, parked aircraft and dockside props are decorative. Lowering render scale below 100% reduces tree density, water detail and the number of detailed islands. The map also supports PVE Team Deathmatch.
+The flying area is a 20 × 20 km square with a 20 km ceiling in the Playground and 8 km in matches. The central 10 × 10 km contains the islands. Two ridgelines rise to about 1,180 m. The 22 Andaman models form the eastern chains, scattered headlands and shoreline rocks. GND, low-altitude warnings and collision use the same baked rock volumes at every LOD. Major buildings use simplified volumes. Trees, parked aircraft and dockside props are decorative. Lowering render scale below 100% reduces tree density, water detail and the number of detailed islands. The map also supports PVE Team Deathmatch.
 
 The web assets in `public/andaman` (overview, `detail` and `lod1` rock levels with each shape's own normal and AO maps, shared textures) and collision data in `src/content/maps/andaman.json` ship with the project. The map warms all 22 shapes in the background and keeps them for the flight. Once the LOD1 file of a shape arrives, both cliff levels share its canopy, whose leaf cards turn into 3D crowns close up. Deploy the directories together: the GLBs refer to `../textures/` and to the maps next to them. To reimport them from a local `example/Andaman_DeepBase` kit, run `node scripts/prepare-andaman.mjs`; it also re-bakes the collision from the LOD1 rocks. Every rock base reaches below the seabed (S shapes 8 m deep, S02 15 m; `tests/karstBase.test.ts` checks every placement), and the underwater view of a water crash draws the karsts within about 110 m, clipped at the surface, so they stand on the bed.
 

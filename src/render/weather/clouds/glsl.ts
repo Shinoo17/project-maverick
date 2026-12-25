@@ -148,14 +148,14 @@ export const fullScreen = `precision highp float;in vec3 position;out vec2 uv;
 void main(){uv=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}`
 const target = 'in vec2 uv;layout(location=0) out vec4 color;\n'
 
-/** Distance to the scene in km, from its depth. 90 = sky. */
+/** Distance to the scene in km, from its depth. 90 = sky, which leaves the depth cleared to 1. */
 export const distanceShader = /* glsl */ `precision highp float;
 uniform sampler2D sceneDepth;uniform mat4 unproject;
 in vec2 uv;layout(location=0) out vec4 color;
 void main(){
  float z=texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r;
  vec4 p=unproject*vec4(uv*2.-1.,z*2.-1.,1.);
- color=vec4(z>=.9999999?90.:min(89.,length(p.xyz/p.w)*.001),0.,0.,1.);
+ color=vec4(z>=1.?90.:min(89.,length(p.xyz/p.w)*.001),0.,0.,1.);
 }`
 
 /** Sunlight through the clouds over 48 × 48 km around the eye. */

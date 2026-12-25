@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { SessionConfig } from '../src/content/schemas'
+import { flightMapIds, playgroundCeiling } from '../src/content/maps'
 import { installAlps } from '../src/content/maps/alpsWorld'
 import { zoneCountdown, zoneGrey } from '../src/features/flight/ZoneWarning'
 import { buildMatchConfig, matchSessionConfig } from '../src/features/flight/matchSession'
@@ -67,10 +68,24 @@ describe('flight zone', () => {
     expect(zoneGrey({ ...jet, stopReason: 'weapon' })).toBe(0)
   })
   it('tells a jet over the ceiling to descend, not to turn', () => {
-    const jet = send(start(), { x: 0, y: 8100, z: 0 })
+    const jet = send(start(), { x: 0, y: playgroundCeiling + 100, z: 0 })
     expect([flightEdge(jet) < 0, leftBy(jet)]).toEqual([true, 'ceiling'])
     jet.position = { x: 10_100, y: 3000, z: 0 }
     expect(leftBy(jet)).toBe('side')
+  })
+  it('lets a Playground flight up to 20 km on every map, and keeps the lower ceilings of a match', () => {
+    for (const mapId of flightMapIds) {
+      const runtime = start({ ...base, mapId }), jet = send(runtime, { x: 0, y: 19_900, z: 0 })
+      fly(runtime, zoneRules.graceSeconds + 1)
+      expect(jet, mapId).toMatchObject({ alive: true, ceiling: 20_000 })
+      expect(jet.outsideSeconds, mapId).toBeUndefined()
+      jet.position.y = 20_001
+      expect(leftBy(jet), mapId).toBe('ceiling')
+    }
+    for (const [mapId, ceiling] of [['islands', 8000], ['crimson-canyon', 3000]] as const) {
+      const runtime = start(matchSessionConfig(buildMatchConfig({ ...defaultSettings, pveSetup: { ...defaultSettings.pveSetup, mapId } }), mapId, 'arcade'))
+      expect(flightEdge(live(runtime).aircraft[0], { x: 0, y: ceiling, z: 0 }), mapId).toBe(0)
+    }
   })
   it('holds on every map with an edge, at full speed the whole way out', () => {
     for (const [mapId, edge] of [['mountains', 8000], ['islands', 10_000], ['crimson-canyon', 5000], ['alps', 18_000]] as const) {

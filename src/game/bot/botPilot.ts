@@ -98,6 +98,10 @@ export const botRules = {
   /** Patrol: a square of waypoints around the range centre, at this altitude. */
   patrolRadius: 2500,
   patrolAltitude: 1200,
+  /** In the Playground the patrol goes up with its opponent, however far off, so a lost bot finds it
+   * again: further than `patrolStepM` from that height, on the burner at `patrolClimbDeg`. */
+  patrolStepM: 1000,
+  patrolClimbDeg: 25,
   /** Evade when the contact is this close and the bot sits within `threatConeDeg` of its nose. */
   threatRange: 1500,
   threatConeDeg: 25,
@@ -134,8 +138,10 @@ export const botRules = {
   floorReaction: 1.5,
   floorPull: 30,
   climbDeg: 25,
-  /** Ceiling: the nose goes level above this. */
+  /** Ceiling: the nose goes level above this. Under the Playground's (AircraftState.ceiling) it goes
+   * level when a push-over started now would top out within `ceilingMargin` metres of it. */
   ceiling: 6500,
+  ceilingMargin: 400,
   /** Range edge (radius 8 km): turn for the centre from the first radius, wholly by the second. */
   edge: [5000, 6000] as const,
   /** A goal further than this off the nose (degrees) is flown as a turn this far off, in a plane
@@ -197,6 +203,8 @@ export interface BotState {
   restUntil: number
   /** Patrol waypoint index; break side and the tick it reverses on; ticks since the threat went. */
   waypoint: number
+  /** Height it patrols at, metres. */
+  patrolAltitude: number
   breakSide: 1 | -1
   reverseAt: number
   threatGone: number
@@ -219,7 +227,7 @@ export function createBotState(seed: number, difficulty: BotDifficulty = 'normal
   return {
     difficulty, loadout, tactic: 'patrol', since: 0, contact: null, pending: null, rng: seed >>> 0,
     aimError: { from: [0, 0], to: [0, 0], start: 0 }, onAimSince: -1, burstUntil: -1, restUntil: -1,
-    waypoint: 0, breakSide: 1, reverseAt: 0, threatGone: 0, climbing: false, lastGun: 0, turnAxis: null, threat: null, missileReadyTick: 0, missileRest: 0,
+    waypoint: 0, patrolAltitude: botRules.patrolAltitude, breakSide: 1, reverseAt: 0, threatGone: 0, climbing: false, lastGun: 0, turnAxis: null, threat: null, missileReadyTick: 0, missileRest: 0,
   }
 }
 /** The instructor's memory for one bot. Kept by the runtime, beside the world, and started afresh each life. */
@@ -307,6 +315,13 @@ function perceive(bot: BotState, self: AircraftState, aircraft: readonly Aircraf
   else if (bot.contact && (tick - bot.contact.tick) * WORLD_STEP > botRules.memorySeconds) bot.contact = null
 }
 
+/** Playground: the height to patrol at is its opponent's. Matches keep the fixed one. */
+function followHeight(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[]) {
+  if (self.ceiling === undefined) return
+  const opponent = aircraft.find(entity => entity.id !== self.id && entity.alive && isHostile(self, entity))
+  bot.patrolAltitude = Math.max(botRules.patrolAltitude, opponent?.position.y ?? 0)
+}
+
 /** The world direction of a warning, from its bearing and elevation in `self`'s frame. */
 function threatDirection(self: AircraftState, threat: RwrThreat): Vec3 {
   const b = MathUtils.degToRad(threat.bearing), e = MathUtils.degToRad(threat.elevation)
@@ -368,6 +383,7 @@ function velocityFrame(v: Vec3) {
 function decide(bot: BotState, self: AircraftState, aircraft: readonly AircraftState[], missiles: readonly Missile[], tick: number, engagements: Engagements) {
   perceive(bot, self, aircraft, tick, engagements)
   perceiveThreats(bot, self, aircraft, missiles, tick)
+  followHeight(bot, self, aircraft)
   const next = wanted(bot, self, tick)
   if (next === bot.tactic) { bot.pending = null; return }
   if (bot.pending?.tactic !== next) bot.pending = { tactic: next, at: tick + ticks(between(bot, botProfiles[bot.difficulty].reactionSeconds)) }
@@ -431,9 +447,12 @@ function steer(bot: BotState, self: AircraftState, tick: number): Steer {
   if (bot.tactic === 'patrol' || !contact) {
     const angle = bot.waypoint * Math.PI / 2, wx = Math.cos(angle) * botRules.patrolRadius, wz = Math.sin(angle) * botRules.patrolRadius
     if (Math.hypot(wx - p.x, wz - p.z) < 600) bot.waypoint = (bot.waypoint + 1) % 4
-    const climb = MathUtils.clamp((botRules.patrolAltitude - p.y) / 40, -10, 10)
-    heading(wx - p.x, wz - p.z, climb, AIM)
+    const rise = bot.patrolAltitude - p.y
+    const far = self.ceiling !== undefined && Math.abs(rise) > botRules.patrolStepM
+    const steepest = far ? botRules.patrolClimbDeg : 10
+    heading(wx - p.x, wz - p.z, MathUtils.clamp(rise / 40, -steepest, steepest), AIM)
     out.speedAdjust = speed < 150 ? 1 : speed > 170 ? -1 : 0
+    if (far && rise > 0) { out.speedAdjust = 1; out.afterburner = true }
     return out
   }
   const range = Math.hypot(contact.position.x - p.x, contact.position.y - p.y, contact.position.z - p.z)
@@ -513,7 +532,10 @@ function guard(bot: BotState, self: AircraftState, direction: Vector3) {
   const sink = Math.max(0, -v.y), ahead = p.y - sink * botRules.floorReaction - sink * sink / (2 * botRules.floorPull)
   bot.climbing = bot.climbing ? ahead < botRules.floorClear || v.y < 0 : ahead < botRules.floor
   if (bot.climbing) { heading(v.x, v.z, botRules.climbDeg, direction); return true }
-  if (p.y > botRules.ceiling && direction.y > 0) heading(direction.x, direction.z, -2, direction)
+  const up = Math.max(0, v.y)
+  const high = self.ceiling === undefined ? p.y > botRules.ceiling
+    : p.y + up * botRules.floorReaction + up * up / (2 * botRules.floorPull) > self.ceiling - botRules.ceilingMargin
+  if (high && direction.y > 0) heading(direction.x, direction.z, -2, direction)
   const radius = Math.hypot(p.x, p.z)
   const edge = MathUtils.smoothstep(radius, botRules.edge[0], botRules.edge[1])
   if (edge > 0) {

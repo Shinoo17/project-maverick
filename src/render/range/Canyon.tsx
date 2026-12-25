@@ -98,7 +98,7 @@ function Mesa({ low, rock }: { low: boolean; rock: MeshStandardMaterial }) {
   useFrame(({ camera }) => {
     patches.forEach(({ near, far }, i) => {
       const dist = camera.position.distanceTo(near.boundingSphere!.center)
-      meshes.current[i].visible = dist < 13900
+      meshes.current[i].visible = dist < camera.far - 100
       meshes.current[i].geometry = dist < (low ? 2900 : 4200) ? near : far
     })
   })

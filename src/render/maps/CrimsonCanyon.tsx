@@ -14,13 +14,15 @@ const waveDomain = { west: -5100, north: -5100, east: 5100, south: 5100, step: c
 
 const side = 2*crimsonExtent/crimsonStep+1
 
-// Render extra foothills beyond the boundary so the edge is never a cut through rock.
+// Render extra foothills beyond the boundary so the edge is never a cut through rock. The outermost
+// row runs on past the horizon of the highest Playground flight.
 function plateau() {
   const n = side
   const pos = new Float32Array(n*n*3)
   const index = new Uint32Array((n-1)*(n-1)*6)
   const axis = (i: number) => {
     const v = i*crimsonStep-crimsonExtent
+    if (i === 0 || i === n-1) return Math.sign(v)*60000
     return v + Math.sign(v)*Math.pow(Math.max(0, Math.abs(v)-5100)/500,3)*9400
   }
   let k = 0

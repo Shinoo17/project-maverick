@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
+import { playgroundCeiling } from '../src/content/maps'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { neutralCommand, type PilotCommand } from '../src/game/runtime/commands'
 import { runFlightReplay } from '../src/game/playground/replay'
@@ -76,7 +77,7 @@ describe('combat bot', () => {
     expect(Math.hypot(spawn.position.x, spawn.position.z)).toBeLessThanOrEqual(combatBot.maxRadius)
     expect(spawn.position.x).toBeCloseTo(3500)
     expect(spawn.heading.x).toBeCloseTo(1)
-    expect(botSpawnPose({ ...player, position: { x: 0, y: 7900, z: 0 } }).position.y).toBe(combatBot.maxAltitude)
+    expect(botSpawnPose({ ...player, position: { x: 0, y: 19_900, z: 0 } }).position.y).toBe(playgroundCeiling - combatBot.underCeiling)
   })
 
   it('shoots down a player flying straight, in bursts that never take the heat lockout', () => {
@@ -100,6 +101,26 @@ describe('combat bot', () => {
     expect(watch.maxAlpha).toBeLessThan(postStall)
     expect(watch.tactics.has('patrol')).toBe(true)
   }, 60000)
+
+  it('climbs from the ground to a player just under the Playground ceiling, and fights there without crossing it', () => {
+    const runtime = new GameRuntime({ mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'], targetDrone: 'bot', flightCore: 'arcade' })
+    runtime.start()
+    const world = (runtime as unknown as { world: WorldState }).world, height = playgroundCeiling - 100
+    let top = 0, engaged = 0
+    for (let tick = 0; tick < 100 * 60; tick++) {
+      // The player circles up there from the first tick, far out of the bot's sensor range.
+      const [player, bot] = world.aircraft, turn = tick / 60 * 200 / 2500
+      player.position = { x: 2500 * Math.cos(turn), y: height, z: 2500 * Math.sin(turn) }
+      player.velocity = { x: -200 * Math.sin(turn), y: 0, z: 200 * Math.cos(turn) }
+      player.hp = 100; player.alive = true
+      runtime.advance(1 / 60, neutralCommand)
+      expect(bot.alive).toBe(true)
+      top = Math.max(top, bot.position.y)
+      if (bot.bot!.tactic === 'engage' && bot.position.y > height - 1500) engaged++
+    }
+    expect(top).toBeLessThan(playgroundCeiling)
+    expect(engaged).toBeGreaterThan(10 * 60)
+  }, 20000)
 
   it('fights a copy of itself without crashing: it can kill and be killed, and it breaks when chased', () => {
     const { deaths, watch } = fight(80, asBot(4))

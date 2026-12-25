@@ -73,8 +73,10 @@ export interface AircraftState {
   /** Read-only diagnostics, populated after the first integrated flight substep. */
   flightForces?: FlightForces
   /** On a map without a horizontal edge (MapDefinition.world.boundless). Absent = the edge at
-   * trainingMap.radius. Crimson matches use their own lower ceiling. */
+   * trainingMap.radius. */
   boundless?: boolean
+  /** Altitude ceiling of a Playground flight, metres. Absent = trainingMap.radius, or the lower one of a Crimson match. */
+  ceiling?: number
   /** Coastal terrain and square flight area. */
   islands?: true
   /** Saltwind shoreline and river. */

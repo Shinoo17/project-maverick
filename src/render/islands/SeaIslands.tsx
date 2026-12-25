@@ -90,7 +90,7 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
   const texture = useMemo(surfaceTexture, [])
   const tiles = useMemo(() => {
     // Separate the horizon so it cannot inflate the bounds of coastal tiles.
-    const edge = [-30000,-shoreLimit,shoreLimit,30000]
+    const edge = [-60000,-shoreLimit,shoreLimit,60000]
     const pieces = [tile(edge,edge,true)]
     const axis = (start: number) => Array.from({ length: cells+1 }, (_,i) => start+i*gridStep)
     for (let x = -shoreLimit; x < shoreLimit; x += cells * gridStep) {

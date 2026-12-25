@@ -21,7 +21,7 @@ function sideEdge(state: AircraftState, { x, z }: Vec3) {
     : state.alps ? alpsHalfWidth - Math.max(Math.abs(x), Math.abs(z))
     : state.boundless ? Infinity : trainingMap.radius - Math.hypot(x, z)
 }
-const ceilingEdge = (state: AircraftState, { y }: Vec3) => (state.crimson === 'match' ? crimsonCeiling : trainingMap.radius) - y
+const ceilingEdge = (state: AircraftState, { y }: Vec3) => (state.ceiling ?? (state.crimson === 'match' ? crimsonCeiling : trainingMap.radius)) - y
 
 /** The zone's edge after a step, on every flight core. Past it the player has `graceSeconds` to come
  * back, counted afresh on each exit; a bot is lost at once, as its own edge guard keeps it inside. */

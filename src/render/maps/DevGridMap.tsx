@@ -39,6 +39,6 @@ export function DevGridMap({ palette, weather }: { palette: DevGridPalette; weat
   useFrame(({ camera }) => { mesh.current?.position.set(camera.position.x, 0, camera.position.z) })
   return <>
     <RangeAtmosphere weather={weather} />
-    <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} frustumCulled={false} material={material}><planeGeometry args={[30000, 30000]} /></mesh>
+    <mesh ref={mesh} rotation={[-Math.PI / 2, 0, 0]} frustumCulled={false} material={material}><planeGeometry args={[120000, 120000]} /></mesh>
   </>
 }

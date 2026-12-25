@@ -36,9 +36,9 @@ export function dewPoint(temperatureC: number, humidity: number) {
   return MAGNUS_B * gamma / (MAGNUS_A - gamma)
 }
 
-/** ISA lapse rate, 6.5 K per km. */
+/** ISA lapse rate, 6.5 K per km up to 11 km, and even above that. */
 export const airTemperature = (atmosphere: VaporAtmosphere, altitude: number) =>
-  atmosphere.temperatureC - 6.5 * Math.max(0, altitude) / 1000
+  atmosphere.temperatureC - 6.5 * Math.min(11_000, Math.max(0, altitude)) / 1000
 
 /*
 Relative humidity falls with height. The plan's Td(h) = Td0 − 2·h_km (with the

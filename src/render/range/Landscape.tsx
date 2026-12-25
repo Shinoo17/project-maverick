@@ -127,7 +127,7 @@ export function Landscape({ low, texture, weather }: { low: boolean; texture: Da
   useFrame(({ camera }) => {
     for (const mesh of group.current) {
       const sphere = mesh.geometry.boundingSphere!
-      mesh.visible = camera.position.distanceToSquared(sphere.center) < (14000 + sphere.radius) ** 2
+      mesh.visible = camera.position.distanceToSquared(sphere.center) < (camera.far + sphere.radius) ** 2
     }
   })
   useEffect(() => () => material.dispose(), [material])
