@@ -7,7 +7,7 @@ import { arcadeSpeed } from '../../game/flight/speedLimits'
 import { getAircraft } from '../../content/aircraft'
 import type { QualityPreset } from '../graphicsSettings'
 import type { VaporConditions, VaporSettings } from './conditions'
-import { layerCount, maxFlightTurbulence, vaporLayers, type VaporLabState } from './config'
+import { layerCount, maxFlightTurbulence, vaporLayers, type VaporLabState, type VaporLook } from './config'
 import { mistTargets } from './mistModel'
 import { mistFragment, mistVertex } from './mistShader'
 import { getVaporProfile, mistStations, vortexAirflow } from './profile'
@@ -90,7 +90,8 @@ export class AircraftMist {
     this.mesh.visible = false
   }
 
-  update(c: VaporConditions, dt: number, still: boolean, aircraft: string, settings: VaporSettings, lab?: VaporLabState) {
+  /** `lab`: chosen air on a still aircraft. `look`: which layers and guides are drawn, the lab's own unless given. */
+  update(c: VaporConditions, dt: number, still: boolean, aircraft: string, settings: VaporSettings, lab?: VaporLabState, look: Pick<VaporLook, 'layers' | 'debug'> | undefined = lab) {
     const u = this.u
     if (this.aircraft !== aircraft || this.inspection !== !!lab) {
       this.reset()
@@ -119,22 +120,24 @@ export class AircraftMist {
     u.turbulence.value = still && !lab ? 0 : turb
     u.density.value = lab ? lab.inputs.density / 100 : settings.density
     u.detail.value = settings.noise
-    u.heat.value = !!lab?.debug[6]
+    u.heat.value = !!look?.debug[6]
     u.dorsal.value = MathUtils.clamp(c.aoa / 2, -1, 1)
     vortexAirflow(c, u.flow.value)
-    const key = lab && lab.debug.some((on, i) => on && i !== 6)
-      ? [aircraft, c.aoa, c.sideslip, ...lab.debug].join('/') : ''
+    // In flight the air never holds still: whole degrees keep the lines from being built every frame.
+    const angle = (value: number) => lab ? value : Math.round(value)
+    const key = look?.debug.some((on, i) => on && i !== 6)
+      ? [aircraft, angle(c.aoa), angle(c.sideslip * MathUtils.RAD2DEG), ...look.debug].join('/') : ''
     if (this.guideKey !== key) {
       this.disposeGuides()
       this.guideKey = key
-      if (key && lab) {
-        this.guides = vaporGuides(aircraft, lab, u.flow.value)
+      if (key && look) {
+        this.guides = vaporGuides(aircraft, look.debug, c.aoa, u.flow.value)
         this.frame.add(this.guides)
       }
     }
     let peak = 0
     for (let k = 0; k < 10; k++) {
-      const layer = lab?.layers[k]
+      const layer = look?.layers[k]
       const weight = !layer ? 1 : layer.enabled ? layer.weight / 100 : 0
       u.weights.value[k] = weight
       if (!layerCount(this.quality, k)) continue

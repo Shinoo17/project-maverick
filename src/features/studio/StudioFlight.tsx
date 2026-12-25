@@ -22,7 +22,7 @@ import type { WeatherTuning } from '../../game/weather/tuning'
 import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { CloudQuality } from '../../render/graphicsSettings'
-import { createStudioView, lookDirection, turnView, type StudioView } from '../../render/studio/studioView'
+import { createStudioView, lookDirection, ORBIT_TOP, setOrbitPlane, turnView, type StudioView } from '../../render/studio/studioView'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { FlightInstruments, type HudDriver } from '../flight/FlightInstruments'
 import { takePointer, useFlightControls } from '../flight/useFlightControls'
@@ -72,6 +72,12 @@ export interface Studio {
   setStatus: (status: PlayerStatus) => void
   aircraftShown: boolean
   showAircraft: (on: boolean) => void
+  /** Exhaust and vapor: the wind tunnel or a live flight. */
+  way: EffectsWay
+  setWay: (way: EffectsWay) => void
+  /** Exhaust and vapor: whether the camera turns with the aircraft or keeps the horizon level. */
+  plane: CameraPlane
+  setPlane: (plane: CameraPlane) => void
   flown: Flown
   /** The jet has been flown on this map and is still whole. */
   canResume: boolean
@@ -83,6 +89,9 @@ export interface Studio {
   place: (position: Vec3, direction: Vec3, speed?: number) => void
   ready: boolean
 }
+
+export type EffectsWay = 'tunnel' | 'live'
+export type CameraPlane = 'aircraft' | 'level'
 
 /** The camera as it was left on a map, or over its south edge. */
 function loadShot(view: StudioView, mapId: string) {
@@ -118,6 +127,9 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const [clouds, setClouds] = useState<CloudQuality>(saved.clouds === 'off' ? 'medium' : saved.clouds)
   const graphics = useMemo(() => ({ ...saved, clouds }), [saved, clouds])
   const [aircraftShown, setAircraftShown] = useState(false), [flown, setFlown] = useState<Flown>('still'), [canResume, setCanResume] = useState(false)
+  // The tunnel starts with a level camera, or turning the aircraft would look like turning the world. Each way keeps its own choice.
+  const [way, setWay] = useState<EffectsWay>('tunnel'), [planes, setPlanes] = useState<Record<EffectsWay, CameraPlane>>({ tunnel: 'level', live: 'aircraft' }), plane = planes[way]
+  const setPlane = (next: CameraPlane) => setPlanes(last => ({ ...last, [way]: next }))
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false), [retry, setRetry] = useState(0), [pointerRefused, setPointerRefused] = useState(false)
   const [telemetry, setTelemetry] = useState<AircraftState | null>(null)
   const [webgl] = useState(supportsWebGL2)
@@ -158,6 +170,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
     if (session.preset === 'mouse') session.input.engage()
   }, [session, view, place, run])
 
+  useEffect(() => { if (ready) setOrbitPlane(view, plane === 'aircraft') }, [ready, view, plane])
   // Each system starts from its own shot: Exhaust and vapor circles the aircraft, the others fly the free camera.
   useEffect(() => {
     if (!ready) return
@@ -166,7 +179,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
     else { view.camera = 'free'; view.showAircraft = shown.current.aircraftShown }
     return () => {
       stop()
-      if (effects) { view.tunnel = null; view.command = null; view.exhaustStyle = null; session.vaporLab = undefined; session.timeScale = 1; setCanResume(false); session.runtime?.reset(); session.resetId++; loadShot(view, shown.current.mapId); view.camera = 'free' }
+      if (effects) { view.tunnel = null; view.command = null; view.exhaustStyle = null; view.vapor = null; session.vaporLab = undefined; session.timeScale = 1; setCanResume(false); session.runtime?.reset(); session.resetId++; loadShot(view, shown.current.mapId); view.camera = 'free' }
     }
   }, [ready, system, session, view, stop])
 
@@ -187,7 +200,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   }, [ready, view, mapId])
 
   const studio: Studio = {
-    session, view, mapId, kind, tuning, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, flown, canResume, stop, run, place, ready,
+    session, view, mapId, kind, tuning, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, ready,
     fly: from => void fly(from),
     chooseMap: id => { if (id === mapId) return; rebuild(); setMapId(id); setKind(mapKind(id)); setTuning(({ look }) => look ? { look } : {}); setWhen(mapDayTime(id)); saveStudio({ mapId: id }) },
     chooseAircraft: id => { if (id === aircraftId) return; rebuild(); setAircraftId(id); saveStudio({ aircraftId: id }) },
@@ -267,7 +280,7 @@ function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: Fli
       if (view.camera === 'free') turnView(view, e.movementX, e.movementY)
       else {
         view.orbit.yaw -= e.movementX * .009
-        view.orbit.elevation = Math.max(-1.51, Math.min(1.51, view.orbit.elevation + e.movementY * .009))
+        view.orbit.elevation = Math.max(-ORBIT_TOP, Math.min(ORBIT_TOP, view.orbit.elevation + e.movementY * .009))
       }
     }
     const release = () => { drag = false }

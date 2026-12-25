@@ -294,6 +294,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const pose = wreck ? { ...state, position: wreck.position.clone(), orientation: wreck.orientation.clone(), velocity: wreck.velocity.clone() }
       : { ...state, position: new Vector3().copy(previous.current!.position).lerp(state.position, alpha), orientation: new Quaternion().copy(previous.current!.orientation).slerp(new Quaternion().copy(state.orientation), alpha),
         velocity: new Vector3().copy(previous.current!.velocity).lerp(state.velocity, alpha) }
+    if (posed) pose.orientation.copy(posed.state.orientation)
     group.current.position.copy(pose.position); group.current.quaternion.copy(pose.orientation)
     // Mouse aim's gun lock (game/combat/gunLock.ts), per rendered frame on the drawn poses, like
     // the hand on the mouse: the cursor held on the target charges a lock that puts it on the lead.
@@ -591,7 +592,7 @@ export default memo(function FlightScene(props: Props) {
 
 /** Renders at most `fps` times a second. The browser still caps it at the display's refresh rate. */
 function FrameLimiter({ fps }: { fps: number }) {
-  const advance = useThree(state => state.advance)
+  const advance = useThree(state => state.advance), invalidate = useThree(state => state.invalidate)
   useEffect(() => {
     const interval = 1000 / fps
     let last = -Infinity, id = requestAnimationFrame(loop)
@@ -606,7 +607,9 @@ function FrameLimiter({ fps }: { fps: number }) {
       // a 120 FPS limit ran at 60 on a 120 Hz display.
       advance(now)
     }
-    return () => cancelAnimationFrame(id)
-  }, [fps, advance])
+    // A frame asked for from inside advance() is lost: R3F counts it as the one just drawn. So the paused
+    // scene asks again here, or the Studio's camera would stand still after the flight stops.
+    return () => { cancelAnimationFrame(id); invalidate() }
+  }, [fps, advance, invalidate])
   return null
 }

@@ -9,7 +9,8 @@ import { weatherPresets } from '../../game/weather/presets'
 import { tunedWeather } from '../../game/weather/tuning'
 import { flightVaporConditions } from '../../render/vapor/conditions'
 import { labConditions } from '../../render/vapor/mistModel'
-import { Readout, useStudioText } from './controls'
+import { orbitShot } from '../../render/studio/studioView'
+import { Readout, Segments, useStudioText } from './controls'
 import { groundAt, overview, placesOf, terrainOf, visit } from './places'
 import { weatherIcons, whole } from './SceneParts'
 import { cloudAngle, cloudDeck, sunOf, type CloudAngle } from './sky'
@@ -45,10 +46,12 @@ const cloudShots: [CloudAngle, string, string][] = [['ground', 'Ground', 'จา
 
 export function Shots({ studio, system }: { studio: Studio; system: StudioSystem }) {
   const t = useStudioText(), { view, mapId, ready } = studio, map = terrainOf(mapId)
-  const shots: [string, () => void][] = system === 'effects' ? orbitShots.map(([en, th, yaw, elevation, distance]) => [t(en, th), () => { Object.assign(view.orbit, { yaw, elevation, distance }) }])
+  const shots: [string, () => void][] = system === 'effects' ? orbitShots.map(([en, th, yaw, elevation, distance]) => [t(en, th), () => orbitShot(view, { yaw, elevation, distance })])
     : system === 'weather' ? cloudShots.map(([id, en, th]) => [t(en, th), () => cloudAngle(view, id, cloudDeck(mapId, tunedWeather(weatherPresets[studio.kind], studio.tuning)), groundAt(map, view.eye.x, view.eye.z), sunOf(studio))])
       : [[t('Whole map', 'ทั้งแผนที่'), () => overview(view, mapId)], [t('On the ground', 'ระดับพื้น'), () => { view.eye.y = groundAt(map, view.eye.x, view.eye.z) + 2; view.pitch = 0 }], [t('Straight down', 'มองลง'), () => { view.pitch = -89 }], ...placesOf(mapId).slice(0, 2).map((place): [string, () => void] => [t(place.name), () => visit(view, map, place)])]
   return <div className="st-shots">
+    {system === 'effects' && <Segments label={t('Camera plane', 'ระนาบกล้อง')} value={studio.plane} onChange={studio.setPlane}
+      options={[{ value: 'aircraft', name: t('Camera turns with jet', 'กล้องหมุนตามเครื่องบิน') }, { value: 'level', name: t('Camera stays level', 'กล้องไม่หมุน') }]} />}
     <div role="group" aria-label={t('Camera shots', 'มุมกล้อง')}>{shots.map(([name, go]) => <button key={name} type="button" disabled={!ready} onClick={go}>{name}</button>)}</div>
     {system !== 'effects' && <button type="button" className="st-button is-launch" disabled={!ready} onClick={() => studio.fly('camera')}><Play size={15} fill="currentColor" aria-hidden="true" />{t('Fly from here', 'บินจากตรงนี้')}</button>}
   </div>

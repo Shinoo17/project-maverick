@@ -4,13 +4,14 @@ frame, so the panels write plain values here and never re-render the scene:
 
 - the camera: 'free' flies on its own, 'orbit' circles the aircraft, 'game' is the flight's own camera;
 - the sky's clock, which runs on while the flight is paused, so clouds, rain and lightning still move;
-- the wind tunnel: engine and stick values shown on a still aircraft instead of the simulated ones;
+- the wind tunnel: engine, stick and attitude of a still aircraft instead of the simulated ones;
+- the vapor's look: its layers, quality and lines, in the tunnel and in flight;
 - a maneuver flown from code instead of the pilot's keys;
 - read back by the panels: the drawn camera, the map's air, and what a frame costs.
 
 Headings are the HUD's: 0° north (+X), 90° east (+Z).
 */
-import { MathUtils, Vector3, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three'
+import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import type { PilotCommand } from '../../game/runtime/commands'
 import { getFlightProfile } from '../../game/flight/profile'
@@ -18,8 +19,14 @@ import { readFlight, type FlightReadout } from '../../game/flight/readout'
 import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
 import type { ExhaustStyle } from '../exhaust/style'
 import type { VaporAtmosphere } from '../vapor/atmosphere'
+import type { VaporLook } from '../vapor/config'
 
 export type StudioCamera = 'free' | 'orbit' | 'game'
+
+/** Degrees, against a wind that blows level from straight ahead: nose up, right wing down, nose right. */
+export interface TunnelAttitude { pitch: number; roll: number; yaw: number }
+/** How the wind meets the airframe, degrees, signed as in flight (flight/readout.ts). */
+export interface TunnelFlow { aoa: number; beta: number }
 
 /** Engine and stick of the still aircraft. Stick axes are -1 to 1; nozzle angles in degrees, positive = exhaust up. */
 export interface WindTunnel {
@@ -31,6 +38,7 @@ export interface WindTunnel {
   pitch: number
   roll: number
   yaw: number
+  attitude: TunnelAttitude
 }
 
 export interface FrameCost { fps: number; calls: number; triangles: number; geometries: number; textures: number }
@@ -46,7 +54,7 @@ export interface StudioView {
   /** Free camera: metres per second, and what the keys ask for (right, up, ahead), each -1 to 1. */
   speed: number
   move: { right: number; up: number; ahead: number; fast: boolean }
-  /** Orbit: radians and metres. `body` turns with the airframe; otherwise the horizon stays level. */
+  /** Orbit: radians and metres. `body` turns with the airframe; otherwise the horizon stays level and the aircraft turns in the picture. */
   orbit: { yaw: number; elevation: number; distance: number; body: boolean }
   showAircraft: boolean
   /** Sky seconds per real second while the flight is paused. */
@@ -56,12 +64,16 @@ export interface StudioView {
   tunnel: WindTunnel | null
   /** Replaces the airframe's own exhaust look. Compared by identity, so write a new object. */
   exhaustStyle: ExhaustStyle | null
+  /** Null for the game's own vapor. */
+  vapor: VaporLook | null
   /** Flies the jet instead of the pilot. */
   command: ((tick: number, entityId: string, state: AircraftState) => PilotCommand) | null
   // --- Read by the panels ---
   /** The map's air, as the vapor feels it. */
   air: VaporAtmosphere | null
   cost: FrameCost
+  /** The aircraft as drawn. */
+  attitude: Quaternion
   // --- The scene's own ---
   clock: number
   simulated: number
@@ -74,8 +86,8 @@ export function createStudioView(): StudioView {
     camera: 'free', eye: new Vector3(0, 400, 0), heading: 0, pitch: -8, fov: 60, speed: 250,
     move: { right: 0, up: 0, ahead: 0, fast: false },
     orbit: { yaw: .85, elevation: .35, distance: 26, body: true },
-    showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, command: null,
-    air: null, cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
+    showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, vapor: null, command: null,
+    air: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
     clock: 0, simulated: 0, velocity: new Vector3(), counted: { frames: 0, seconds: 0 },
   }
 }
@@ -86,6 +98,8 @@ export const EYE_CLEARANCE = 2
 /** The free camera's ceiling: above every cloud, and inside every map's view distance. */
 export const EYE_CEILING = 30_000
 const FAST = 6
+/** The orbit stops just short of straight above and below, where left and right swap. */
+export const ORBIT_TOP = 1.51
 
 /** Unit vector the view looks along. */
 export function lookDirection({ heading, pitch }: Pick<StudioView, 'heading' | 'pitch'>, out = new Vector3()) {
@@ -115,10 +129,35 @@ export function skyClock(view: StudioView, simulated: number, dt: number, runnin
   return view.clock
 }
 
+const arm = new Vector3(), turn = new Quaternion()
+/** From the aircraft to the orbit camera, unit length, in the orbit's own plane. */
+function orbitArm({ yaw, elevation }: { yaw: number; elevation: number }, out: Vector3) {
+  const flat = Math.cos(elevation)
+  return out.set(-Math.cos(yaw) * flat, Math.sin(elevation), Math.sin(yaw) * flat)
+}
+
+/** Ties the orbit to the airframe or to the horizon. The camera stays where it is; only the picture rolls. */
+export function setOrbitPlane({ orbit, attitude }: StudioView, body: boolean) {
+  if (orbit.body === body) return
+  orbitArm(orbit, arm).applyQuaternion(body ? turn.copy(attitude).invert() : attitude)
+  orbit.yaw = Math.atan2(arm.z, -arm.x)
+  orbit.elevation = clamp(Math.asin(clamp(arm.y, -1, 1)), -ORBIT_TOP, ORBIT_TOP)
+  orbit.body = body
+}
+
+/** A shot named after a side of the aircraft: with a level horizon, that side of where the nose points. */
+export function orbitShot({ orbit, attitude }: StudioView, shot: { yaw: number; elevation: number; distance: number }) {
+  Object.assign(orbit, shot)
+  if (orbit.body) return
+  arm.set(1, 0, 0).applyQuaternion(attitude)
+  orbit.yaw -= Math.atan2(arm.z, arm.x)
+}
+
 const ahead = new Vector3(), before = new Vector3(), target = new Vector3()
 
 /** Draws the free or orbit camera; in the game's camera, takes its place instead, so leaving the jet starts from there. */
 export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, aircraft: Object3D, map: TerrainMap, dt: number) {
+  view.attitude.copy(aircraft.quaternion)
   if (view.camera === 'game') {
     view.eye.copy(camera.position)
     camera.getWorldDirection(ahead)
@@ -142,8 +181,8 @@ export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, a
     camera.position.copy(eye)
     camera.lookAt(target.copy(eye).add(ahead))
   } else {
-    const { yaw, elevation, distance, body } = view.orbit, flat = Math.cos(elevation)
-    ahead.set(-Math.cos(yaw) * flat, Math.sin(elevation), Math.sin(yaw) * flat).multiplyScalar(distance)
+    const { distance, body } = view.orbit
+    orbitArm(view.orbit, ahead).multiplyScalar(distance)
     if (body) { ahead.applyQuaternion(aircraft.quaternion); camera.up.applyQuaternion(aircraft.quaternion) }
     camera.position.copy(aircraft.position).add(ahead)
     camera.lookAt(aircraft.position)
@@ -155,10 +194,32 @@ export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, a
   if (camera.fov !== view.fov) { camera.fov = view.fov; camera.updateProjectionMatrix() }
 }
 
-/** The still aircraft as the tunnel's stick and engine pose it. */
+const euler = new Euler(0, 0, 0, 'YZX'), wind = new Vector3(), wanted = new Vector3()
+/** The airframe at an attitude, in a wind that comes from `heading` (radians, 0 = +X). */
+export const tunnelOrientation = ({ pitch, roll, yaw }: TunnelAttitude, heading = 0, out = new Quaternion()) =>
+  out.setFromEuler(euler.set(degToRad(roll), -degToRad(yaw) - heading, degToRad(pitch), 'YZX'))
+
+export function tunnelFlow(attitude: TunnelAttitude): TunnelFlow {
+  const { x, y, z } = wind.set(1, 0, 0).applyQuaternion(tunnelOrientation(attitude).invert()), flat = Math.hypot(x, y)
+  return { aoa: flat < 1e-3 ? 0 : radToDeg(Math.atan2(-y, x)), beta: radToDeg(Math.atan2(z, flat)) }
+}
+
+/** The attitude nearest to this one that meets the wind so: the airframe turns the shortest way. */
+export function attitudeInFlow(attitude: TunnelAttitude, { aoa, beta }: TunnelFlow): TunnelAttitude {
+  const a = degToRad(aoa), b = degToRad(beta), now = tunnelOrientation(attitude)
+  wind.set(1, 0, 0).applyQuaternion(turn.copy(now).invert())
+  wanted.set(Math.cos(a) * Math.cos(b), -Math.sin(a) * Math.cos(b), Math.sin(b))
+  euler.setFromQuaternion(now.multiply(turn.setFromUnitVectors(wanted, wind)), 'YZX')
+  // Without the last digits' noise, or a slider at rest would read as changed.
+  const degrees = (angle: number) => Math.round(radToDeg(angle) * 1e4) / 1e4 + 0
+  return { pitch: degrees(euler.z), roll: degrees(euler.x), yaw: degrees(-euler.y) }
+}
+
+/** The still aircraft as the tunnel's attitude, stick and engine pose it. It keeps the heading it flew. */
 export function tunnelFlight(state: AircraftState, tunnel: WindTunnel): { state: AircraftState; flight: FlightReadout } {
   const { pitchRate, rollRate, yawRate } = getFlightProfile(state.aircraftId).flight
-  const posed = { ...state, rates: { pitch: tunnel.pitch * pitchRate, roll: tunnel.roll * rollRate, yaw: tunnel.yaw * yawRate } }
+  const { x, z } = state.velocity, heading = Math.atan2(z, x)
+  const posed = { ...state, orientation: tunnelOrientation(tunnel.attitude, heading), rates: { pitch: tunnel.pitch * pitchRate, roll: tunnel.roll * rollRate, yaw: tunnel.yaw * yawRate } }
   const flight = readFlight(state)
   return { state: posed, flight: {
     ...flight, power: tunnel.throttle, noseVelocityDeg: 0, incidenceDeg: 0, burner: { ...flight.burner, active: tunnel.burner },

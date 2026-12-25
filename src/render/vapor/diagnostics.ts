@@ -1,12 +1,11 @@
 import { BufferGeometry, Color, Float32BufferAttribute, LineBasicMaterial, LineSegments, Vector3 } from 'three'
 import { getAircraft } from '../../content/aircraft'
-import type { VaporLabState } from './config'
 import { getVaporProfile, mistStations } from './profile'
 
 // Static inspection guides in the same aircraft frame as the layer emitters.
-// Rebuild only when the airflow or overlay selection changes.
-export function vaporGuides(aircraft: string, lab: VaporLabState, flow: Vector3) {
-  const flags = lab.debug, wing = getVaporProfile(aircraft)
+// Rebuild only when the airflow or overlay selection changes. `aoa` in degrees.
+export function vaporGuides(aircraft: string, flags: readonly boolean[], aoa: number, flow: Vector3) {
+  const wing = getVaporProfile(aircraft)
   const stations = mistStations[getAircraft(aircraft).presentationId]
   const cyan = new Color(0x54edff), amber = new Color(0xffac30), green = new Color(0x75ff86), violet = new Color(0xdd88ff)
   const vertices: number[] = [], colors: number[] = []
@@ -65,7 +64,7 @@ export function vaporGuides(aircraft: string, lab: VaporLabState, flow: Vector3)
   if (flags[5]) {
     const p = new Vector3(0, 1.4, 0)
     const arc = (fraction: number, radius = 4.2) => {
-      const a = fraction * lab.inputs.aoa * Math.PI / 180
+      const a = fraction * aoa * Math.PI / 180
       return p.clone().addScaledVector(new Vector3(Math.cos(a), -Math.sin(a), 0), radius)
     }
     line(p, arc(0, 8), new Color(0xffffff)); line(p, arc(1, 8), green)

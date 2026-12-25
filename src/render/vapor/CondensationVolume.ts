@@ -15,7 +15,7 @@ import { ExhaustResponse, getExhaustProfile, nozzleShapes, type ExhaustCondition
 import { HeatHazePass } from '../exhaust/heatHaze'
 import type { JetExhaust } from '../exhaust/JetExhaust'
 import { AircraftMist } from './AircraftMist'
-import type { VaporLabState } from './config'
+import type { VaporLabState, VaporLook } from './config'
 import type { EffectQuality, VaporQuality } from '../graphicsSettings'
 
 const EXHAUST_SAMPLE_SCALE: Record<EffectQuality, number> = { off: 0, low: 0.5, high: 1 }
@@ -143,7 +143,7 @@ export class CondensationVolume {
     u.exhaustTime.value = this.exhaust.time
   }
 
-  update(next: VaporConditions, dt: number, reducedMotion = false, aircraft: AircraftId = 'f22', freezeFlow = false, lab?: VaporLabState) {
+  update(next: VaporConditions, dt: number, reducedMotion = false, aircraft: AircraftId = 'f22', freezeFlow = false, lab?: VaporLabState, look?: VaporLook) {
     const quality = this.quality.vapor
     if (this.mist && this.mist.quality !== quality) {
       this.mist.dispose()
@@ -151,10 +151,10 @@ export class CondensationVolume {
     }
     if (quality !== 'off') {
       this.mist ??= new AircraftMist(quality, this.noise, this.floatTargets)
-      this.mist.update(next, dt, reducedMotion || freezeFlow, aircraft, this.settings, lab)
+      this.mist.update(next, dt, reducedMotion || freezeFlow, aircraft, this.settings, lab, look)
     }
     // Keep the game's one-shot Mach collar separate from the ten tunable layers.
-    const cone = !lab && (quality === 'high' || quality === 'ultra')
+    const cone = !lab && look?.cone !== false && (quality === 'high' || quality === 'ultra')
     if (cone) this.body.update(next, dt, reducedMotion, aircraft, freezeFlow)
     else if (this.coneEnabled) this.body.reset()
     this.coneEnabled = cone

@@ -10,7 +10,7 @@ import { WORLD_STEP } from '../game/runtime/clock'
 import { CondensationVolume } from './vapor/CondensationVolume'
 import type { VaporAircraft } from './vapor/BotVaporPass'
 import { labConditions } from './vapor/mistModel'
-import { flightVaporConditions, stillAir } from './vapor/conditions'
+import { defaultVaporSettings, flightVaporConditions, stillAir } from './vapor/conditions'
 import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle, type ExhaustStyle } from './exhaust/style'
@@ -70,8 +70,10 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     tick.current = now
     const graphics = session.graphics, lab = session.vaporLab, studio = session.studio
     if (studio && styled.current !== studio.exhaustStyle) { styled.current = studio.exhaustStyle; flame.setStyle(studio.exhaustStyle ?? resolveExhaustStyle(aircraftId)) }
+    const look = studio?.vapor ?? undefined
+    if (studio) Object.assign(volume.current.settings, look?.settings ?? defaultVaporSettings)
     const hidden = !!studio && !studio.showAircraft
-    volume.current.quality = hidden ? { vapor: 'off', exhaust: 'off' } : { vapor: lab?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
+    volume.current.quality = hidden ? { vapor: 'off', exhaust: 'off' } : { vapor: lab?.quality ?? look?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
     volume.current.setAntialias(gl, graphics.antialias)
     flame.setQuality(graphics.exhaust)
     volume.current.exhaustPlume = flame.activeStyle.volumePlume
@@ -80,7 +82,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     const conditions = { ...flightExhaustConditions(state, tunnel ? tunnelFlight(state, tunnel).flight : undefined), nozzles }
     const vaporDt = lab ? lab.paused ? 0 : Math.min(delta, .1) * lab.rate : dt
     const vapor = lab ? labConditions(lab.inputs) : underwater.active ? stillAir(atmosphere.air) : flightVaporConditions(state, atmosphere.air)
-    volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab)
+    volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab, look)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
     // In the wind tunnel the flight stands still, and the flame burns on the lab's clock.

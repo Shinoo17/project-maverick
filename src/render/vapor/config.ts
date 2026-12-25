@@ -1,4 +1,5 @@
 import type { QualityPreset, VaporQuality } from '../graphicsSettings'
+import type { VaporSettings } from './conditions'
 
 // Automatic flight turbulence, as a fraction. Vapor Lab has its own manual slider.
 export const maxFlightTurbulence = .12
@@ -60,3 +61,9 @@ export function createVaporLab(quality: QualityPreset) {
   }
 }
 export type VaporLabState = ReturnType<typeof createVaporLab>
+/** How the vapor is drawn, whatever makes it: the Studio puts this on a real flight too. */
+export interface VaporLook extends Pick<VaporLabState, 'quality' | 'layers' | 'debug'> {
+  settings: VaporSettings
+  /** The game's Mach collar, which is not one of the ten layers. */
+  cone: boolean
+}

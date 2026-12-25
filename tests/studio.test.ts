@@ -6,6 +6,7 @@ import { aircraft } from '../src/content/aircraft'
 import { installAlps } from '../src/content/maps/alpsWorld'
 import { flightMaps } from '../src/content/maps'
 import { writePath } from '../src/features/studio/EffectsPanel'
+import { flightAttitude } from '../src/features/flight/telemetry'
 import { flyManeuver, getManeuver, maneuvers } from '../src/features/studio/maneuvers'
 import { groundAt, mapBox, overview, placesOf, terrainOf, visit, warp } from '../src/features/studio/places'
 import { dayStrip, isOwnLight } from '../src/features/studio/sky'
@@ -18,7 +19,7 @@ import { defaultLook } from '../src/game/weather/tuning'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { catalog, disposeObject, modelFacts, modelGroups, shownBox } from '../src/render/studio/modelCatalog'
 import { gridCell } from '../src/render/studio/ModelViewer'
-import { createStudioView, EYE_CEILING, EYE_CLEARANCE, lookAtPlace, lookDirection, placeStudioCamera, skyClock, tunnelFlight } from '../src/render/studio/studioView'
+import { attitudeInFlow, createStudioView, EYE_CEILING, EYE_CLEARANCE, lookAtPlace, lookDirection, orbitShot, placeStudioCamera, setOrbitPlane, skyClock, tunnelFlight, tunnelFlow, tunnelOrientation } from '../src/render/studio/studioView'
 
 beforeAll(async () => { await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin'))) })
 const flat = () => new GameRuntime({ mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'], flightCore: 'arcade' })
@@ -100,6 +101,32 @@ describe('studio camera', () => {
     expect(view.eye.distanceTo(camera.position)).toBe(0)
     expect(lookDirection(view).distanceTo(jet.position.clone().sub(view.eye).normalize())).toBeLessThan(1e-6)
   })
+  it('changes the plane of the orbit without moving the camera, and only the level one keeps the horizon', () => {
+    const view = createStudioView(), camera = new PerspectiveCamera(), jet = new Object3D(), place = () => { placeStudioCamera(view, camera, jet, {}, .016); camera.updateMatrixWorld() }
+    const side = () => new Vector3(1, 0, 0).applyQuaternion(camera.quaternion).y
+    jet.position.set(10, 500, 20); jet.rotation.set(.9, .2, 0); view.camera = 'orbit'
+    place()
+    const before = camera.position.clone()
+    expect(Math.abs(side())).toBeGreaterThan(.1)
+    setOrbitPlane(view, false); place()
+    expect(camera.position.distanceTo(before)).toBeLessThan(1e-6); expect(side()).toBeCloseTo(0)
+    jet.rotation.set(-1, .2, .4); place()
+    expect(camera.position.distanceTo(before)).toBeLessThan(1e-6)
+    setOrbitPlane(view, true); place()
+    expect(camera.position.distanceTo(before)).toBeLessThan(1e-6)
+    jet.rotation.set(0, 0, 0); place()
+    expect(camera.position.distanceTo(before)).toBeGreaterThan(1)
+  })
+  it('a shot from behind is behind the nose in both planes', () => {
+    const view = createStudioView(), camera = new PerspectiveCamera(), jet = new Object3D()
+    jet.rotation.set(0, 2, 0); view.camera = 'orbit'
+    for (const body of [true, false]) {
+      placeStudioCamera(view, camera, jet, {}, .016)
+      setOrbitPlane(view, body); orbitShot(view, { yaw: 0, elevation: 0, distance: 20 })
+      placeStudioCamera(view, camera, jet, {}, .016)
+      expect(camera.position.distanceTo(forward(jet.quaternion).multiplyScalar(-20))).toBeLessThan(1e-6)
+    }
+  })
   it('the sky runs with the flight, on its own while paused, and never back', () => {
     const view = createStudioView()
     expect(skyClock(view, 5, .1, true, false)).toBe(5)
@@ -132,11 +159,25 @@ describe('studio physics', () => {
   it('an unknown maneuver is the first', () => expect(getManeuver('nothing')).toBe(maneuvers[0]))
   it('the wind tunnel shows its own engine and stick, and leaves the aircraft alone', () => {
     const [state] = flat().snapshot().aircraft, before = structuredClone(state)
-    const { state: posed, flight } = tunnelFlight(state, { throttle: .6, burner: true, nozzlePitch: 10, nozzleSplit: 4, pitch: 1, roll: -1, yaw: 0 })
+    const { state: posed, flight } = tunnelFlight(state, { throttle: .6, burner: true, nozzlePitch: 10, nozzleSplit: 4, pitch: 1, roll: -1, yaw: 0, attitude: { pitch: 20, roll: 0, yaw: 0 } })
     expect(flight.power).toBe(.6); expect(flight.burner.active).toBe(true)
     expect(flight.nozzle).toEqual({ left: 6, right: 14 })
     expect(posed.rates.pitch).toBeGreaterThan(0); expect(posed.rates.roll).toBeLessThan(0)
     expect(state).toEqual(before)
+    const read = readFlight(posed)
+    expect(read.alphaDeg).toBeCloseTo(20); expect(read.betaDeg).toBeCloseTo(0)
+  })
+  it('the attitude and the wind on the airframe follow each other, as the flight reads them', () => {
+    const [state] = flat().snapshot().aircraft, still = { throttle: 1, burner: false, nozzlePitch: 0, nozzleSplit: 0, pitch: 0, roll: 0, yaw: 0 }
+    for (const attitude of [{ pitch: 18, roll: 0, yaw: 0 }, { pitch: -30, roll: 60, yaw: 25 }, { pitch: 10, roll: -170, yaw: -40 }]) {
+      const flow = tunnelFlow(attitude), read = readFlight(tunnelFlight(state, { ...still, attitude }).state), told = flightAttitude(tunnelOrientation(attitude))
+      expect(flow.aoa).toBeCloseTo(read.alphaDeg); expect(flow.beta).toBeCloseTo(read.betaDeg)
+      expect(told.pitch).toBeCloseTo(attitude.pitch); expect(told.bank).toBeCloseTo(attitude.roll)
+      expect(attitudeInFlow(attitude, flow)).toEqual(attitude)
+      const next = tunnelFlow(attitudeInFlow(attitude, { aoa: 56, beta: 21 }))
+      expect(next.aoa).toBeCloseTo(56, 2); expect(next.beta).toBeCloseTo(21, 2)
+    }
+    expect(attitudeInFlow({ pitch: 0, roll: 0, yaw: 0 }, { aoa: 25, beta: 0 })).toEqual({ pitch: 25, roll: 0, yaw: 0 })
   })
 })
 
