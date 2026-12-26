@@ -65,7 +65,7 @@ vec3 sandstone(vec3 p, vec3 normal) {
   // Red rock under red light would glow: the canyon walls bounce the low sun back paler.
   float low = smoothstep(1.05,2.1,uSkyTint.r/max(.05,uSkyTint.g));
   vec3 fill = mix(uSkyTint,vec3(dot(uSkyTint,vec3(.3,.5,.2))),.55*low);
-  return rock*(sky*fill*mix(.65,1.,vLight)*mix(.7,1.,sunShare)+vec3(1.16,1.,.83)*uSunTint*sun);
+  return rock*(skyFill(sky*fill*mix(.65,1.,vLight)*mix(.7,1.,sunShare),n,vLight*sunShare)+vec3(1.16,1.,.83)*uSunTint*sun);
 }
 #endif
 

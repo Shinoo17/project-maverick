@@ -320,7 +320,13 @@ describe('flight weather', () => {
     expect(sun.z).toBeGreaterThan(.4)
     camera.rotateY(.6)
     draw('partly-cloudy')
+    // Just past the edge a little glare is left, but no star and no ghosts. The plain flare has none.
+    const { x: glare, y: star, z: ghosts } = view.lens.sunParts.value
+    expect(glare).toBeGreaterThan(0); expect(glare).toBeLessThan(.3); expect(star).toBe(0); expect(ghosts).toBe(0)
+    view.tuning = { look: { refined: false } }
+    draw('partly-cloudy')
     expect(sun.z).toBe(0)
+    view.tuning = undefined
     camera.rotateY(Math.PI)
     draw('partly-cloudy')
     expect(sun.z).toBe(0)

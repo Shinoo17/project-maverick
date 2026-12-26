@@ -11,6 +11,9 @@ import type { FlightWeather } from '../weather/FlightWeather'
 const vertex = /* glsl */ `
 attribute vec4 offset;
 uniform float extent;
+uniform vec2 uRefine;
+uniform vec3 uSun, uSunTint, uAirTint;
+uniform float uSunlight;
 varying vec3 tint;
 #include <fog_pars_vertex>
 void main() {
@@ -20,16 +23,17 @@ void main() {
   vec4 mvPosition = viewMatrix * vec4(pos,1.);
   gl_Position = projectionMatrix * mvPosition;
   float sun = clamp(.68 + .045*offset.z + offset.y*.038, .28,1.3);
-  tint = mix(vec3(.023,.055,.029),vec3(.105,.154,.048),offset.w*.01)*sun;
+  tint = mix(vec3(.023,.055,.029),vec3(.105,.154,.048),offset.w*.01)*sun*uAirTint;
+  // Leaves against the sun let some of it through.
+  tint += vec3(.085,.105,.028)*(.3+.05*max(0.,offset.y))*uSunTint*uSunlight*uRefine.x*pow(clamp(dot(normalize(pos-cameraPosition),uSun),0.,1.),3.);
   #include <fog_vertex>
 }
 `
 const fragment = /* glsl */ `
 varying vec3 tint;
-uniform vec3 uAirTint;
 #include <fog_pars_fragment>
 void main() {
-  gl_FragColor = vec4(tint*uAirTint,1.);
+  gl_FragColor = vec4(tint,1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -103,7 +107,7 @@ export function Groves({ low, weather }: { low: boolean; weather: FlightWeather 
   const meshes = useRef<Mesh[]>([])
   const material = useMemo(() => new ShaderMaterial({
     vertexShader: vertex, fragmentShader: fragment, fog: true,
-    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), extent: { value: 5000 }, uAirTint: weather.uniforms.uAirTint },
+    uniforms: { ...UniformsUtils.clone(UniformsLib.fog), extent: { value: 5000 }, uAirTint: weather.uniforms.uAirTint, uSun: weather.uniforms.uSun, uSunTint: weather.uniforms.uSunTint, uSunlight: weather.uniforms.uSunlight, uRefine: weather.uniforms.uRefine },
   }), [weather])
   const tiles = useMemo(() => {
     const forest: BufferGeometry[] = []

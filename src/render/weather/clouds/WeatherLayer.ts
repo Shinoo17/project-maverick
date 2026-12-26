@@ -18,7 +18,7 @@ import {
 } from 'three'
 import { auroraPalettes, type SkyLook } from '../../../game/weather/tuning'
 import type { WeatherState } from '../../../game/weather/WeatherSystem'
-import { MOON_RADIUS, type MoonPassage } from '../../../game/weather/eclipse'
+import type { MoonPassage } from '../../../game/weather/eclipse'
 import type { CloudQuality, EffectQuality } from '../../graphicsSettings'
 import { moonDirection, type SkyLight } from '../sky'
 import { Aurora } from './aurora'
@@ -75,7 +75,8 @@ function layerUniforms() {
   u.moonDir = uniform(moonDirection)
   for (const name of ['moonX', 'moonY', 'sunX', 'sunY', 'sunDisc']) u[name] = uniform(new Vector3())
   facing(moonDirection, u.moonX.value, u.moonY.value)
-  u.moonMap = uniform(null); u.eclipse = uniform(new Vector4(0, 0, 1, 0)); u.pixel = uniform(.001)
+  u.moonMap = uniform(null); u.eclipse = uniform(new Vector4(0, 0, 1, 0)); u.moonSize = uniform(SUN_RADIUS); u.pixel = uniform(.001)
+  u.refine = uniform(new Vector4()); u.aerosol = uniform(0)
   u.lowDeck = uniform(new Vector4()); u.deckSlant = uniform(0)
   u.heightSpan = uniform(1); u.scale.value = u.focal.value = u.aspect.value = 1
   u.windOff.value.set(4, 0); u.cloudOff.value.set(4, 0)
@@ -210,13 +211,18 @@ export class WeatherLayer {
     u.sunDisc.value.copy(light.disc)
     facing(f.toSun, u.sunX.value, u.sunY.value)
     // Off the sun there is no moon to see, day or night.
-    const { moon } = f, there = 1 - MathUtils.smoothstep(Math.abs(moon.at), .86, 1), offset = moon.distance * SUN_RADIUS
-    u.eclipse.value.set(path.x * offset, path.y * offset, moon.sunlit, there)
+    const { moon } = f, there = 1 - MathUtils.smoothstep(Math.abs(moon.at), .86, 1), along = moon.along * SUN_RADIUS, across = moon.across * SUN_RADIUS
+    u.eclipse.value.set(path.x * along - path.y * across, path.y * along + path.x * across, moon.sunlit, there)
+    u.moonSize.value = moon.radius * SUN_RADIUS
     u.daylight.value = light.day; u.ambient.value = look.ambient * .01; u.scatter.value = look.scatter * .01
     u.clock.value = clock
     u.base.value = w.base * .001; u.thick.value = w.thick * .001
     u.cover.value = fraction('cover'); u.rho.value = fraction('density'); u.scale.value = size
     u.rain.value = fraction('rain'); u.moist.value = fraction('humidity'); u.fog.value = fraction('fog'); u.vis.value = w.visibility
+    // Damp, foggy and murky air holds more haze. A clear day has a little, and its sky stays as it is.
+    const refined = look.refined ? .01 : 0
+    u.aerosol.value = .008 + .03 * fraction('humidity') ** 2 + .015 * fraction('fog') + .4 / Math.max(8, w.visibility)
+    u.refine.value.set(look.sunHaze, look.backlight, look.landDepth, look.sunHaze * .12 * Math.max(0, u.aerosol.value - .015) * Math.exp(-.9 * Math.max(0, u.eye.value.y - u.groundLow.value))).multiplyScalar(refined)
     u.turb.value = t; u.sheet.value = w.sheet; u.storm.value = w.storm; u.bow.value = w.bow
     u.bank.value = w.bank; u.ice.value = w.ice; u.sand.value = w.sand
     // Ground stops at the camera's far plane.
@@ -274,12 +280,36 @@ export class WeatherLayer {
 
   /** The middle of what still shows of the sun, as a direction. Set by the last `update`. */
   crescent(out: Vector3) {
-    const { sun, sunX, sunY, eclipse } = this.uniforms, { x, y, w } = eclipse.value as Vector4, d = Math.hypot(x, y)
+    const { sun, sunX, sunY, eclipse, moonSize } = this.uniforms, { x, y, w } = eclipse.value as Vector4, d = Math.hypot(x, y)
     out.copy(sun.value)
-    // The crescent reaches from the sun's far edge to the edge of the moon.
-    const back = w > 0 && d > 0 ? Math.max(0, SUN_RADIUS * (1 + MOON_RADIUS) - d) / 2 : 0
+    // The crescent reaches from the sun's far edge to the edge of the moon. A moon wholly inside leaves a ring, and the
+    // middle comes back to the sun's own.
+    const inside = SUN_RADIUS - moonSize.value
+    const back = w > 0 && d > 0 ? d < inside ? moonSize.value * d / inside : Math.max(0, SUN_RADIUS + moonSize.value - d) / 2 : 0
     if (back) out.addScaledVector(sunX.value, -x / d * back).addScaledVector(sunY.value, -y / d * back).normalize()
     return out
+  }
+
+  /** The moon in front of the sun: the direction of its middle. False while there is none. */
+  moonAt(out: Vector3) {
+    const { sun, sunX, sunY, eclipse } = this.uniforms, { x, y, w } = eclipse.value as Vector4
+    out.copy(sun.value).addScaledVector(sunX.value, x).addScaledVector(sunY.value, y).normalize()
+    return w > 0
+  }
+
+  /** Share of a ray's light that gets through the clouds from the eye, 0–1. On the CPU, so coarse: for what lies past the frame. */
+  through(toward: Vector3) {
+    if (!this.active || !this.volume) return 1
+    const shape = this.shape(), eye = this.uniforms.eye.value as Vector3, rise = Math.max(.02, toward.y)
+    const from = Math.max(0, (shape.base - (shape.lowDeck?.z ?? 0) - eye.y) / rise), to = Math.min(40, (cloudTop(shape) - eye.y) / rise)
+    if (to <= from) return 1
+    const steps = 12, step = (to - from) / steps
+    let depth = 0
+    for (let i = 0; i < steps && depth < 5; i++) {
+      const t = from + (i + .5) * step
+      depth += cloudDensity(this.volume, shape, eye.x + toward.x * t, eye.y + toward.y * t, eye.z + toward.z * t) * step * 6.6
+    }
+    return Math.exp(-depth)
   }
 
   private loadMoon() {

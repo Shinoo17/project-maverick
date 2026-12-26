@@ -1,11 +1,12 @@
 import {
   DynamicDrawUsage, Frustum, Group, InstancedMesh, Loader, LoadingManager, Matrix4, Mesh,
-  MeshLambertMaterial, MeshStandardMaterial, TextureLoader, Vector3,
+  MeshLambertMaterial, MeshStandardMaterial, TextureLoader, Vector2, Vector3, type IUniform,
   type BufferGeometry, type Camera, type Object3D, type Sphere, type Texture,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { outcrops, type Karst } from '../../content/maps/karsts'
+import { letSunThrough } from '../weather/foliage'
 import { adaptiveCrown, crownBudget, type Crown } from './crown'
 import { offerRock, withdrawRocks } from './submergedKarsts'
 
@@ -77,26 +78,26 @@ function createCrown(canopy: Part) {
 }
 
 // Keep diffuse canopy light continuous across intersecting two-sided cards and crowns.
-function canopyShading(material: MeshLambertMaterial) {
-  material.onBeforeCompile = shader => {
+function canopyShading(material: MeshLambertMaterial, refine: IUniform<Vector2>) {
+  letSunThrough(material, refine, 'monsoon-canopy-v1', shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>',
       '#include <normal_fragment_begin>\n normal = normalize(vNormal + 0.32 * mat3(viewMatrix) * vec3(0., 1., 0.));')
-  }
-  material.customProgramCacheKey = () => 'monsoon-canopy-v1'
+  })
   if (material.map) material.map.anisotropy = 4
   return material
 }
 
 // One draw per visible model/material/level, independent of copy count.
 // Keep the GLB child transform: it dequantizes the packed vertex positions.
-function batch(group: Group, part: Part, level: Level, capacity: number) {
+// `refine`: for leaves.
+function batch(group: Group, part: Part, level: Level, capacity: number, refine?: IUniform<Vector2>) {
   const m = part.material
   // Use matching cliff shading at both distances. The canopy is a separate
   // batch, so changing cliff detail never swaps or rescales a single tree.
   const lambert = level === 'overview' || level === 'canopy' ? new MeshLambertMaterial({
     color: m.color, map: m.map, vertexColors: true, alphaTest: m.alphaTest, side: m.side,
   }) : null
-  if (lambert && level === 'canopy') canopyShading(lambert)
+  if (lambert && refine) canopyShading(lambert, refine)
   const material = lambert ?? m
   const mesh = new InstancedMesh(part.geometry, material, capacity)
   mesh.name = level
@@ -178,7 +179,8 @@ function screenHeight(item: { sphere: Sphere, half: Vector3, placement: Karst },
   return focal*Math.sqrt(Math.min(radiusSq/distanceSq, projectedSq/(distanceSq-radiusSq)))
 }
 
-export function limestoneLayer(overview: Group, invalidate: () => void) {
+/** `refine`: FlightWeather's `uRefine`. */
+export function limestoneLayer(overview: Group, invalidate: () => void, refine: IUniform<Vector2> = { value: new Vector2() }) {
   const group = new Group(), images = new SharedImages()
   const manager = new LoadingManager().addHandler(/\.webp$/i, images)
   const loader = configureKarsts(new GLTFLoader(manager))
@@ -232,14 +234,14 @@ export function limestoneLayer(overview: Group, invalidate: () => void) {
       offered.push(rock)
       if (level === 'detail') {
         shape.mid = batch(group, rock, level, shape.capacity)
-        shape.canopy = batch(group, canopy, 'canopy', shape.capacity)
+        shape.canopy = batch(group, canopy, 'canopy', shape.capacity, refine)
       } else {
         shape.near = batch(group, rock, level, shape.capacity)
         // From now on both rock levels share the LOD1 canopy, so changing cliff detail never
         // swaps a tree. Its crowns turn into 3D bushes close up.
         const crown = createCrown(canopy)
         shape.canopy?.dispose()
-        shape.canopy = batch(group, canopy, 'canopy', shape.capacity)
+        shape.canopy = batch(group, canopy, 'canopy', shape.capacity, refine)
         shape.crown = crown
         ready++
       }

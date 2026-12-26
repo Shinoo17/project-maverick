@@ -1,11 +1,12 @@
 import {
   BufferGeometry, Color, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group,
-  IcosahedronGeometry, InstancedMesh, MeshLambertMaterial, Object3D, OctahedronGeometry, Vector3,
+  IcosahedronGeometry, InstancedMesh, MeshLambertMaterial, Object3D, OctahedronGeometry, Vector3, type IUniform, type Vector2,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { airfield, buildings, gridStep, harbour, islandElevation, islandVertex, station, stationRoad } from '../../content/maps/archipelago'
 import { outcrops, rockHeight } from '../../content/maps/karsts'
 import { hash, noise } from '../../content/maps/terrainNoise'
+import { letSunThrough } from '../weather/foliage'
 import { shadeMask } from './shadeMask'
 
 // A bent trunk with seven folded, drooping fronds. One mesh per palm prototype.
@@ -70,7 +71,8 @@ export function treeGeometry() {
   return { tree, canopy }
 }
 
-export function forest(low: boolean) {
+/** `refine`: FlightWeather's `uRefine`. */
+export function forest(low: boolean, refine: IUniform<Vector2>) {
   const shade = groundShade()
   const { tree, canopy } = treeGeometry()
   // Match the actual crown extents instead of inflating distant trees.
@@ -81,8 +83,8 @@ export function forest(low: boolean) {
   canopy.dispose()
   const groves: InstancedMesh[] = []
   const palm = palmGeometry(), farPalm = palmGeometry(true)
-  const green = new MeshLambertMaterial({ flatShading: true })
-  const fronds = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide })
+  const green = letSunThrough(new MeshLambertMaterial({ flatShading: true }), refine)
+  const fronds = letSunThrough(new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }), refine)
   const group = new Group(), pose = new Object3D(), color = new Color()
   const spacing = low ? 32 : 20
   for (let tx = -5000; tx < 5000; tx += 2000) for (let tz = -5000; tz < 5000; tz += 2000) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PerspectiveCamera, Vector3 } from 'three'
-import { ECLIPSE_SECONDS, MoonPassage, sunlitShare } from '../src/game/weather/eclipse'
+import { ECLIPSE_SECONDS, eclipseKinds, MoonPassage, sunlitShare } from '../src/game/weather/eclipse'
 import { sunAt, type DayTime } from '../src/game/weather/daytime'
 import { CHANGE_SECONDS } from '../src/game/weather/transition'
 import { weatherKinds, weatherPresets } from '../src/game/weather/presets'
@@ -8,6 +8,7 @@ import { defaultLook } from '../src/game/weather/tuning'
 import { defaultGraphicsSettings } from '../src/render/graphicsSettings'
 import { SUN_RADIUS } from '../src/render/weather/clouds/glsl'
 import { FlightWeather } from '../src/render/weather/FlightWeather'
+import { flareInEclipse } from '../src/render/weather/lens'
 import { mapLight } from '../src/render/weather/mapAir'
 import { SkyLight } from '../src/render/weather/sky'
 
@@ -38,6 +39,32 @@ describe('the moon on its way', () => {
     let last = 1
     for (let d = 2.1; d >= 0; d -= .002) { const now = sunlitShare(d); expect(now).toBeLessThanOrEqual(last + 1e-9); expect(last - now).toBeLessThan(.003); last = now }
     expect(last).toBe(0)
+  })
+})
+
+describe('the kinds of eclipse', () => {
+  const deepest = (kind: typeof eclipseKinds[number]) => { const moon = new MoonPassage(); moon.kind = kind; return moon.step(true, 0, true).sunlit }
+
+  it('covers all of the sun, leaves a ring, or leaves a crescent', () => {
+    expect(deepest('total')).toBe(0)
+    expect(deepest('annular')).toBeCloseTo(1 - .94 ** 2)
+    expect(deepest('partial')).toBeGreaterThan(.25); expect(deepest('partial')).toBeLessThan(.6)
+  })
+
+  it('starts and ends each of them off the sun, without a jump on the way', () => {
+    for (const kind of eclipseKinds) {
+      const moon = new MoonPassage(); moon.kind = kind
+      let last = moon.sunlit
+      expect(last).toBeCloseTo(1)
+      for (let i = 0; i <= ECLIPSE_SECONDS * 60; i++) { const now = moon.step(true, 1 / 60).sunlit; expect(now, kind).toBeLessThanOrEqual(last + 1e-9); expect(last - now).toBeLessThan(.003); last = now }
+    }
+  })
+
+  it('takes the whole flare away with the sun, ghosts first', () => {
+    expect(flareInEclipse(1)).toEqual({ glare: 1, star: 1, ghosts: 1 })
+    expect(flareInEclipse(0)).toEqual({ glare: 0, star: 0, ghosts: 0 })
+    const { glare, star, ghosts } = flareInEclipse(.2)
+    expect(ghosts).toBeLessThan(star); expect(star).toBeLessThan(glare)
   })
 })
 

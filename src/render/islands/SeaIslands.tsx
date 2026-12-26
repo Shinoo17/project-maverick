@@ -98,7 +98,7 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
     }
     return pieces
   }, [])
-  const trees = useMemo(() => forest(low), [low])
+  const trees = useMemo(() => forest(low, weather.uniforms.uRefine), [low, weather])
   useFrame(({ camera }) => trees.update(camera.position))
   useEffect(() => () => trees.dispose(), [trees])
   useEffect(() => weather.followSun(sun => trees.castShade(gl, sun)), [weather, trees, gl])
@@ -117,19 +117,19 @@ export function SeaIslands({ weather }: { weather: FlightWeather }) {
     <RangeAtmosphere weather={weather} surface={texture} />
     <WavePatch terrain={material} tiles={tiles} domain={waveDomain} />
     <group dispose={null}>{tiles.map((geometry, i) => <mesh key={i} geometry={geometry} material={material} />)}</group>
-    <Suspense fallback={null}><KarstLayer low={low} /></Suspense>
+    <Suspense fallback={null}><KarstLayer low={low} weather={weather} /></Suspense>
     <primitive object={trees.group} />
     <Suspense fallback={null}><Airbase /></Suspense>
   </>
 }
 
-function KarstLayer({ low }: { low: boolean }) {
+function KarstLayer({ low, weather }: { low: boolean; weather: FlightWeather }) {
   const { scene } = useLoader(GLTFLoader, overviewUrl, configureKarsts)
   const invalidate = useThree(state => state.invalidate)
   const root = useRef<Group>(null)
   const layer = useRef<ReturnType<typeof limestoneLayer> | null>(null)
   useEffect(() => {
-    const rocks = layer.current = limestoneLayer(scene, invalidate)
+    const rocks = layer.current = limestoneLayer(scene, invalidate, weather.uniforms.uRefine)
     root.current!.add(rocks.group)
     invalidate()
     return () => {
@@ -137,7 +137,7 @@ function KarstLayer({ low }: { low: boolean }) {
       rocks.dispose()
       layer.current = null
     }
-  }, [scene, invalidate])
+  }, [scene, invalidate, weather])
   // After the chase camera moves, before FlightEffects draws at priority 1.
   useFrame(({camera, size}, dt) => layer.current?.update(camera,low,dt,size.height), .5)
   return <group ref={root} dispose={null} />

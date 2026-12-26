@@ -52,9 +52,9 @@ export class SkyLight {
 
   /**
   `altitude`: the eye's height in km on the weather's own scale (a map may move its cloud base).
-  `sunlit`: share of the sun's disc that an eclipse leaves uncovered.
+  `sunlit`: share of the sun's disc that an eclipse leaves uncovered. `umbra`: the moon can cover all of it.
   */
-  update(w: Readonly<WeatherState>, look: Readonly<SkyLook>, toSun: Vector3, altitude: number, sunlit = 1) {
+  update(w: Readonly<WeatherState>, look: Readonly<SkyLook>, toSun: Vector3, altitude: number, sunlit = 1, umbra = true) {
     const elevation = MathUtils.radToDeg(Math.asin(MathUtils.clamp(toSun.y, -1, 1)))
     const day = this.day = smoothstep(elevation, -9, 6)
     const gold = smoothstep(elevation, -10, 0) * (1 - smoothstep(elevation, 0, 36))
@@ -105,7 +105,7 @@ export class SkyLight {
       .addScaledVector(this.skyTint, .28 * (1 - this.sunlightHere))
     // All around, past the edge of the moon's shadow, it is still day: a sunset on every side. It colours
     // the horizon and the haze, and comes after the tints, for it hardly lights the ground.
-    horizon.addScaledVector(vec(.115, .052, .024), day * (1 - sunlit) ** 6 * (1 - weather) ** 2)
+    if (umbra) horizon.addScaledVector(vec(.115, .052, .024), day * (1 - sunlit) ** 6 * (1 - weather) ** 2)
     this.key.copy(elevation < -4 ? moonDirection : toSun)
     if (this.key.y < lowestKey) {
       const flat = Math.sqrt((1 - lowestKey * lowestKey) / Math.max(1e-6, this.key.x ** 2 + this.key.z ** 2))

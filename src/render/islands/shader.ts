@@ -100,7 +100,8 @@ void main() {
     c=mix(c,vec3(.134,.142,.132),rangeFill(min(road,portRoad),fw));
     vec3 normal=normalize(vec3(vSlope.x,1.,vSlope.y)+vec3(mid.r-.5,0.,mid.g-.5)*(.27+.81*rock));
     normal=normalize(mix(normal,face,.18+.32*rock));
-    c*=vExposure*(1.-.57*shadow*sunShare)*(vec3(.15,.205,.31)*uSkyTint*cloud+vec3(1.16,1.01,.78)*uSunTint*max(0.,dot(normal,uSun))*sunShare*landLight(vWorld));
+    float direct=sunShare*landLight(vWorld);
+    c*=vExposure*(1.-.57*shadow*sunShare)*(skyFill(vec3(.15,.205,.31)*uSkyTint*cloud,normal,direct*(1.-shadow))+vec3(1.16,1.01,.78)*uSunTint*max(0.,dot(normal,uSun))*direct);
   }
   #endif
   if(shore<fw) {

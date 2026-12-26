@@ -6,8 +6,6 @@ or the moon at night), and the sheet's names for the frame come from the flight.
 patches, not fibres, and storm clouds are entered with short steps: both used to show as stripes.
 */
 
-import { MOON_RADIUS } from '../../../game/weather/eclipse'
-
 /** Of the sun's disc in the sky, radians: 1.7° across, as wide as the night's moon. Three times the real one,
  * for a wide view on a screen shows everything smaller than the eye would. */
 export const SUN_RADIUS = .01484
@@ -59,15 +57,17 @@ uniform sampler2D moonMap;
 uniform vec3 moonX,moonY,sunX,sunY,sunDisc;
 // Middle of the moon from the middle of the sun (radians), share of the sun that shows, moon in sight 0-1.
 uniform vec4 eclipse;
-// One pixel, radians.
-uniform float pixel;
-const float SUN=${SUN_RADIUS},MOON=${(SUN_RADIUS * MOON_RADIUS).toFixed(7)};
+// The moon's radius and one pixel, radians.
+uniform float moonSize,pixel;
+// Fine work on sunlight, 0 = off: haze lit from behind, bright edges, shade in folds, and glow of a hazy sky (0 in clear air).
+uniform vec4 refine;
+const float SUN=${SUN_RADIUS};
 // The sun with the moon in front of it. 'glow' is the light of the air around the sun, 'hide' what the moon covers.
 // 'near': 1 around the sun, 0 where this ends.
 vec3 eclipsedSun(vec2 q,float near,vec3 glow,out float hide){
  vec2 m=q-eclipse.xy;
  float r=length(m),edge=max(.75*pixel,.00012);
- hide=(1.-smoothstep(MOON-edge,MOON+edge,r))*eclipse.w;
+ hide=(1.-smoothstep(moonSize-edge,moonSize+edge,r))*eclipse.w;
  // The air glows in front of the moon too, so nobody sees it come: the sun just loses a piece of its edge.
  // The glare gives way as the piece grows, or it would drown it. Only near the end the moon itself shows, dark.
  float cover=1.-eclipse.z;
@@ -85,7 +85,7 @@ vec3 eclipsedSun(vec2 q,float near,vec3 glow,out float hide){
   float flame=smoothstep(.62,.9,noise(a*5.2+11.));
   col+=vec3(1.,.17,.25)*(.8+2.4*flame)*exp(-max(0.,s-1.)*mix(34.,13.,flame))*total*(1.-hide);
   // Light from the Earth on the dark side.
-  vec2 face=m/MOON;
+  vec2 face=m/moonSize;
   col+=texture(moonMap,face*.5+.5).rgb*vec3(.62,.8,1.)*.02*total*hide;
  }
  // The last and the first sliver outshine everything: the diamond ring.
@@ -125,6 +125,8 @@ vec3 atmosphere(vec3 rd){
  vec3 sky=zen*(.8+.28*rayleigh)*(.6+1.85*(1.-tr));
  sky=mix(sky,hzn,sat(pow(1.-h,4.3)*.93+max(0.,-rd.y)*3.));
  float glow=(.011*mie(mu,.77)+.0016*mie(mu,.94)+.00009*mie(mu,.988))*scatter;
+ // Damp and dusty air scatters the sun wider, most of all low over the horizon.
+ glow+=refine.w*min(mie(mu,.72),14.)*(.35+.65*pow(1.-h,6.))*scatter;
  float hide=0.;
  vec3 shine=sunRGB*glow;
  if(eclipse.w>0.&&mu>.9)shine=eclipsedSun(vec2(dot(rd,sunX),dot(rd,sunY)),smoothstep(.9,.985,mu),shine,hide);
@@ -504,6 +506,33 @@ of a silhouette. Blended as light + scene × alpha. The air over the ground goes
 every map: thinner than fog, bright towards the sun, and closed where the map stops being drawn.
 */
 export const overlayShader = target + skyShader + /* glsl */ `
+// Haze in the air near the ground, per km.
+uniform float aerosol;
+// 1 where the scene is much farther than z: past a ridge, or sky.
+float beyond(vec2 at,float z){return smoothstep(1.25,2.,texture(distanceMap,at).r/z);}
+// Edges against the sun: thin crests, grass, snow and leaves light up from behind. The light falls off over a
+// few pixels, so an edge does not flicker as it moves.
+float edgeLight(float z,float mu){
+ float to=smoothstep(.35,.97,mu)*smoothstep(.2,1.6,z)*(1.-smoothstep(25.,45.,z));
+ if(to<=0.)return 0.;
+ vec3 s=transpose(axis)*sun;
+ vec2 wide=vec2(aspect,1.),dir=normalize((.5+.5*s.xy/(-s.z*focal*wide)-uv)*wide+1.e-6)/wide;
+ return to*(.45*beyond(uv+dir*.0016,z)+.33*beyond(uv+dir*.0036,z)+.22*beyond(uv+dir*.007,z));
+}
+// Shade in the folds of the land: how far the ground on both sides of a point stands before the flat through it.
+// 1/distance runs straight across anything flat, so no normals are needed. Something else in front is no fold.
+float foldShade(float z){
+ float fade=smoothstep(.06,.15,z)*(1.-smoothstep(5.,9.,z));
+ if(fade<=0.)return 0.;
+ float size=clamp(max(.012,z*.014)/(2.*z*focal),.004,.03),sum=0.;
+ for(int i=0;i<4;i++){
+  float a=.35+.7854*float(i),r=size*((i&1)==0?1.:.5);
+  vec2 off=vec2(cos(a)/aspect,sin(a))*r;
+  float fold=(.5*(z/texture(distanceMap,uv+off).r+z/texture(distanceMap,uv-off).r)-1.)/(2.*focal*r);
+  sum+=smoothstep(.1,.6,fold)*(1.-smoothstep(1.1,2.5,fold));
+ }
+ return fade*sum*.25;
+}
 vec4 resolve(float z){
  vec2 pt=uv/cpx-.5,f=fract(pt),b=floor(pt);
  vec4 c=vec4(0.);float weight=0.;
@@ -520,11 +549,22 @@ void main(){
  float z=texelFetch(distanceMap,ivec2(gl_FragCoord.xy),0).r;
  vec4 cloud=resolve(z);vec3 rd=ray(uv);
  if(z<89.5){
-  float clear=aerial(eye+rd*z,z);
-  vec3 veil=(1.-clear)*air(rd);
-  float gone=goneAt(z);
+  float clear=aerial(eye+rd*z,z),gone=goneAt(z),keep=1.;
+  vec3 behind=vec3(0.);
+  if(refine.x+refine.y+refine.z>0.){
+   float mu=dot(rd,sun),up=smoothstep(-.03,.05,sun.y);
+   float lit=up>0.?up*mix(1.,shadowAt(eye+rd*min(z,14.)*.5),shadows):0.;
+   // Haze thins out with height, a little over a kilometre at a time.
+   float thick_=z*aerosol*.5*(exp(-max(0.,eye.y-groundLow)*.9)+exp(-max(0.,eye.y+rd.y*z-groundLow)*.9));
+   float haze=(1.-exp(-thick_))*refine.x;
+   behind=sunRGB*vec3(1.,.95,.87)*(.4*pow(sat(mu),6.)+.6*min(mie(mu,.8),14.)/14.)*haze*lit*.34*scatter;
+   clear*=1.-.3*haze;
+   behind+=sunRGB*vec3(1.,.92,.78)*edgeLight(z,mu)*lit*clear*refine.y*.11;
+   if(refine.z>0.&&detail>.5)keep=1.-.45*refine.z*foldShade(z);
+  }
+  vec3 veil=(1.-clear)*air(rd)+behind;
   if(gone>0.){veil=mix(veil,atmosphere(vec3(rd.x,max(rd.y,0.),rd.z)),gone);clear*=1.-gone;}
-  cloud.rgb+=cloud.a*veil;cloud.a*=clear;
+  cloud.rgb+=cloud.a*veil;cloud.a*=clear*keep;
  }
  if(bow>.01&&sun.y>.0&&sun.y<.67){
   float ang=acos(clamp(-dot(rd,sun),-1.,1.));

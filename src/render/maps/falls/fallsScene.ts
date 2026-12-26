@@ -106,7 +106,7 @@ export function createFallsScene(renderer: WebGLRenderer, world: FallsWorld, art
 
   const u = {
     uCam: { value: new Vector3() }, uSunCol: { value: new Vector3() }, uZen: { value: new Vector3() }, uHor: { value: new Vector3() }, uAmb: { value: new Vector3() }, uGlow: { value: new Vector3() },
-    uSun: weather.uSun, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight,
+    uSun: weather.uSun, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uRefine: weather.uRefine,
     uExpo: { value: 1 }, uTime: { value: 0 }, uMist: { value: 1 }, uAir: { value: new Vector4(1e6, 0, 0, 0) },
     tZone: { value: texture(art.zone as Uint16Array<ArrayBuffer>, lowSize, lowSize, RGBAFormat, HalfFloatType, MirroredRepeatWrapping) as Texture }, tShade: { value: null as Texture | null },
     tNoise: tiled('noise'), tCan: tiled('canopy'), tRock: tiled('rock'), tFall: tiled('fall'),

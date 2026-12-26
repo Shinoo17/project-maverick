@@ -37,5 +37,11 @@ float landLight(vec3 at) {
   }
   return .16+.84*open;
 }
+// Sky light on a slope, and in the shade: more from above, and some of the sun that the ground around throws back.
+// Flat ground in the sun stays as it was.
+uniform vec2 uRefine;
+vec3 skyFill(vec3 light, vec3 n, float sun) {
+  return light*mix(1.,.82+.18*n.y+.16*(1.-sun),uRefine.y) + uRefine.y*(1.-.75*n.y)*uSunlight*uSunTint*vec3(.036,.031,.023);
+}
 #endif
 `

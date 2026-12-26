@@ -1,4 +1,4 @@
-import { lensUniforms } from '../weather/lens'
+import { lensUniforms, lensVertex } from '../weather/lens'
 import { warmPrograms } from '../warm'
 import type { WeatherLayer } from '../weather/clouds/WeatherLayer'
 import {
@@ -8,7 +8,7 @@ import {
 } from 'three'
 import type { AircraftId } from '../../content/schemas'
 import { defaultVaporSettings, type VaporConditions, type VaporSettings } from './conditions'
-import { vaporFragment, vaporVertex } from './shaders'
+import { vaporFragment } from './shaders'
 import { VaporBody, vaporSun, VAPOR_VISIBLE } from './VaporBody'
 import { BotVaporPass, type VaporAircraft } from './BotVaporPass'
 import { ExhaustResponse, getExhaustProfile, nozzleShapes, type ExhaustConditions } from '../exhaust/profile'
@@ -66,7 +66,7 @@ export class CondensationVolume {
     })
     this.target.depthTexture = new DepthTexture(1, 1, UnsignedIntType)
     this.material = new ShaderMaterial({
-      vertexShader: vaporVertex, fragmentShader: vaporFragment, depthTest: false, depthWrite: false, blending: NoBlending,
+      vertexShader: lensVertex, fragmentShader: vaporFragment, depthTest: false, depthWrite: false, blending: NoBlending,
       uniforms: {
         nozzleLeft: { value: new Vector3() }, nozzleRight: { value: new Vector3() },
         nozzleRadiusLeft: { value: new Vector2() }, nozzleRadiusRight: { value: new Vector2() },

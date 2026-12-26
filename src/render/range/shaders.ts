@@ -245,7 +245,8 @@ vec3 ground(vec2 p, float fw, float shore, vec4 large, vec4 mid, vec4 fine, floa
   if(abs(p.x-600.) < 1030. && abs(p.y)<300.) color = airfield(p,fw,color,grain);
   vec3 N = normalize(vec3(vSlope.x,1.,vSlope.y) + vec3(mid.r-.5,0.,mid.g-.5)*(.24+.76*rock));
   float diffuse = max(0.,dot(N,uSun));
-  return color * (vec3(.15,.2,.28)*uSkyTint*cloud + vec3(1.,.89,.73)*uSunTint*diffuse*sunShare*landLight(vWorld));
+  float direct = sunShare*landLight(vWorld);
+  return color * (skyFill(vec3(.15,.2,.28)*uSkyTint*cloud,N,direct) + vec3(1.,.89,.73)*uSunTint*diffuse*direct);
 }
 
 #endif

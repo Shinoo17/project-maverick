@@ -4,18 +4,19 @@ import { rippleUniforms } from '../water/ripples'
 import { SUN_POSITION } from './sun'
 import { sinkSun } from '../water/medium'
 import { causticTexture } from '../water/shallows'
-import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector3, Vector4, type PerspectiveCamera, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector2, Vector3, Vector4, type PerspectiveCamera, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS, changeWeather, sunBetween } from '../../game/weather/transition'
-import { MoonPassage } from '../../game/weather/eclipse'
+import { eclipseKinds, MoonPassage } from '../../game/weather/eclipse'
 import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
 import { warmPrograms } from '../warm'
 import { flatRangeAtmosphere } from '../vapor/atmosphere'
 import { SUN_RADIUS } from './clouds/glsl'
 import { WeatherLayer } from './clouds/WeatherLayer'
-import { flareStrength, lensUniforms } from './lens'
+import { EyeExposure, restingExposure } from './exposure'
+import { flareInEclipse, flareInFrame, flareStrength, lensUniforms } from './lens'
 import { mapLight, type MapLight } from './mapAir'
 import { RainGlass } from './RainGlass'
 import { followCloud, glassLook, glassOptions, mixWater, passing, sprayRain, waterOf, type GlassTuning } from './glassWater'
@@ -27,6 +28,9 @@ import { windToward } from './wind'
 export { SUN_POSITION }
 
 const { smoothstep } = MathUtils
+/** No land of any map is higher, metres. */
+const HIGHEST_GROUND = 4500
+const onScreen = new Vector3()
 const nightFloor = new Vector3(.045, .075, .125)
 /** Milliseconds a frame for the shadows that maps bake, while the sun moves. */
 const BAKE_BUDGET = 2
@@ -74,6 +78,8 @@ export class FlightWeather {
     uDay: { value: 1 },
     heightTex: { value: null as DataTexture | null }, heightSpan: { value: 1 },
     uCloudShade: { value: this.noShade as DataTexture | WeatherLayer['shade']['texture'] }, uShadeFrame: { value: new Vector4() },
+    /** Refined sunlight on the ground (`SkyLook.refined`), 0 = off: light through leaves, and sky light in the shade. */
+    uRefine: { value: new Vector2() },
     /** 1 while the sky draws its flat cloud sheet instead of the volume. */
     uSheet: { value: 1 },
   }
@@ -92,6 +98,13 @@ export class FlightWeather {
   glassTuning?: GlassTuning
   /** What wets the glass now: rain and cloud, 0–1, and the water they make. Read by the Studio. */
   readonly wetting = { rain: 0, cloud: 0, water: waterOf('rain', 0) }
+  /** Real seconds since the last frame for the pilot's eye, where they differ from the sky's: the Studio can stop its sky. */
+  eyeDt?: number
+  /** What the renderer multiplies the picture by (`toneMappingExposure`). */
+  get exposure() { return this.eye.value }
+  private readonly eye = new EyeExposure()
+  /** Share of the sun that hills and clouds leave, 0–1, as the CPU knows it: also with the sun out of the frame. */
+  private sunFree = 1
   /** Rain falling around the camera, 0–1: none above the clouds. */
   shower = 0
   /** The cloud of the Studio's repeated dash. */
@@ -231,6 +244,7 @@ export class FlightWeather {
     const dt = Math.max(0, clock - this.last)
     this.last = clock
     const { map, sky, layer, moon } = this, look = tunedLook(this.tuning)
+    moon.kind = eclipseKinds[look.eclipseKind] ?? 'total'
     moon.step(this.eclipse, dt, this.eclipseAtOnce ?? !underWay, this.eclipseSeconds)
     this.now = this.system.sample(clock - this.start)
     if (this.change) {
@@ -241,7 +255,7 @@ export class FlightWeather {
     const preset = tunedWeather(this.now, this.tuning)
     const weather: WeatherState = { ...preset, base: Math.max(map.floor + 350, map.cloudBase(preset.base)) }
     const height = camera.position.y
-    sky.update(weather, look, this.sun, height / 1000, moon.sunlit)
+    sky.update(weather, look, this.sun, height / 1000, moon.sunlit, moon.kind === 'total')
     this.speed += (velocity.length() - this.speed) * Math.min(1, dt * 1.5)
 
     layer.update({
@@ -291,6 +305,7 @@ export class FlightWeather {
     u.uFlash.value = flash
     u.uSunlight.value = sky.sunlight
     u.uSeconds.value = clock
+    if (look.refined) u.uRefine.value.set(look.backlight, look.landDepth).multiplyScalar(.01); else u.uRefine.value.set(0, 0)
 
     // example/rainny/js/World.js and main.js, driven by the flight clock.
     const [rightX, , rightZ] = camera.matrixWorld.elements
@@ -327,18 +342,52 @@ export class FlightWeather {
     else this.glass.dry()
 
     // An eclipsed sun flares from the middle of its crescent.
-    const uv = layer.crescent(this.lens.sunUV.value).transformDirection(camera.matrixWorldInverse)
-    const strength = flareStrength(-uv.z)
+    const { lens } = this, uv = layer.crescent(lens.sunUV.value).transformDirection(camera.matrixWorldInverse)
+    const toSun = -uv.z, strength = flareStrength(toSun), { refined } = look
     // What a closed deck lets through is glow, not a disc.
-    const shine = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12) * moon.sunlit ** .3
-    this.lens.lensGhosts.value = graphics.lensFlare === 'high'
+    const open = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12)
+    const shine = open * (refined ? 1 : moon.sunlit ** .3)
+    const eyeDt = this.eyeDt ?? dt
+    if (refined && open > 0) {
+      const free = this.freeSun(camera.position), jump = reset || eyeDt <= 0
+      this.sunFree += (free - this.sunFree) * (jump ? 1 : 1 - Math.exp(-eyeDt / .09))
+    }
+    this.eye.step(refined ? restingExposure({ toSun, open: open * this.sunFree * moon.sunlit, cloud: cloudy ? this.mist : 0, day: Math.max(0, sky.day) }, look.adaptation * .01) : 1,
+      eyeDt, look.adaptTime, reset || !refined)
+    lens.lensGhosts.value = graphics.lensFlare === 'high'
+    lens.starDetail.value = look.starDetail * .01
+    const parts = lens.sunParts.value.set(1, 1, 1, refined ? 1 : 0)
     if (graphics.lensFlare !== 'off' && strength > 0 && shine > 0) {
       uv.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)
-      this.lens.sunSize.value = SUN_RADIUS * camera.projectionMatrix.elements[5] / 2
+      const size = camera.projectionMatrix.elements[5] / 2
+      lens.sunSize.value = SUN_RADIUS * size
       // Also rejects a sun outside the frame, at high zoom.
       const edge = Math.min(uv.x, 1 - uv.x, uv.y, 1 - uv.y)
-      uv.z = shine * strength * (reducedMotion ? .45 : 1) * smoothstep(edge, 0, .04)
+      uv.z = shine * strength * (reducedMotion ? .45 : 1)
+      if (!refined) { uv.z *= smoothstep(edge, 0, .04); return }
+      const frame = flareInFrame(edge), left = flareInEclipse(moon.sunlit)
+      parts.set(frame.glare * left.glare, frame.sharp * left.star, frame.sharp * left.ghosts, 1)
+      if (parts.x <= 0) uv.z = 0
+      const project = (at: Vector3) => at.transformDirection(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)
+      const { x, y } = project(onScreen.copy(this.sun)), covered = layer.moonAt(onScreen), disc = lens.moonDisc.value
+      lens.sunMiddle.value.set(x, y)
+      project(onScreen)
+      disc.set((onScreen.x - x) * camera.aspect, onScreen.y - y, covered ? moon.radius * SUN_RADIUS * size : 0)
+      // The disc as `atmosphere` in clouds/glsl.ts draws it.
+      lens.sunOpen.value.set(Math.max(.01, 12 * sky.disc.y), this.sunFree)
     } else uv.z = 0
+  }
+
+  /** Whether the way from the eye to the sun is free, 0–1. The disc has a width, so a ridge covers it by degrees. */
+  private freeSun(eye: Vector3) {
+    const { sun, map } = this
+    let free = 1
+    for (let t = 90; t < 40_000 && free > 0; t *= 1.24) {
+      const y = eye.y + sun.y * t
+      if (y > HIGHEST_GROUND) break
+      free = Math.min(free, MathUtils.clamp((y - map.ground(eye.x + sun.x * t, eye.z + sun.z * t)) / (2 * SUN_RADIUS * t) + .5, 0, 1))
+    }
+    return free > 0 ? free * this.layer.through(sun) : 0
   }
 
   /**

@@ -416,6 +416,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     atmosphere.eclipse = eclipse
     atmosphere.eclipseSeconds = eclipseSeconds
     atmosphere.tuning = session.weatherTuning
+    // The Studio's sky can stand still or race, and its camera moves on.
+    atmosphere.eyeDt = studio ? Math.min(dt, .1) : undefined
     atmosphere.glassTuning = session.glassTuning
     // The time slider moves the sun through the same sky: clouds and wind go on.
     const skyNow = [atmosphere, weather, when]
@@ -427,6 +429,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : Math.max(spray * .32, state.falls ? .8 * fallsMist(camera.position.x, camera.position.y, camera.position.z) : 0),
       hit && water !== 'off' ? underwater.coverage : undefined)
+    gl.toneMappingExposure = atmosphere.exposure
     if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
     if (state.islands || state.canyon || state.crimson || state.alps || state.falls) {
       waves.uWaveAircraft.value.copy(pose.position)

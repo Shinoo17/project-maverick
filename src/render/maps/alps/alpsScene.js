@@ -49,7 +49,7 @@ export function createAlpsScene(renderer, world, art, { weather }) {
   /* ---------- Shared shader code ---------- */
   const U = {
     tRN: { value: null }, tH: { value: tH }, tM: { value: tM }, tD: { value: tD }, tC: { value: tC }, tK: { value: tK }, tA: { value: tA }, tAN: { value: tAN }, uGate: { value: gates.filter(g => g.top && g.n !== 'rockarch').map(g => new THREE.Vector4(g.x, g.g + g.top - 5, g.z, Math.atan2(g.dz, g.dx))) }, uTown: { value: Array.from({ length: 7 }, (_, i) => i === 6 ? new THREE.Vector3(site.x, site.z, site.length * .85) : new THREE.Vector3(1e7, 1e7, 1)) }, tN: { value: null }, tL: { value: null },
-    uCam: { value: new THREE.Vector3() }, uSun: weather.uSun, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uSunCol: { value: new THREE.Vector3() },
+    uCam: { value: new THREE.Vector3() }, uSun: weather.uSun, uCloudShade: weather.uCloudShade, uShadeFrame: weather.uShadeFrame, uSunlight: weather.uSunlight, uRefine: weather.uRefine, uSunCol: { value: new THREE.Vector3() },
     uZen: { value: new THREE.Vector3() }, uHor: { value: new THREE.Vector3() }, uAmb: { value: new THREE.Vector3() }, uGlow: { value: new THREE.Vector3() },
     uExpo: { value: 1 }, uTime: { value: 0 }, uAgl2: { value: 0 }, uR0: { value: 1450 },
     uFwd: { value: new THREE.Vector2(1, 0) },
@@ -59,6 +59,8 @@ precision highp float; precision highp int; precision highp sampler2D;
 uniform sampler2D tH,tN,tM,tL,tD,tC,tK,tA,tAN,tRN;
 uniform vec3 uCam,uSun,uSunCol,uZen,uHor,uAmb,uGlow; uniform float uExpo,uTime,uSunlight;
 uniform sampler2D uCloudShade; uniform vec4 uShadeFrame;
+/* Refined sunlight (weather/FlightWeather.ts): light through leaves, and sky light in the shade. */
+uniform vec2 uRefine;
 uniform vec3 uTown[7];
 #define SAT(x) clamp(x,0.,1.)
 float hT(ivec2 i){ i=abs(i); i=ivec2(i.x>2047?4094-i.x:i.x, i.y>2047?4094-i.y:i.y); return texelFetch(tH,clamp(i,0,2047),0).r; }
@@ -263,7 +265,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
 `
   const LIGHTING = /* glsl */`
     vec3 light(vec3 alb,vec3 n,vec3 gn,float sh,float ao){ float nl=max(dot(n,uSun),0.)*smoothstep(-.02,.10,dot(gn,uSun));
-      vec3 amb=uAmb*(.62+.38*n.y)*ao*1.12+uSunCol*vec3(.085,.080,.066)*ao*(1.-n.y*.35); return alb*(uSunCol*nl*sh+amb); }
+      vec3 amb=uAmb*(.62+.38*n.y)*ao*(1.12+.18*uRefine.y*(1.-sh))+uSunCol*vec3(.085,.080,.066)*ao*(1.-n.y*.35); return alb*(uSunCol*nl*sh+amb); }
 `
   const tMat = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, uniforms: U, defines: { DETAIL: 1 }, vertexShader: patch,
@@ -324,6 +326,8 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
         alb=mix(alb,vec3(.53,.575,.64)*(.88+.24*a1.r),sn); n=normalize(mix(n,normalize(gn-vec3(dn.x,0.,dn.y)*.33),sn));
         col=light(alb,n,gn,sh,ao); col+=vec3(.06,.09,.14)*sn*uAmb*ao*.6;
         col+=uSunCol*sh*sn*pow(max(dot(reflect(-uSun,n),V),0.),12.)*.05;
+        /* Grass and leaves against the sun let it through. */
+        col+=uSunCol*sh*uRefine.x*pow(SAT(-dot(V,uSun)),3.)*(1.-sn)*max(gm*.45,fo)*(1.-smoothstep(-.004,.006,ice))*vec3(.034,.046,.012);
       }
       col=tone(col);
       o=vec4(col,1.); }`,
@@ -393,7 +397,7 @@ vec3 tone(vec3 x){ return max(x*uExpo,vec3(0.)); }
       float s=(12.+15.*r2.y)*fade*mix(1.,.62,smoothstep(1500.,1950.,h)); float a=r.x*6.28; vec3 v=position; v.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*v.xz*(1.+.35*r.y);
       vP=vec3(p.x,h-1.,p.y)+v*s; vec2 l=textureLod(tL,u,0.).rg; vec3 nn=normalize(vec3(v.x*3.2,.55,v.z*3.2));
       float nl=max(dot(nn,uSun),0.)*.8+.12; vec3 alb=mix(vec3(.013,.028,.012),vec3(.034,.058,.020),r2.x)*(.45+.95*position.y);
-      vC=alb*(uSunCol*nl*l.r*cloudLight(vP)+uAmb*l.g*1.1)*1.25; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+      vC=alb*(uSunCol*(vec3(nl)+vec3(1.3,1.6,.5)*uRefine.x*pow(SAT(dot(normalize(vP-uCam),uSun)),3.)*(.15+.45*position.y))*l.r*cloudLight(vP)+uAmb*l.g*1.1)*1.25; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
     fragmentShader: COMMON + 'in vec3 vC,vP; out vec4 o; void main(){ o=vec4(tone(vC),1.); }',
   });
   const trees = new THREE.Mesh(treeGeo, treeMat); trees.frustumCulled = false; trees.renderOrder = 1; group.add(trees);

@@ -5,6 +5,7 @@ src/game/weather/tuning.ts; the game itself only ever uses the presets. The time
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowUpRight, Cloud, CloudLightning, CloudRain, CloudSun, Droplets, Gauge, Sparkles, Sun, Volume2, X, Zap } from 'lucide-react'
+import { eclipseKinds } from '../../game/weather/eclipse'
 import { weatherKeys, weatherPresets, type WeatherKey } from '../../game/weather/presets'
 import { auroraPalettes, defaultLook, lookControls, weatherControls, type SkyLook } from '../../game/weather/tuning'
 import { CopyButton, Group, openTab, Pick, Segments, Slider, TabPanel, Toggle, useStudioText } from './controls'
@@ -25,7 +26,12 @@ const thai: Record<WeatherKey | keyof SkyLook, string> = {
   autoLightning: 'ฟ้าผ่าอัตโนมัติ', lightningRate: 'ความถี่ฟ้าผ่า', lightningPower: 'ความสว่างฟ้าผ่า',
   auroraPower: 'ความสว่าง', auroraCover: 'พื้นที่บนฟ้า', auroraSpeed: 'ความเร็ว', auroraTurb: 'ความพลิ้ว', auroraHeight: 'ความสูงขอบล่าง', auroraPalette: 'ชุดสี',
   temporal: 'ใช้ภาพเฟรมก่อนช่วยลดเม็ด', cloudScale: 'ความละเอียดเมฆ (0 = ตามคุณภาพ)', cloudSteps: 'จำนวนก้าวต่อรังสี (0 = ตามคุณภาพ)',
+  refined: 'แสงอาทิตย์แบบละเอียด', starDetail: 'เส้นแสงละเอียดในแฉก', sunHaze: 'หมอกแดดทางดวงอาทิตย์', backlight: 'แสงย้อนจากด้านหลัง', landDepth: 'มิติของพื้นดิน',
+  adaptation: 'การปรับตัวของสายตา', adaptTime: 'เวลาปรับสายตา', eclipseKind: 'ชนิดสุริยุปราคา',
 }
+
+/** The switch of the refined sunlight, and what it switches. */
+const fineLight = ['refined', 'starDetail', 'sunHaze', 'backlight', 'landDepth', 'adaptation', 'adaptTime'] as const
 
 export function WeatherPanel({ studio }: { studio: Studio }) {
   const t = useStudioText(), { t: game } = useTranslation()
@@ -45,6 +51,8 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
   const sky = (...keys: (keyof SkyLook)[]) => keys.map(key => {
     const control = lookControls[key], label = t(control.label, thai[key]), value = look[key], set = (next: number | boolean) => tune({ ...tuning, look: next === defaultLook[key] ? without(tuning.look, key) : { ...tuning.look, [key]: next } })
     if (key === 'auroraPalette') return <Pick key={key} label={label} value={String(value)} onChange={next => set(Number(next))} options={auroraPalettes.map(([name], i) => ({ value: String(i), name }))} />
+    if (key === 'eclipseKind') return <Pick key={key} label={label} value={String(value)} onChange={next => set(Number(next))}
+      options={eclipseKinds.map((kind, i) => ({ value: String(i), name: { total: t('Total', 'เต็มดวง'), annular: t('Annular', 'วงแหวน'), partial: t('Partial', 'บางส่วน') }[kind] }))} />
     if ('toggle' in control) return <Toggle key={key} label={label} checked={value as boolean} onChange={set} />
     return <Slider key={key} label={label} min={control.min} max={control.max} step={control.step} unit={control.unit} base={defaultLook[key] as number} value={value as number} onChange={set} />
   })
@@ -82,8 +90,10 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
       <Group title={t('Wind', 'ลม')}>{air('wind', 'turb')}</Group>
     </> },
     { id: 'glass', icon: <Droplets />, name: t('Glass', 'น้ำบนกระจก'), changed: !!studio.glass.show || !!Object.keys(studio.glass.presets ?? {}).length || !!Object.keys(studio.glass.look ?? {}).length, body: <GlassTab studio={studio} /> },
-    { id: 'light', icon: <Sun />, name: t('Light', 'แสง'), changed: !!tuning.sun || changed('sunPower', 'ambient', 'scatter', 'godRays'), body: <>
+    { id: 'light', icon: <Sun />, name: t('Light', 'แสง'), changed: !!tuning.sun || changed('sunPower', 'ambient', 'scatter', 'godRays', ...fineLight, 'eclipseKind'), body: <>
       <Group>{sky('sunPower', 'ambient', 'scatter', 'godRays')}</Group>
+      <Group title={t('Fine light', 'แสงละเอียด')}>{look.refined ? sky(...fineLight) : sky('refined')}</Group>
+      <Group title={t('Eclipse', 'สุริยุปราคา')}>{sky('eclipseKind')}</Group>
       <Group title={t('Place the sun by hand', 'วางดวงอาทิตย์เอง')}>
         <Slider label={t('Height', 'ความสูง')} min={-30} max={90} unit="°" value={sun.elevation} onChange={elevation => tune({ ...tuning, sun: { ...sun, elevation } })} />
         <Slider label={t('Compass direction', 'ทิศ')} min={0} max={360} unit="°" value={sun.azimuth} onChange={azimuth => tune({ ...tuning, sun: { ...sun, azimuth } })} />

@@ -6,6 +6,7 @@ only get presets.
 writes a new patch and calls `session.invalidate()` shows at once, paused or not. An empty patch is
 the preset. `weatherControls` describes every slider and switch: label, range, step, unit, group.
 */
+import { eclipseKinds } from './eclipse'
 import type { WeatherKey, WeatherState } from './presets'
 
 /** How the sky is drawn, whatever the weather. */
@@ -34,6 +35,19 @@ export interface SkyLook {
   /** Clouds: share of the picture's width and height (percent), and steps along a ray. 0 = from Graphics. */
   cloudScale: number
   cloudSteps: number
+  /** The fine work on sunlight: everything below, and flares that follow how much of the sun shows. Off: as it was before, to compare. */
+  refined: boolean
+  /** Percent: fine lines in the sun's star, haze lit from behind, bright edges and leaves against the sun, sky light and
+   * shade in the folds of the land, and how far the eye adapts to brightness. */
+  starDetail: number
+  sunHaze: number
+  backlight: number
+  landDepth: number
+  adaptation: number
+  /** Seconds the eye takes to adapt. */
+  adaptTime: number
+  /** Index into `eclipseKinds`. */
+  eclipseKind: number
 }
 
 export const defaultLook: Readonly<SkyLook> = {
@@ -41,6 +55,7 @@ export const defaultLook: Readonly<SkyLook> = {
   autoLightning: true, lightningRate: 8, lightningPower: 105,
   auroraPower: 100, auroraCover: 79, auroraSpeed: 100, auroraTurb: 64, auroraHeight: 102, auroraPalette: 0,
   cloudScale: 0, cloudSteps: 0,
+  refined: true, starDetail: 100, sunHaze: 100, backlight: 100, landDepth: 100, adaptation: 100, adaptTime: .8, eclipseKind: 0,
 }
 
 /** [name, lower, middle, upper, fringe], sRGB hex. */
@@ -104,6 +119,14 @@ export const lookControls: Record<LookKey, Control> = {
   temporal: toggle('graphics', 'Temporal reprojection'),
   cloudScale: range('graphics', 'Cloud resolution (0 = Graphics setting)', 0, 100, 1),
   cloudSteps: range('graphics', 'Ray steps (0 = Graphics setting)', 0, 156, 1, ''),
+  refined: toggle('light', 'Refined sunlight'),
+  starDetail: range('light', 'Fine lines of the star', 0, 200, 1),
+  sunHaze: range('light', 'Haze towards the sun', 0, 200, 1),
+  backlight: range('light', 'Light from behind', 0, 200, 1),
+  landDepth: range('light', 'Depth of the land', 0, 200, 1),
+  adaptation: range('light', 'Eye adaptation', 0, 200, 1),
+  adaptTime: range('light', 'Time to adapt', .3, 3, .1, 's'),
+  eclipseKind: range('light', 'Kind of eclipse', 0, eclipseKinds.length - 1, 1, ''),
 }
 
 function patched<T extends object>(base: Readonly<T>, patch: Partial<T> | undefined, controls: Record<keyof T, Control>): Readonly<T> {
@@ -119,4 +142,12 @@ function patched<T extends object>(base: Readonly<T>, patch: Partial<T> | undefi
 }
 
 export const tunedWeather = (preset: Readonly<WeatherState>, tuning?: WeatherTuning) => patched(preset, tuning?.weather, weatherControls)
-export const tunedLook = (tuning?: WeatherTuning) => patched(defaultLook, tuning?.look, lookControls)
+const looks = new WeakMap<Partial<SkyLook>, Readonly<SkyLook>>()
+/** One object for one patch: the clouds start afresh whenever the look is another. */
+export function tunedLook(tuning?: WeatherTuning): Readonly<SkyLook> {
+  const patch = tuning?.look
+  if (!patch) return defaultLook
+  let look = looks.get(patch)
+  if (!look) looks.set(patch, look = patched(defaultLook, patch, lookControls))
+  return look
+}

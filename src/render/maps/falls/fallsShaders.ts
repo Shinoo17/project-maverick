@@ -27,6 +27,8 @@ uniform sampler2D tZone,tShade,uCloudShade;
   uniform sampler2D tNoise;
 #endif
 uniform vec4 uShadeFrame,uAir;
+/* Refined sunlight (weather/FlightWeather.ts): light through leaves, and sky light in the shade. */
+uniform vec2 uRefine;
 const float EXTENT=${f(fallsExtent)}, WL1=${f(lowerWater)}, LIP=1900., LA=${f(lengths[0] / 2)}, LB=${f(lengths[1] / 2)};
 #define SAT(x) clamp(x,0.,1.)
 /* Mirrored past the map's edge by the textures themselves. */
@@ -47,7 +49,7 @@ float cloudLight(vec3 at){ if(uShadeFrame.w<=0.)return uSunlight; vec2 q=(at.xz-
 float landLight(vec3 p){ return smoothstep(-34.,6.,p.y-textureLod(tShade,wuv(p.xz),0.).r); }
 float sunVis(vec3 p){ return landLight(p)*cloudLight(p); }
 vec3 ambient(float ny){ return uAmb*(.60+.40*ny)+uSunCol*vec3(.060,.066,.050)*(1.-.45*ny); }
-vec3 light(vec3 alb,vec3 n,float vis,float ao){ return alb*(uSunCol*max(dot(n,uSun),0.)*vis+ambient(n.y)*ao); }
+vec3 light(vec3 alb,vec3 n,float vis,float ao){ return alb*(uSunCol*max(dot(n,uSun),0.)*vis+ambient(n.y)*ao*(1.+.16*uRefine.y*(1.-vis))); }
 /* White water: the same albedo in the river, the curtain, the spray and the mist. */
 const vec3 FOAM=vec3(.268,.279,.280);
 
@@ -424,7 +426,8 @@ void main(){ gl_Position=vec4(2.,2.,2.,1.); vC=vWorld=vec3(0.); float R=uN*uStep
   float h=top?textureLod(tTop,wuv(p),0.).r:textureLod(tLow,wuv(p),0.).r; if(textureLod(tNoise,p/410.,0.).r+r2.x*.25<.40||h>2600.+260.*r2.y)return;
   float s=mix(6.5,11.5,r2.y)*(r.y>.94?1.55:1.)*fade,a=r.x*6.28; vec3 q=position; q.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*q.xz; q*=vec3(1.+.3*(r.y-.5),mix(.66,1.,r2.x),1.);
   vWorld=vec3(p.x,h+s*.5,p.y)+q*s; vec3 n=normalize(normalize(q+vec3(0.,.4,0.))+vec3(gn.x,0.,gn.y)*.3); float up=q.y*.5+.5;
-  vec3 alb=mix(vec3(.011,.028,.013),vec3(.040,.063,.021),r2.x)*(r2.y>.99?vec3(1.7,1.2,.95):vec3(1.))*(.30+1.15*up); vC=light(alb,n,sunVis(vWorld+vec3(0.,10.,0.)),.35+.7*up);
+  vec3 alb=mix(vec3(.011,.028,.013),vec3(.040,.063,.021),r2.x)*(r2.y>.99?vec3(1.7,1.2,.95):vec3(1.))*(.30+1.15*up); float vis=sunVis(vWorld+vec3(0.,10.,0.)); vC=light(alb,n,vis,.35+.7*up)
+    +alb*vec3(1.5,1.8,.6)*uSunCol*vis*uRefine.x*pow(SAT(dot(normalize(vWorld-uCam),uSun)),3.)*(.25+.5*up);
   gl_Position=projectionMatrix*viewMatrix*vec4(vWorld,1.); }`
 export const treeFragment = /* glsl */`in vec3 vC,vWorld; out vec4 o; uniform sampler2D tCan; void main(){ vec4 e=texture(tCan,(vWorld.xz+vWorld.y*vec2(.6,-.5))/23.),f=texture(tCan,(vWorld.zx+vWorld.y*vec2(.3,.7))/9.); o=vec4(tone(misty(vC*(.34+.95*e.b+.55*f.b*exp(-distance(vWorld,uCam)*.002)),vWorld)),1.); }`
 
