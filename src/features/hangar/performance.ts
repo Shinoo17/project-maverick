@@ -8,6 +8,7 @@ import type { AircraftDefinition } from '../../content/schemas'
 import { getFlightProfile } from '../../game/flight/profile'
 import { tvcMomentCapacity } from '../../game/flight/thrustVectoring'
 import type { Translation } from '../../locales/en'
+import { speedIn, speedLabels, type SpeedUnit } from '../../platform/units'
 
 type LabelKey = keyof Translation & (`stat${string}` | `detail${string}`)
 
@@ -43,21 +44,20 @@ export function performanceBars(aircraft: AircraftDefinition): StatBar[] {
 }
 
 const degreesPerSecond = (radians: number) => `${Math.round(radians * 180 / Math.PI)} °/s`
-const kph = (value: number) => `${value.toLocaleString('en-US')} km/h`
-
-export function performanceDetail(aircraft: AircraftDefinition): DetailRow[] {
+export function performanceDetail(aircraft: AircraftDefinition, speedUnit: SpeedUnit): DetailRow[] {
+  const speed = (kmh: number) => `${Math.round(speedIn(speedUnit, kmh)).toLocaleString('en-US')} ${speedLabels[speedUnit]}`
   const { flight, stall, thrustVectoring: tvc } = getFlightProfile(aircraft.id)
   const vectoring = !tvc ? '—'
     : tvc.cantDeg === 0 ? `2D · ±${tvc.maxAngle}°`
     : `3D · ±${tvc.maxAngle}° · ${tvc.cantDeg}° cant`
   return [
-    { label: 'detailTopSpeedMil', value: kph(flight.topSpeedKph) },
-    { label: 'detailTopSpeedAb', value: kph(flight.afterburnerTopSpeedKph) },
+    { label: 'detailTopSpeedMil', value: speed(flight.topSpeedKph) },
+    { label: 'detailTopSpeedAb', value: speed(flight.afterburnerTopSpeedKph) },
     { label: 'detailAcceleration', value: `${flight.acceleration.toFixed(1)} m/s²` },
     { label: 'detailPitchRate', value: degreesPerSecond(flight.pitchRate) },
     { label: 'detailYawRate', value: degreesPerSecond(flight.yawRate) },
     { label: 'detailRollRate', value: degreesPerSecond(flight.rollRate) },
-    { label: 'detailStallSpeed', value: kph(stall.stallSpeedKph) },
+    { label: 'detailStallSpeed', value: speed(stall.stallSpeedKph) },
     { label: 'detailCriticalAoa', value: `${stall.criticalAoaDeg}°` },
     { label: 'detailThrustVector', value: vectoring },
   ]

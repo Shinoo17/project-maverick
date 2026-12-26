@@ -21,6 +21,8 @@ import { islandElevation } from '../../content/maps/archipelago'
 import { gearClearance } from '../../game/arcadeCore/landing'
 import { flightEdge } from '../../game/flight/flightEdge'
 import { machNumber } from '../../render/vapor/atmosphere'
+import { useSessionSettings } from '../../app/sessionStore'
+import { altitudeIn, altitudeLabels, speedIn, speedLabels, type Units } from '../../platform/units'
 import { burnerStatus, flightAttitude } from './telemetry'
 import { createGlassPainter, type GlassState } from './hudPainter'
 import type { GunneryMarks } from './gunnerySymbols'
@@ -86,6 +88,8 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
 
 export const FlightInstruments = memo(function FlightInstruments({ driver }: { driver: RefObject<HudDriver | null> }) {
   const canvas = useRef<HTMLCanvasElement>(null)
+  const { speedUnit, altitudeUnit } = useSessionSettings().display
+  const applyUnits = useRef<((units: Units) => void) | null>(null)
   useEffect(() => {
     const element = canvas.current, frame = element?.parentElement
     if (!element || !frame) return
@@ -103,22 +107,27 @@ export const FlightInstruments = memo(function FlightInstruments({ driver }: { d
       painter.draw(last)
     })
     observer.observe(frame)
+    // Redrawn at once, so a change shows behind the settings of a paused flight.
+    applyUnits.current = units => { painter.setUnits(units); painter.draw(last) }
     driver.current = hudFrame => { last = glassState(hudFrame); painter.draw(last) }
-    return () => { observer.disconnect(); driver.current = null }
+    return () => { observer.disconnect(); driver.current = null; applyUnits.current = null }
   }, [driver])
+  // After the painter's effect, so a new painter gets the units too.
+  useEffect(() => applyUnits.current?.({ speedUnit, altitudeUnit }), [driver, speedUnit, altitudeUnit])
   return <canvas ref={canvas} className="hud-glass" aria-hidden="true" />
 })
 
 // The glass is invisible to assistive technology; this carries the same readings in text.
 export function FlightSystemStatus({ state }: { state: AircraftState | null }) {
   const { t } = useTranslation()
+  const { speedUnit, altitudeUnit } = useSessionSettings().display
   const flight = state ? readFlight(state) : null
   const heading = state ? flightAttitude(state.orientation).heading : null
   const empty = '—'
   return <dl className="hud-a11y-readout" aria-label={t('hudFlightData')}>
-    <div><dt>{t('hudSpeed')}</dt><dd>{flight ? Math.round(flight.hudSpeed) : empty} {t('arcadeUnit')}</dd></div>
+    <div><dt>{t('hudSpeed')}</dt><dd>{flight ? Math.round(speedIn(speedUnit, flight.hudSpeed)) : empty} {speedLabels[speedUnit]}</dd></div>
     <div><dt>{t('hudMach')}</dt><dd>{flight && state ? machNumber(flight.hudSpeed / 3.6, state.position.y).toFixed(2) : empty}</dd></div>
-    <div><dt>{t('altitude')}</dt><dd>{state ? Math.round(state.position.y) : empty} {t('metres')}</dd></div>
+    <div><dt>{t('altitude')}</dt><dd>{state ? Math.round(altitudeIn(altitudeUnit, state.position.y)) : empty} {altitudeLabels[altitudeUnit]}</dd></div>
     <div><dt>{t('heading')}</dt><dd>{heading === null ? empty : `${Math.round(heading) % 360}°`}</dd></div>
     <div><dt>{t('burner')}</dt><dd>{t(burnerStatus(state))}</dd></div>
     <div><dt>{t('engineOutput')}</dt><dd>{flight ? `${Math.round(flight.power * 100)}%` : empty}</dd></div>

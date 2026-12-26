@@ -23,6 +23,7 @@ import { defaultFlightMapId, getMap, mapDayTime, weatherForFlight } from '../../
 import { defaultBotSetup, type BotLoadout } from '../../game/bot/botSetup'
 import { FlightInput } from '../../game/input/FlightInput'
 import { FlightInstruments, FlightSystemStatus, type HudDriver } from './FlightInstruments'
+import { hintSpeed, speedLabels } from '../../platform/units'
 import type { AircraftState } from '../../game/state/WorldState'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { supportsWebGL2 } from '../../platform/webgl'
@@ -238,7 +239,9 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   // In a match a death is not a stop: the flight runs on and the slot flies again.
   const stopped = !match && telemetry && !telemetry.alive
   heldWarning.current = holdWarning(heldWarning.current, flightWarning(telemetry), performance.now())
-  const warning = heldWarning.current.warning
+  const warning = heldWarning.current.warning, { speedUnit } = settings.display
+  // The take-off hint's speed (groundRoll), in the player's unit.
+  const rotateSpeed = `${hintSpeed(speedUnit, 250)} ${speedLabels[speedUnit]}`
   // Outside the flight zone: the picture goes grey, and the countdown takes the place of the warning plate.
   const grey = zoneGrey(telemetry), leaving = zoneCountdown(telemetry) !== null
   const inSettings = view === 'settings', inVapor = view === 'vapor'
@@ -281,7 +284,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
       {match && <MatchHud match={matchState} state={telemetry} tick={telemetryTick} />}
       {course && !match && <CourseHud progress={session.runtime?.snapshot().practice.course ?? null} position={telemetry?.position ?? null} />}
       {!match && <PlaygroundHud state={telemetry} practice={session.runtime?.snapshot().practice} lesson={0} cameraChanged={cameraChanged} lab={lab} input={session.input} />}
-      {running && warning && !leaving && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning)}</p>}
+      {running && warning && !leaving && <p className="flight-warning" data-severity={warningSeverity(warning)} role="status">{t(warning, { speed: rotateSpeed })}</p>}
       {/* The PSM virtual stick (Space + mouse): shown by the scene only while the mouse flies it. */}
       {running && preset === 'mouse' && <div ref={indicators.stick} className="flight-stick" aria-hidden="true" hidden>
         <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="36" pathLength="96" /><path d="M50 14V8M86 50H92M50 86V92M14 50H8" /></svg>

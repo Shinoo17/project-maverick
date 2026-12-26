@@ -19,6 +19,7 @@ import { drawIff, type IffMark } from './iffSymbols'
 import { createLockPainter } from './lockSymbols'
 import { drawMissileWarning, type MissileWarning } from './missileWarningSymbols'
 import type { LockMarks } from '../../render/lockFrame'
+import { altitudeIn, climbIn, defaultUnits, speedIn, type AltitudeUnit, type SpeedUnit, type Units } from '../../platform/units'
 
 const HUD_GREEN = 'rgba(98, 255, 132, 0.98)'
 const HUD_GREEN_DIM = 'rgba(98, 255, 132, 0.66)'
@@ -63,9 +64,18 @@ type Tape = { minor: number; major: number; span: number }
 type Point = { x: number; y: number }
 type Vec3Like = { x: number; y: number; z: number }
 
-// A span in value units fixes tick density whatever the frame height.
-const SPEED_TAPE: Tape = { minor: 100, major: 500, span: 1400 }
-const ALTITUDE_TAPE: Tape = { minor: 100, major: 500, span: 3800 }
+// A span in value units fixes tick density whatever the frame height. Each unit's tape covers the
+// same real speed or height, so it scrolls alike in all of them; only the ticks fall on its own round numbers.
+const SPEED_SPAN = 1400, ALTITUDE_SPAN = 3800
+const SPEED_TAPES: Record<SpeedUnit, Tape & { label: string }> = {
+  kmh: { minor: 100, major: 500, span: SPEED_SPAN, label: 'KM/H' },
+  knots: { minor: 50, major: 200, span: speedIn('knots', SPEED_SPAN), label: 'KT' },
+  mph: { minor: 50, major: 200, span: speedIn('mph', SPEED_SPAN), label: 'MPH' },
+}
+const ALTITUDE_TAPES: Record<AltitudeUnit, Tape & { label: string; climb: string }> = {
+  m: { minor: 100, major: 500, span: ALTITUDE_SPAN, label: 'ALT · M AGL', climb: 'M/S' },
+  ft: { minor: 500, major: 2000, span: altitudeIn('ft', ALTITUDE_SPAN), label: 'ALT · FT AGL', climb: 'FPM' },
+}
 const HEADING_HALF_SPAN = 26
 
 // Rungs every 5° out to ±90 (the zenith and nadir), each a real pair of world points 6 km ahead of the aircraft.
@@ -297,6 +307,8 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
   let width = 0, height = 0
   let layout = glassLayout(1, 1)
   let ratio = 1
+  // The state stays in km/h and metres; only what is written on the glass is converted.
+  let units: Units = defaultUnits
   // The missile lock keeps its springs and buffers from frame to frame.
   const lock = createLockPainter()
 
@@ -683,7 +695,7 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
     const clearanceColor = state.groundClearance < 120 ? HUD_GREEN_ALERT : state.groundClearance < 260 ? HUD_GREEN_CAUTION : HUD_GREEN
     text('GND', left, first, display(12), HUD_GREEN_DIM)
     bar(barX, first, barW, 10, clearance, live ? clearanceColor : HUD_GREEN_DIM)
-    text(live ? pad(state.groundClearance, 3) : '–––', barX + barW + 10, first, display(12, 700), live ? clearanceColor : HUD_GREEN_DIM)
+    text(live ? pad(altitudeIn(units.altitudeUnit, state.groundClearance), 3) : '–––', barX + barW + 10, first, display(12, 700), live ? clearanceColor : HUD_GREEN_DIM)
 
     const pitch = live ? signed(state.pitch) : '––'
     const bank = live && state.bank !== null ? signed(state.bank) : '––'
@@ -753,15 +765,16 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
       if (state.missileWarning) drawMissileWarning(kit, state.missileWarning, state.camera, layout.cx, layout.cy, layout.half)
     }
     if (state.live) drawAoaBracket(state)
+    const speedTape = SPEED_TAPES[units.speedUnit], altitudeTape = ALTITUDE_TAPES[units.altitudeUnit]
     drawTape({
-      x: layout.cx - layout.half * layout.tapeOffset, value: state.speed, side: 'left', tape: SPEED_TAPE,
-      label: 'KM/H', digits: 4, live: state.live,
+      x: layout.cx - layout.half * layout.tapeOffset, value: speedIn(units.speedUnit, state.speed), side: 'left', tape: speedTape,
+      label: speedTape.label, digits: 4, live: state.live,
       subreadouts: state.live ? [`PWR ${Math.round(state.power * 100)}%`, `M ${state.mach.toFixed(2)}`] : ['PWR –––', 'M –.––'],
     })
     drawTape({
-      x: layout.cx + layout.half * layout.tapeOffset, value: Math.max(0, state.altitude), side: 'right', tape: ALTITUDE_TAPE,
-      label: 'ALT · M AGL', digits: 5, live: state.live,
-      subreadouts: [`V/S ${state.live ? signed(state.verticalSpeed) : '––'} M/S`],
+      x: layout.cx + layout.half * layout.tapeOffset, value: Math.max(0, altitudeIn(units.altitudeUnit, state.altitude)), side: 'right', tape: altitudeTape,
+      label: altitudeTape.label, digits: 5, live: state.live,
+      subreadouts: [`V/S ${state.live ? signed(climbIn(units.altitudeUnit, state.verticalSpeed)) : '––'} ${altitudeTape.climb}`],
     })
     drawHeadingTape(state)
     drawStatusBlock(state)
@@ -780,5 +793,5 @@ export function createGlassPainter(canvas: HTMLCanvasElement) {
     ctx.stroke()
   }
 
-  return { resize, draw }
+  return { resize, draw, setUnits(next: Units) { units = next } }
 }

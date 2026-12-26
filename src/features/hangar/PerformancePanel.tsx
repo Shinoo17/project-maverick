@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next'
 import { ChevronRight } from 'lucide-react'
 import type { AircraftDefinition } from '../../content/schemas'
 import { SectionHeading } from '../menu/parts'
+import { useSessionSettings } from '../../app/sessionStore'
 import { performanceBars, performanceDetail } from './performance'
 
 interface PerformancePanelProps {
@@ -17,7 +18,7 @@ interface PerformancePanelProps {
 }
 
 export function PerformancePanel({ aircraft, compared, showDetail, onToggle }: PerformancePanelProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation(), { speedUnit } = useSessionSettings().display
   const bars = performanceBars(aircraft)
   const comparedBars = compared ? performanceBars(compared) : []
 
@@ -45,7 +46,7 @@ export function PerformancePanel({ aircraft, compared, showDetail, onToggle }: P
     </>}
 
     {showDetail && <dl className="hangar-detail">
-      {performanceDetail(aircraft).map(row => <div key={row.label}><dt>{t(row.label)}</dt><dd>{row.value}</dd></div>)}
+      {performanceDetail(aircraft, speedUnit).map(row => <div key={row.label}><dt>{t(row.label)}</dt><dd>{row.value}</dd></div>)}
     </dl>}
 
     <p className="hangar-note">{t('profileExperimental')}</p>

@@ -9,27 +9,32 @@ import { defaultKeyboardSettings, parseKeyboardSettings, type KeyboardSettings }
 import { defaultGraphicsSettings, parseGraphicsSettings, type GraphicsSettings } from '../render/graphicsSettings'
 import { defaultAudioSettings, parseAudioSettings, type AudioSettings } from '../render/audio/audioSettings'
 import { matchWeapons, type MatchWeapons } from '../game/match/config'
+import { altitudeUnits, defaultUnits, speedUnits, type Units } from './units'
 
 /** The modes on Select Mode, in their order there. */
 export const selectedModes = ['campaign', 'pve', 'arcade', 'training'] as const
 export type SelectedMode = typeof selectedModes[number]
 export type ReducedMotionPreference = 'auto' | 'on' | 'off'
 
-/** Interface choices: menu text size and motion. */
-export interface DisplaySettings {
+/** Interface choices: the units on the HUD, menu text size and motion. */
+export interface DisplaySettings extends Units {
   /** Percent. Scales menu overlays and the flight pause dialog, not the HUD glass. */
   uiScale: number
   reducedMotion: ReducedMotionPreference
 }
 export const uiScaleRange = { min: 80, max: 120, step: 10, default: 100 } as const
-export const defaultDisplaySettings: Readonly<DisplaySettings> = { uiScale: uiScaleRange.default, reducedMotion: 'auto' }
+export const defaultDisplaySettings: Readonly<DisplaySettings> = { ...defaultUnits, uiScale: uiScaleRange.default, reducedMotion: 'auto' }
 
 export function parseDisplaySettings(value: unknown): DisplaySettings {
   const data = isRecord(value) ? value : {}
   const scale = typeof data.uiScale === 'number' && Number.isFinite(data.uiScale)
     ? Math.min(uiScaleRange.max, Math.max(uiScaleRange.min, Math.round(data.uiScale / uiScaleRange.step) * uiScaleRange.step)) : uiScaleRange.default
   const reducedMotion = data.reducedMotion === 'on' || data.reducedMotion === 'off' ? data.reducedMotion : 'auto'
-  return { uiScale: scale, reducedMotion }
+  return {
+    speedUnit: speedUnits.find(unit => unit === data.speedUnit) ?? defaultUnits.speedUnit,
+    altitudeUnit: altitudeUnits.find(unit => unit === data.altitudeUnit) ?? defaultUnits.altitudeUnit,
+    uiScale: scale, reducedMotion,
+  }
 }
 
 /** The window size the menu layouts are drawn for at 100%. */

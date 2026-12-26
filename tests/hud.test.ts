@@ -387,6 +387,21 @@ describe('Phase 7 regime tone, AoA bracket and advisories', () => {
     expect(ctx.arc.mock.calls.filter(call => call[2] > 2).length).toBeLessThanOrEqual(1)
   })
 
+  it('writes speed, altitude, climb and ground clearance in the chosen units', () => {
+    const written: string[] = []
+    const ctx = new Proxy({}, { get: (_, name) => name === 'fillText' ? (value: string) => { written.push(value) } : () => {}, set: () => true })
+    const painter = createGlassPainter({ getContext: () => ctx } as unknown as HTMLCanvasElement)
+    painter.resize(1600, 900, 1)
+    const state = aircraft(), camera = new PerspectiveCamera(60, 16 / 9, 0.5, 14000)
+    camera.updateMatrixWorld()
+    const glass = { ...glassState({ camera, state, position: state.position, orientation: state.orientation, velocity: state.velocity }), speed: 926, altitude: 3048, verticalSpeed: 50, groundClearance: 304.8 }
+    painter.draw(glass)
+    expect(written).toEqual(expect.arrayContaining(['KM/H', '0926', 'ALT · M AGL', '03048', 'V/S +50 M/S', '305']))
+    written.length = 0
+    painter.setUnits({ speedUnit: 'knots', altitudeUnit: 'ft' }); painter.draw(glass)
+    expect(written).toEqual(expect.arrayContaining(['KT', '0500', 'ALT · FT AGL', '10000', 'V/S +9800 FPM', '1000']))
+  })
+
   it('blinks only for terrain and boundary; holds advisories briefly after they clear', () => {
     expect(warningSeverity('lowAltitude')).toBe('hazard')
     expect(warningSeverity('boundaryWarning')).toBe('hazard')

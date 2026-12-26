@@ -8,6 +8,7 @@ import {
 } from '../src/game/input/keyBindings'
 import { stepChoice, stepSlider, type ChoiceRow, type SliderRow } from '../src/features/settings/rows'
 import { effectiveUiScale, parseDisplaySettings, parseSettings, resolveReducedMotion } from '../src/platform/storage'
+import { altitudeIn, climbIn, defaultUnits, hintSpeed, speedIn } from '../src/platform/units'
 import { defaultGraphicsSettings, graphicsPreset, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
 import { defaultAudioSettings, parseAudioSettings, volumeGain } from '../src/render/audio/audioSettings'
 
@@ -17,7 +18,7 @@ describe('saved settings', () => {
     expect(settings.aircraftId).toBe('su57')
     expect(settings.keyboard).toEqual(defaultKeyboardSettings)
     expect(settings.graphics).toEqual(defaultGraphicsSettings)
-    expect(settings.display).toEqual({ uiScale: 100, reducedMotion: 'auto' })
+    expect(settings.display).toEqual({ speedUnit: 'kmh', altitudeUnit: 'm', uiScale: 100, reducedMotion: 'auto' })
     expect(settings.audio).toEqual(defaultAudioSettings)
     expect(settings.cameraFov).toBe(56)
   })
@@ -33,8 +34,24 @@ describe('saved settings', () => {
   it('clamps and snaps out-of-range numbers', () => {
     expect(parseCameraFov(120)).toBe(70)
     expect(parseCameraFov(Number.NaN)).toBe(56)
-    expect(parseDisplaySettings({ uiScale: 137, reducedMotion: 'maybe' })).toEqual({ uiScale: 120, reducedMotion: 'auto' })
+    expect(parseDisplaySettings({ uiScale: 137, reducedMotion: 'maybe' })).toEqual({ ...defaultUnits, uiScale: 120, reducedMotion: 'auto' })
     expect(parseDisplaySettings({ uiScale: 94 }).uiScale).toBe(90)
+  })
+
+  it('keeps the saved units one by one and drops unknown ones', () => {
+    expect(parseDisplaySettings({ speedUnit: 'knots', altitudeUnit: 'miles' })).toMatchObject({ speedUnit: 'knots', altitudeUnit: 'm' })
+    expect(parseDisplaySettings({ speedUnit: 'warp', altitudeUnit: 'ft' })).toMatchObject({ speedUnit: 'kmh', altitudeUnit: 'ft' })
+  })
+
+  it('converts speed, altitude and climb rate to the chosen units', () => {
+    expect(speedIn('kmh', 900)).toBe(900)
+    expect(speedIn('knots', 1852)).toBeCloseTo(1000)
+    expect(speedIn('mph', 1609.344)).toBeCloseTo(1000)
+    expect(altitudeIn('ft', 3048)).toBeCloseTo(10000)
+    expect(climbIn('m', -12.4)).toBe(-12.4)
+    // 50 m/s is 9,843 ft/min, shown in hundreds.
+    expect(climbIn('ft', 50)).toBe(9800)
+    expect([hintSpeed('kmh', 250), hintSpeed('knots', 250), hintSpeed('mph', 250)]).toEqual([250, 135, 155])
   })
 
   it('enlarges the UI only as far as the window has room', () => {

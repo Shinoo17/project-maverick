@@ -18,6 +18,7 @@ import { aimLimits, aimModes, assistModels, defaultMouseSettings, type AimLimit,
 import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssist'
 import type { Translation } from '../../locales/en'
 import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platform/storage'
+import { altitudeUnits, speedUnits, type AltitudeUnit, type SpeedUnit } from '../../platform/units'
 import {
   cloudQualities, defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
 } from '../../render/graphicsSettings'
@@ -235,6 +236,16 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             value: s.locale, modified: false, set: locale => selectLocale(locale as 'th' | 'en') }),
           { kind: 'text', id: 'callsign', label: t('settingsCallsign'), detail: t('settingsCallsignDetail'), disabled: noReason,
             value: s.callsign, maxLength: 16, modified: false, set: selectCallsign },
+        ] },
+        { title: t('settingsSectionUnits'), rows: [
+          choice({ id: 'speedUnit', label: t('settingsSpeedUnit'), detail: t('settingsSpeedUnitDetail'), disabled: noReason,
+            options: speedUnits.map(value => ({ value, label: t(`settingsSpeedUnit_${value}` as const) })),
+            value: s.display.speedUnit, modified: s.display.speedUnit !== defaultDisplaySettings.speedUnit,
+            set: unit => selectDisplay({ speedUnit: unit as SpeedUnit }), reset: () => selectDisplay({ speedUnit: defaultDisplaySettings.speedUnit }) }),
+          choice({ id: 'altitudeUnit', label: t('settingsAltitudeUnit'), detail: t('settingsAltitudeUnitDetail'), disabled: noReason,
+            options: altitudeUnits.map(value => ({ value, label: t(`settingsAltitudeUnit_${value}` as const) })),
+            value: s.display.altitudeUnit, modified: s.display.altitudeUnit !== defaultDisplaySettings.altitudeUnit,
+            set: unit => selectDisplay({ altitudeUnit: unit as AltitudeUnit }), reset: () => selectDisplay({ altitudeUnit: defaultDisplaySettings.altitudeUnit }) }),
         ] },
         { title: t('settingsSectionAccessibility'), rows: [
           { kind: 'slider', id: 'uiScale', label: t('settingsUiScale'), detail: t('settingsUiScaleDetail'), disabled: noReason,
