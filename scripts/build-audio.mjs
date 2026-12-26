@@ -48,6 +48,17 @@ const recipes = [
   // Sonic boom: the crack at 3.72 s of a jet breaking the barrier, from 0.1 s before it so the roar under the crack
   // eases in; the roar after it fades over 2.5 s into the wind loop.
   { out: 'air/sonic-boom.mp3', src: 'pixabay/breaking-the-sound-barrier.mp3', licence: PIXABAY, start: 3.62, length: 4, fadeIn: 0.06, fadeOut: 2.5, channels: 2, rate: 24000, peak: -1 },
+  // Rain on the canopy, a light and a heavy bed that weatherSound.ts mixes by the
+  // strength of the rain. Both were recorded indoors: under 180 Hz they hold only wind and far thunder, taken off.
+  { out: 'weather/rain-light-loop.wav', src: 'sonniss/RAINInt_Rain Light Interior Hail Storm_The Noisery_City Rain.wav', licence: SONNISS, loop: true, start: 8, search: [6, 44], flatten: 2.5, length: 12, xfade: 0.5, channels: 2, rate: 32000, rms: -20, filter: 'highpass=f=180' },
+  { out: 'weather/rain-heavy-loop.wav', src: 'sonniss/RAINInt_Heavy Rain on Window,  Constant _JF_INT Storm.wav', licence: SONNISS, loop: true, start: 2, search: [0.5, 30], flatten: 2.5, length: 12, xfade: 0.5, channels: 2, rate: 32000, rms: -20, filter: 'highpass=f=180' },
+  // Thunder, near to far (weatherSound.ts THUNDER.tiers): a crack and its roll, two rolling claps from later in the
+  // same storm, the rain under them taken off, and a long far rumble heard from
+  // indoors, nearly all of it under 70 Hz: lifted around 260 Hz so small speakers play it at all.
+  { out: 'weather/thunder-near.mp3', src: 'sonniss/STORM_Texas Rain Thunder Initial Crash Boom Storm 01 Clap Lightning_ESM_CPS.wav', licence: SONNISS, start: 2.9, length: 11, fadeIn: 0.01, fadeOut: 5, channels: 2, rate: 48000, peak: -1 },
+  { out: 'weather/thunder-mid-1.mp3', src: 'sonniss/STORM_Texas Rain Thunder Initial Crash Boom Storm 01 Clap Lightning_ESM_CPS.wav', licence: SONNISS, start: 42.9, length: 13, fadeIn: 0.05, fadeOut: 4, channels: 2, rate: 32000, peak: -1, filter: 'lowpass=f=2500' },
+  { out: 'weather/thunder-mid-2.mp3', src: 'sonniss/STORM_Texas Rain Thunder Initial Crash Boom Storm 01 Clap Lightning_ESM_CPS.wav', licence: SONNISS, start: 98.3, length: 8, fadeIn: 0.3, fadeOut: 4, channels: 2, rate: 32000, peak: -1, filter: 'lowpass=f=2500' },
+  { out: 'weather/thunder-far.mp3', src: 'sonniss/THUN_Interior Thunder Rumble_JF_INT Storm_01.wav', licence: SONNISS, start: 3.6, length: 13.5, fadeIn: 0.8, fadeOut: 6, channels: 2, rate: 32000, peak: -1, filter: 'highpass=f=70,highpass=f=70,equalizer=f=260:t=o:w=2:g=12' },
   // Gun: a rotary cannon at a measured 20 rounds/s (50 ms pulses). Sustain 0.6–2.6 s = 40 pulses, and
   // the crossfade is two pulses, so the beat stays even across the wrap. The spin-down from 2.6 s is the tail.
   { out: 'weapons/gun-loop.wav', src: 'pixabay/mini-gun.mp3', licence: PIXABAY, loop: true, start: 0.6, length: 2.0, xfade: 0.1, channels: 1, rate: 24000, rms: -16 },
@@ -164,7 +175,7 @@ function bandFrames(samples, channels, rate, hop) {
 /** The loop start in [from, to] whose head sounds most like the run just past its end, which the crossfade lays over it. */
 function bestLoopStart(file, recipe) {
   const { channels, rate, length } = recipe, [from, to] = recipe.search, hop = 0.05, span = Math.round(Math.max(recipe.xfade, 0.3) / hop) + 4
-  const frames = bandFrames(decode(file, from, to - from, channels, rate), channels, rate, hop)
+  const frames = bandFrames(decode(file, from, to - from, channels, rate, recipe.filter), channels, rate, hop)
   const shift = Math.round(length / hop)
   let best = { start: from, score: Infinity }
   for (let i = 0; i + shift + span < frames.length; i++) {

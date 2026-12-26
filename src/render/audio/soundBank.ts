@@ -4,6 +4,7 @@ levels in public/assets/audio/manifest.json). One set for every aircraft for now
 
 Fetched and decoded once per page, on the first flying frame. An AudioBuffer belongs to no one context,
 so a context made again (mixer.ts) reuses them. A sound not decoded yet is simply not played.
+Rain and thunder wait for the first rain (weatherSound.ts), so a clear flight never fetches them.
 */
 const BASE = `${import.meta.env.BASE_URL}assets/audio/`
 const FILES = {
@@ -31,15 +32,24 @@ const FILES = {
   explosionMid: 'impacts/explosion-mid.mp3',
   explosionFar: 'impacts/explosion-far.mp3',
   hit: 'impacts/hit-metal.mp3',
+  rainLight: 'weather/rain-light-loop.wav',
+  rainHeavy: 'weather/rain-heavy-loop.wav',
+  thunderNear: 'weather/thunder-near.mp3',
+  thunderMid1: 'weather/thunder-mid-1.mp3',
+  thunderMid2: 'weather/thunder-mid-2.mp3',
+  thunderFar: 'weather/thunder-far.mp3',
 } as const
 export type SoundId = keyof typeof FILES
+const ids = Object.keys(FILES) as SoundId[]
+export const weatherSounds = ids.filter(id => FILES[id].startsWith('weather/'))
+const flightSounds = ids.filter(id => !weatherSounds.includes(id))
 
 const buffers = new Map<SoundId, AudioBuffer>()
 const pending = new Set<SoundId>()
 
-/** Starts loading every sound not loaded or loading. A failed one is tried again on a later call. */
-export function loadSounds(context: BaseAudioContext) {
-  for (const id of Object.keys(FILES) as SoundId[]) {
+/** Starts loading those of `wanted` not loaded or loading. A failed one is tried again on a later call. */
+export function loadSounds(context: BaseAudioContext, wanted: readonly SoundId[] = flightSounds) {
+  for (const id of wanted) {
     if (buffers.has(id) || pending.has(id)) continue
     pending.add(id)
     fetch(BASE + FILES[id])

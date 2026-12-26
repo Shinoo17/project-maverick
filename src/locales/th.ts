@@ -528,7 +528,7 @@ export const th: Translation = {
   settingsSectionAircraftSound: "เครื่องบิน", settingsSectionWeaponSound: "อาวุธ", settingsSectionCockpitSound: "ห้องนักบิน", settingsSectionMusicMenu: "เพลงและเมนู",
   settingsVolumeMaster: "ระดับเสียงรวม", settingsVolumeMasterDetail: "เสียงทั้งเกมพร้อมกัน ช่องด้านล่างปรับแยกอยู่ใต้ค่านี้อีกที",
   settingsVolumeEngine: "เสียงเครื่องยนต์", settingsVolumeEngineDetail: "เครื่องยนต์ไอพ่นและสันดาปท้าย ทั้งของคุณและของเครื่องบินลำอื่น",
-  settingsVolumeAir: "เสียงลม", settingsVolumeAirDetail: "ลมตามความเร็ว เสียงสั่นตอนแรง G และมุมปะทะสูง โซนิกบูม และเสียงเครื่องบินบินผ่าน",
+  settingsVolumeAir: "เสียงลม", settingsVolumeAirDetail: "ลมตามความเร็ว เสียงสั่นตอนแรง G และมุมปะทะสูง โซนิกบูม เสียงเครื่องบินบินผ่าน ฝน และฟ้าร้อง",
   settingsVolumeGun: "เสียงปืน", settingsVolumeGunDetail: "เสียงยิงปืนใหญ่อากาศ ทั้งของคุณและของศัตรู",
   settingsVolumeMissile: "เสียงมิสไซล์", settingsVolumeMissileDetail: "เสียงยิงมิสไซล์และมอเตอร์จรวดขณะบิน",
   settingsVolumeImpacts: "เสียงระเบิดและกระสุนโดน", settingsVolumeImpactsDetail: "มิสไซล์ระเบิด เครื่องบินถูกยิงตก และกระสุนกระทบลำตัว",

@@ -11,7 +11,7 @@
 
 ## เสียงและภาพ
 
-[มิกเซอร์เสียง](../../src/render/audio/mixer.ts) ใช้ร่วมกับ [เสียงเครื่องบิน](../../src/render/audio/flightSound.ts), [เสียงล็อกเป้า](../../src/render/lockTone.ts) และ [เสียงแมตช์](../../src/render/matchTones.ts) ส่วน [combatEffects](../../src/render/vfx/combatEffects.ts) แสดงผลกระทบจากการยิง การชน และน้ำกระเซ็น ดู [ไอพ่น](../exhaust-effects.md) และ [ไอควบแน่น](../vapor-overhaul-plan.md) สำหรับเอฟเฟกต์ประจำเครื่อง
+[มิกเซอร์เสียง](../../src/render/audio/mixer.ts) ใช้ร่วมกับ [เสียงเครื่องบิน](../../src/render/audio/flightSound.ts), [เสียงฝนและฟ้าร้อง](../../src/render/audio/weatherSound.ts), [เสียงล็อกเป้า](../../src/render/lockTone.ts) และ [เสียงแมตช์](../../src/render/matchTones.ts) ส่วน [combatEffects](../../src/render/vfx/combatEffects.ts) แสดงผลกระทบจากการยิง การชน และน้ำกระเซ็น ดู [ไอพ่น](../exhaust-effects.md) และ [ไอควบแน่น](../vapor-overhaul-plan.md) สำหรับเอฟเฟกต์ประจำเครื่อง
 
 ## เปิดดูแยกด้วย Vite
 

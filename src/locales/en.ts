@@ -527,7 +527,7 @@ export const en = {
   settingsSectionAircraftSound: "Aircraft", settingsSectionWeaponSound: "Weapons", settingsSectionCockpitSound: "Cockpit", settingsSectionMusicMenu: "Music and menus",
   settingsVolumeMaster: "Master volume", settingsVolumeMasterDetail: "Every sound in the game at once. The channels below are set under it.",
   settingsVolumeEngine: "Engines", settingsVolumeEngineDetail: "Jet engines and afterburner: yours, and every other aircraft's.",
-  settingsVolumeAir: "Airflow", settingsVolumeAirDetail: "Wind with speed, buffet under high g and AoA, the sonic boom, and aircraft flying past.",
+  settingsVolumeAir: "Airflow", settingsVolumeAirDetail: "Wind with speed, buffet under high g and AoA, the sonic boom, aircraft flying past, rain and thunder.",
   settingsVolumeGun: "Guns", settingsVolumeGunDetail: "Cannon fire, yours and the enemy's.",
   settingsVolumeMissile: "Missiles", settingsVolumeMissileDetail: "Missile launches and rocket motors in flight.",
   settingsVolumeImpacts: "Explosions and hits", settingsVolumeImpactsDetail: "Missile bursts, aircraft shot down, and rounds striking an airframe.",

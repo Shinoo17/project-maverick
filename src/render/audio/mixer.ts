@@ -1,6 +1,6 @@
 /*
 One AudioContext for the flight: the synthesised lock and warning tones (lockTone.ts) and the recorded
-sounds (flightSound.ts) share it, so one suspend stops them all.
+sounds (flightSound.ts, weatherSound.ts) share it, so one suspend stops them all.
 
 - Made on the first call, which the render loop makes on the first flying frame, after the click that
   launched the flight, so the browser lets it play.

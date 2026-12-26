@@ -5,7 +5,7 @@ without the mixer (user request 2026-10-26).
 Each channel is a percent, 0–100 in steps of 5. The mixer (mixer.ts) gives each channel its own gain
 under the master, so a channel's slider changes only its own sounds:
 - engine: jet engines and afterburner, the player's and everyone else's
-- air: wind, buffet, sonic boom and fly-bys
+- air: wind, buffet, sonic boom, fly-bys, rain and thunder
 - gun, missile (launch rush, motor and the player's flares), impacts (explosions and hits)
 - warning: the lock tones and the RWR (lockTone.ts and the lock warning loop)
 - music and ui: no sounds yet; kept so the choice is ready when they arrive

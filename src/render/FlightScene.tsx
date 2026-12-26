@@ -28,6 +28,7 @@ import { createLockFrame } from './lockFrame'
 import { createLockTone } from './lockTone'
 import { createAudioMixer } from './audio/mixer'
 import { createFlightSound } from './audio/flightSound'
+import { createWeatherSound } from './audio/weatherSound'
 import { MissileModels, placeMissiles, type MissilePool } from './MissileModels'
 import { distanceScale, zoomShare } from './targetVisibility'
 import { aimAssist, withAimAssist } from '../game/combat/aimAssist'
@@ -174,8 +175,11 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const lockTone = useMemo(() => createLockTone(mixer), [mixer])
   const matchTones = useMemo(() => createMatchTones(mixer), [mixer])
   const flightSound = useMemo(() => createFlightSound(mixer), [mixer])
+  const weatherSound = useMemo(() => createWeatherSound(mixer), [mixer])
+  /** The jet's loops may still be running: it has flown since they were last stopped. */
+  const soundFlown = useRef(false)
   const rwrFrame = useMemo(createRwrFrame, [])
-  useEffect(() => () => { flightSound.reset(); mixer.dispose() }, [mixer, flightSound])
+  useEffect(() => () => { flightSound.reset(); weatherSound.reset(); mixer.dispose() }, [mixer, flightSound, weatherSound])
   // Volumes apply at once, even paused: the mixer keeps them for a context it makes later.
   useEffect(() => { mixer.setVolumes(audio) }, [mixer, audio])
   // Paused or hidden, the loop may not draw again, so sound is cut here rather than in a frame.
@@ -222,7 +226,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // A camera switched in mid-flight starts from its own first frame.
     if (activeRig.current !== rig) { activeRig.current = rig; rig.reset() }
     if (rigReset) {
-      reset.current = session.resetId; downAt.current = null; life.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); matchTones.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
+      reset.current = session.resetId; downAt.current = null; life.current = null; rig.reset(); gunnery.reset(); effects.reset(); rwrFrame.reset(); flightSound.reset(); weatherSound.reset(); matchTones.reset(); bayDoors.current?.reset(); session.input.resyncAim(); releaseGunLock(gunLock); assisting.current = false; firing.current = false
       previous.current = current.current = takeSnapshot(runtime); previousWorld.current = world.current
     }
     let alpha = 1
@@ -511,6 +515,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // The recorded sounds: engines, guns, missiles, explosions and the lock warning.
     flightSound.update({ active: session.running && !document.hidden, world: world.current, player: state, velocity: pose.velocity, camera, events, hits, warning: warning.top, spray, splash: !!hit && !!wreck?.landedNow, underwater: submerged,
       crash: wreck?.landedNow && !hit && !wreck.skid ? wreck.position : null, skid: wreck?.skidNow, falling: !!wreck && !wreck.landed && !wreck.skid })
+    // Rain and thunder. The Studio's sky runs with nobody flying: there the jet is hushed first, or its loops
+    // would sound again with the context. A window without the focus stays silent.
+    const skyAlone = !!studio && !session.running && !document.hidden && document.hasFocus()
+    if (session.running) soundFlown.current = true
+    else if (skyAlone && soundFlown.current) { flightSound.reset(); soundFlown.current = false }
+    if (session.running && !document.hidden || skyAlone) {
+      if (skyAlone) mixer.setSubmerged(submerged)
+      weatherSound.update({ rain: atmosphere.shower, stroke: atmosphere.layer.lightning.stroke, speed: session.running ? Math.hypot(pose.velocity.x, pose.velocity.y, pose.velocity.z) : 0, camera })
+    }
     session.input.setViewport(size.width, size.height)
     // The PSM virtual stick: the cursor's place on the screen is the stick, centre = neutral.
     const marker = indicators.stick.current, stick = session.input.virtualStick

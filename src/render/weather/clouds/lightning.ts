@@ -20,6 +20,8 @@ in vec2 rel;out vec4 color;
 void main(){float a=abs(rel.x);float i=exp(-a*5.)*.89+exp(-a*24.)*12.;color=vec4(boltRGB*spark*i*rel.y*(1.-smoothstep(.8,1.,a)),0.);}`
 
 type Kind = 'inside' | 'between' | 'ground'
+/** A stroke as its thunder needs it (audio/weatherSound.ts): `position` in metres, `power` about 0.8–1.4, `inside` = hidden in the cloud. */
+export interface Stroke { id: number; position: Vector3; power: number; inside: boolean }
 export interface Storm {
   /** 0 = no lightning. Strikes a minute at full storm. */
   storm: number; rate: number; power: number
@@ -33,6 +35,8 @@ export class Lightning {
   readonly mesh: Mesh<BufferGeometry, RawShaderMaterial>
   private seed = 1
   private next = 4
+  /** The latest stroke. Ids only go up, through resets too. */
+  stroke: Stroke | null = null
   private event: { age: number; power: number; duration: number; third: boolean; kind: Kind } | null = null
 
   constructor(private readonly u: Record<string, IUniform>) {
@@ -87,6 +91,7 @@ export class Lightning {
     this.u.boltPos.value.copy(from); this.u.boltEnd.value.copy(to)
     this.u.boltRGB.value.set(.51 + .31 * r(), .67 + .21 * r(), 1)
     this.event = { age: 0, power: .78 + r() * .6, duration: .32 + r() * .43, third: r() > .48, kind }
+    this.stroke = { id: (this.stroke?.id ?? 0) + 1, position: from.clone().lerp(to, .5).multiplyScalar(1000), power: this.event.power, inside: kind === 'inside' }
 
     const points: number[] = [], sides: number[] = [], power: number[] = [], view = camera.clone().invert(), t = new Vector3()
     const branch = (a: Vector3, b: Vector3, steps: number, strength: number, spread: number, depth: number) => {

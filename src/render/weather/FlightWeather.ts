@@ -83,6 +83,8 @@ export class FlightWeather {
   glassTuning?: GlassTuning
   /** What wets the glass now: rain and cloud, 0–1, and the water they make. Read by the Studio. */
   readonly wetting = { rain: 0, cloud: 0, water: waterOf('rain', 0) }
+  /** Rain falling around the camera, 0–1: none above the clouds. */
+  shower = 0
   /** The cloud of the Studio's repeated dash. */
   private passMist = 0
   /** Cloud on the glass, 0–1: follows the cloud around the aircraft with a short lag. */
@@ -245,7 +247,7 @@ export class FlightWeather {
     const under = 1 - smoothstep(height, weather.base, weather.base + .66 * weather.thick)
     const amount = wet * under, gust = storm * under
     // The glass and the streaks follow the whole range; the light and the sea are at their worst from 60 %.
-    const shower = falling.rain * under
+    const shower = this.shower = falling.rain * under
     this.air.humidity = flatRangeAtmosphere.humidity + .065 * sky.cover + .075 * (.58 * amount + .42 * gust)
 
     const flash = Math.min(1, layer.uniforms.spark.value / 2.4)
