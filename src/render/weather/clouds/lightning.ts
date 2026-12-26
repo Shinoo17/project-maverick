@@ -21,7 +21,9 @@ void main(){float a=abs(rel.x);float i=exp(-a*5.)*.89+exp(-a*24.)*12.;color=vec4
 
 type Kind = 'inside' | 'between' | 'ground'
 /** A stroke as its thunder needs it (audio/weatherSound.ts): `position` in metres, `power` about 0.8–1.4, `inside` = hidden in the cloud. */
-export interface Stroke { id: number; position: Vector3; power: number; inside: boolean }
+export interface Stroke { id: number; position: Vector3; power: number; inside: boolean; /** Heard at once, not after its distance. */ now?: boolean }
+/** Called up by hand in the Studio: light inside the cloud without a sound, thunder without light, or a stroke to the ground with both. */
+export type Summons = 'flash' | 'thunder' | 'strike'
 export interface Storm {
   /** 0 = no lightning. Strikes a minute at full storm. */
   storm: number; rate: number; power: number
@@ -37,6 +39,7 @@ export class Lightning {
   private next = 4
   /** The latest stroke. Ids only go up, through resets too. */
   stroke: Stroke | null = null
+  private summoned: Summons | null = null
   private event: { age: number; power: number; duration: number; third: boolean; kind: Kind } | null = null
 
   constructor(private readonly u: Record<string, IUniform>) {
@@ -56,6 +59,9 @@ export class Lightning {
 
   private random = () => { this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0; return this.seed / 4294967296 }
 
+  /** For the next `update`, in any weather. Light waits for the sky's clock to run. */
+  summon(what: Summons) { this.summoned = what }
+
   /** Returns true on the frame a stroke starts: the clouds' history no longer fits. */
   update(s: Storm, dt: number, eye: Vector3, camera: Matrix4) {
     let struck = false
@@ -63,6 +69,16 @@ export class Lightning {
       this.strike(s, eye, camera)
       struck = true
       this.next = (.45 + this.random() * 1.1) * 60 / (s.rate * s.storm)
+    }
+    const { summoned } = this
+    if (summoned === 'thunder') {
+      this.summoned = null
+      const heading = Math.random() * Math.PI * 2, distance = 2800 + Math.random() * 4200
+      this.stroke = { id: (this.stroke?.id ?? 0) + 1, position: new Vector3(eye.x * 1000 + Math.sin(heading) * distance, s.base * 1000, eye.z * 1000 + Math.cos(heading) * distance), power: 1, inside: false, now: true }
+    } else if (summoned && dt > 0) {
+      this.summoned = null
+      this.strike(s, eye, camera, summoned)
+      struck = true
     }
     let flash = 0
     const event = this.event
@@ -78,11 +94,11 @@ export class Lightning {
     return struck
   }
 
-  private strike({ base, thick, ground }: Storm, eye: Vector3, camera: Matrix4) {
+  private strike({ base, thick, ground }: Storm, eye: Vector3, camera: Matrix4, by?: 'flash' | 'strike') {
     const r = this.random, ahead = new Vector3().setFromMatrixColumn(camera, 2).negate()
-    const kind: Kind = r() < .43 ? 'inside' : r() < .4 ? 'between' : 'ground'
-    // Around the way the camera looks, far enough to stay clear of the aircraft.
-    const heading = Math.atan2(ahead.x, -ahead.z) + (r() - .5) * 1.5, distance = 2.8 + r() * 4.2
+    const kind: Kind = by ? by === 'flash' ? 'inside' : 'ground' : r() < .43 ? 'inside' : r() < .4 ? 'between' : 'ground'
+    // Around the way the camera looks, far enough to stay clear of the aircraft. One called up by hand stays well in view.
+    const heading = Math.atan2(ahead.x, -ahead.z) + (r() - .5) * (by ? .7 : 1.5), distance = 2.8 + r() * 4.2
     const from = new Vector3(eye.x + Math.sin(heading) * distance, base + thick * (.08 + .12 * r()), eye.z - Math.cos(heading) * distance)
     const to = from.clone().add(new Vector3((r() - .5) * 1.35, 0, (r() - .5) * 1.4))
     if (kind === 'ground') { to.y = ground(to.x, to.z) - .025; from.y = Math.max(from.y, to.y + 1) }
@@ -91,7 +107,7 @@ export class Lightning {
     this.u.boltPos.value.copy(from); this.u.boltEnd.value.copy(to)
     this.u.boltRGB.value.set(.51 + .31 * r(), .67 + .21 * r(), 1)
     this.event = { age: 0, power: .78 + r() * .6, duration: .32 + r() * .43, third: r() > .48, kind }
-    this.stroke = { id: (this.stroke?.id ?? 0) + 1, position: from.clone().lerp(to, .5).multiplyScalar(1000), power: this.event.power, inside: kind === 'inside' }
+    if (by !== 'flash') this.stroke = { id: (this.stroke?.id ?? 0) + 1, position: from.clone().lerp(to, .5).multiplyScalar(1000), power: this.event.power, inside: kind === 'inside' }
 
     const points: number[] = [], sides: number[] = [], power: number[] = [], view = camera.clone().invert(), t = new Vector3()
     const branch = (a: Vector3, b: Vector3, steps: number, strength: number, spread: number, depth: number) => {

@@ -414,6 +414,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const skyNow = [atmosphere, weather, when]
     const cut = !!studio && (skyNow[0] !== studioSky.current[0] || !studio.gradualSky && (weather !== studioSky.current[1] || when !== studioSky.current[2] && when?.hour === undefined))
     studioSky.current = skyNow
+    if (studio?.summons) { atmosphere.layer.lightning.summon(studio.summons); studio.summons = null }
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)

@@ -4,7 +4,7 @@ src/game/weather/tuning.ts; the game itself only ever uses the presets. The time
 */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Cloud, CloudRain, CloudSun, Droplets, Gauge, Sparkles, Sun, X, Zap } from 'lucide-react'
+import { ArrowUpRight, Cloud, CloudLightning, CloudRain, CloudSun, Droplets, Gauge, Sparkles, Sun, Volume2, X, Zap } from 'lucide-react'
 import { weatherKeys, weatherPresets, type WeatherKey } from '../../game/weather/presets'
 import { auroraPalettes, defaultLook, lookControls, weatherControls, type SkyLook } from '../../game/weather/tuning'
 import { CopyButton, Group, openTab, Pick, Segments, Slider, TabPanel, Toggle, useStudioText } from './controls'
@@ -91,9 +91,19 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
           : <p className="st-hint">{t('It follows the time slider until you move one of these.', 'ตำแหน่งตามแถบเวลา จนกว่าจะเลื่อนค่าตรงนี้')}</p>}
       </Group>
     </> },
-    { id: 'lightning', icon: <Zap />, name: t('Lightning', 'ฟ้าผ่า'), changed: changed('autoLightning', 'lightningRate', 'lightningPower'), body:
-      <Group>{sky('autoLightning', 'lightningRate', 'lightningPower')}
-        {weather.storm < .05 && <p className="st-hint">{t('This weather has no storm. Raise Storm towers, or pick Thunderstorm.', 'อากาศนี้ไม่มีพายุ เพิ่มหอเมฆพายุ หรือเลือกพายุฝนฟ้าคะนอง')}</p>}</Group> },
+    { id: 'lightning', icon: <Zap />, name: t('Lightning', 'ฟ้าผ่า'), changed: changed('autoLightning', 'lightningRate', 'lightningPower'), body: <>
+      <Group title={t('Call it up', 'เสกเอง')}>
+        <div className="st-kinds">
+          <button type="button" disabled={!rate} onClick={() => { view.summons = 'flash' }}><CloudLightning aria-hidden="true" />{t('Flash', 'ฟ้าแลบ')}</button>
+          <button type="button" onClick={() => { view.summons = 'thunder' }}><Volume2 aria-hidden="true" />{t('Thunder', 'ฟ้าร้อง')}</button>
+          <button type="button" disabled={!rate} onClick={() => { view.summons = 'strike' }}><Zap aria-hidden="true" />{t('Strike', 'ฟ้าผ่า')}</button>
+        </div>
+        <p className="st-hint">{rate ? t('A flash is light in the cloud alone, thunder is sound alone. A strike hits the ground ahead and its thunder follows. Works in any weather.', 'ฟ้าแลบมีแต่แสงในเมฆ ฟ้าร้องมีแต่เสียง ฟ้าผ่าลงพื้นด้านหน้าแล้วเสียงตามมา ใช้ได้ทุกสภาพอากาศ')
+          : t('The sky is stopped, so there is no light. Set its speed under Clouds.', 'ท้องฟ้าหยุดอยู่ จึงไม่มีแสง ตั้งความเร็วของท้องฟ้าในหมวดเมฆ')}</p>
+      </Group>
+      <Group title={t('By itself', 'เกิดเอง')}>{sky('autoLightning', 'lightningRate', 'lightningPower')}
+        {weather.storm < .05 && <p className="st-hint">{t('This weather has no storm. Raise Storm towers, or pick Thunderstorm.', 'อากาศนี้ไม่มีพายุ เพิ่มหอเมฆพายุ หรือเลือกพายุฝนฟ้าคะนอง')}</p>}</Group>
+    </> },
     { id: 'aurora', icon: <Sparkles />, name: t('Aurora', 'แสงเหนือ'), changed: changed('auroraPower', 'auroraCover', 'auroraSpeed', 'auroraTurb', 'auroraHeight', 'auroraPalette'), body:
       <Group>
         {studio.when.time !== 'aurora' && <button type="button" className="st-button" onClick={() => studio.chooseWhen({ day: studio.when.day, time: 'aurora' })}>{t('Go to an aurora night', 'ไปคืนที่มีแสงเหนือ')}</button>}

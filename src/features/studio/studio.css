@@ -224,7 +224,8 @@ Sections: frame, top bar, front page, scene, lower left, day, panel, controls, s
 .st-kinds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .st-kinds button { display: grid; justify-items: center; align-content: center; gap: 5px; min-height: 66px; padding: 6px 3px; background: rgba(255, 255, 255, 0.05); color: var(--menu-secondary); font-size: 12.5px; font-weight: 500; line-height: 1.2; }
 .st-kinds svg { width: 22px; height: 22px; stroke-width: 1.6; }
-.st-kinds button:hover { background: var(--well-hover); color: #fff; }
+.st-kinds button:hover:not(:disabled) { background: var(--well-hover); color: #fff; }
+.st-kinds button:disabled { opacity: 0.45; }
 .st-kinds button[aria-pressed='true'], .st-rows button[aria-pressed='true'] { background: var(--chosen); color: var(--menu-accent); }
 .st-rows { display: grid; gap: 3px; }
 .st-rows.is-two { grid-template-columns: 1fr 1fr; gap: 6px; }

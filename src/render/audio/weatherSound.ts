@@ -27,6 +27,9 @@ export const THUNDER = {
   tiers: [{ within: 3800, ids: ['thunderNear'] }, { within: 5600, ids: ['thunderMid1', 'thunderMid2'] }, { within: Infinity, ids: ['thunderFar'] }],
 } as const satisfies { tiers: readonly { within: number; ids: readonly SoundId[] }[] } & Record<string, unknown>
 
+/** Seconds a due thunder waits for its recording to load. */
+const LATE = 3
+
 export interface WeatherSoundFrame {
   /** Rain around the camera, 0–1 (FlightWeather.shower). */
   rain: number
@@ -126,11 +129,16 @@ export function createWeatherSound(mixer: AudioMixer) {
     heavy = bed(ctx, air, heavy, 'rainHeavy', levels.heavy, rate)
     if (struck) {
       const { delay, level, id } = thunderOf(struck.position.distanceTo(camera.position), struck.power, struck.inside, Math.random())
-      coming.push({ at: ctx.currentTime + delay, level, id, place: struck.position.clone() })
+      coming.push({ at: ctx.currentTime + (struck.now ? 0 : delay), level, id, place: struck.position.clone() })
     }
     if (!coming.length) return
-    for (const next of coming) if (next.at <= ctx.currentTime) clap(ctx, air, next, camera)
-    coming = coming.filter(next => next.at > ctx.currentTime)
+    const now = ctx.currentTime
+    coming = coming.filter(next => {
+      // The first thunder of a clear sky may be due before its recording has arrived.
+      if (next.at > now || !sound(next.id) && now < next.at + LATE) return true
+      clap(ctx, air, next, camera)
+      return false
+    })
   }
 
   /** Forgets every node; stops them first unless the context they were on is gone. */

@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { Lightning } from '../src/render/weather/clouds/lightning'
 import { createWeatherSound, rainLevels, THUNDER, thunderOf } from '../src/render/audio/weatherSound'
 import type { AudioMixer } from '../src/render/audio/mixer'
 import type { Stroke } from '../src/render/weather/clouds/lightning'
@@ -87,5 +88,46 @@ describe('the weather voice', () => {
     voice.update(frame(0, stroke(8))); voice.reset()
     context.currentTime = 120; voice.update(frame(0, stroke(8)))
     expect(started).toEqual([])
+  })
+  it('plays thunder called up by hand at once', () => {
+    const voice = createWeatherSound(mixer)
+    voice.update(frame(0))
+    voice.update(frame(0, { ...stroke(1, 6500), now: true }))
+    expect(started).toEqual(['thunderFar'])
+  })
+})
+
+describe('lightning called up by hand', () => {
+  const calm = { storm: 0, rate: 8, power: 1, base: 1.5, thick: 2, ground: () => 0 }
+  const make = () => {
+    const u = { spark: { value: 0 }, boltPos: { value: new Vector3() }, boltEnd: { value: new Vector3() }, boltRGB: { value: new Vector3() } }
+    const lightning = new Lightning(u), camera = new PerspectiveCamera().matrixWorld
+    return { u, lightning, step: (dt: number) => lightning.update(calm, dt, new Vector3(0, .4, 0), camera) }
+  }
+  it('comes in calm weather, once per call', () => {
+    const { u, lightning, step } = make()
+    expect(step(.02)).toBe(false)
+    lightning.summon('strike')
+    expect(step(.02)).toBe(true)
+    expect(u.spark.value).toBeGreaterThan(0)
+    expect(lightning.mesh.visible).toBe(true)
+    expect(u.boltEnd.value.y).toBeCloseTo(-.025, 6)
+    // Ahead of the camera, which looks along -Z.
+    expect(u.boltPos.value.z).toBeLessThan(-2)
+    expect(lightning.stroke).toMatchObject({ id: 1, inside: false })
+    for (let i = 0; i < 100; i++) expect(step(.02)).toBe(false)
+    expect(u.spark.value).toBe(0)
+  })
+  it('gives a flash no thunder, and thunder no flash', () => {
+    const { u, lightning, step } = make()
+    lightning.summon('flash'); step(.02)
+    expect(u.spark.value).toBeGreaterThan(0)
+    expect(lightning.mesh.visible).toBe(false)
+    expect(lightning.stroke).toBeNull()
+    for (let i = 0; i < 100; i++) step(.02)
+    lightning.summon('thunder')
+    expect(step(0)).toBe(false)
+    expect(u.spark.value).toBe(0)
+    expect(lightning.stroke).toMatchObject({ id: 1, now: true })
   })
 })
