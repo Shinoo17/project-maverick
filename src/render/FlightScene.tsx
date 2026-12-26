@@ -223,7 +223,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const runtime = session.runtime
     if (!runtime || !group.current) return
     const studio = session.studio
-    if (studio) measureFrame(studio, gl, dt)
+    if (studio) { measureFrame(studio, gl, dt); studio.onFrame?.(Math.min(dt, .1)) }
     const rigReset = reset.current !== session.resetId
     const rig: CameraRig = diagnosticView || session.cameraRig === 'legacy' ? legacyRig : session.cameraRig === 'chase' ? chaseRig : arcadeRig
     // A camera switched in mid-flight starts from its own first frame.
@@ -302,6 +302,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       : { ...state, position: new Vector3().copy(previous.current!.position).lerp(state.position, alpha), orientation: new Quaternion().copy(previous.current!.orientation).slerp(new Quaternion().copy(state.orientation), alpha),
         velocity: new Vector3().copy(previous.current!.velocity).lerp(state.velocity, alpha) }
     if (posed) pose.orientation.copy(posed.state.orientation)
+    if (studio?.ride) { pose.position.copy(studio.ride.position); pose.orientation.copy(studio.ride.orientation) }
     group.current.position.copy(pose.position); group.current.quaternion.copy(pose.orientation)
     // Mouse aim's gun lock (game/combat/gunLock.ts), per rendered frame on the drawn poses, like
     // the hand on the mouse: the cursor held on the target charges a lock that puts it on the lead.
@@ -345,7 +346,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     arcadeRig.gunLock = session.preset === 'mouse' && gunLock.locked && !steered
     rig.lookTurn = session.input.lookTarget()
     rig.trace = session.cameraTrace
-    const spray = effects.flyby(pose, pose.position, simClock, updateRig.exhaust)
+    const spray = studio?.ride ? 0 : effects.flyby(pose, pose.position, simClock, updateRig.exhaust)
     // Ease the camera back along its own axis to show the spray without turning the aim.
     if (rigReset || !state.alive) waterPullback.current = 0
     else waterPullback.current += (10 * spray - waterPullback.current) * (1 - Math.exp(-5 * rigDt))
@@ -408,6 +409,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const view = camera as PerspectiveCamera, far = viewFar(camera.position.y)
     if (!state.alps && !state.falls && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
     camera.updateMatrixWorld()
+    studio?.onPlaced?.(view)
     const waves = atmosphere.uniforms
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
@@ -560,6 +562,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     <primitive object={tracers.mesh} />
     <primitive object={glidePath.mesh} />
     <primitive object={effects.mesh} />
+    {session.studio && <primitive object={session.studio.overlay} dispose={null} />}
     <CourseRings world={world} practiceRings={findMap(mapId)?.flight?.scene === 'range'} />
     <FlightEffects underwater={underwater} atmosphere={atmosphere} session={session} aircraft={group} aircraftId={aircraftId} nozzles={updateRig.exhaust} others={vaporOthers} />
     <Suspense fallback={null}><MissileModels pool={missilePool} /></Suspense>

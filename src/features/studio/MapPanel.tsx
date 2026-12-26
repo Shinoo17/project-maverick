@@ -1,11 +1,12 @@
-/* Maps: which one, places to go, the free camera, the aircraft, and what a frame costs. */
+/* Maps: which one, places to go, the routes and their waypoints, the free camera, the aircraft, and what a frame costs. */
 import { useState } from 'react'
-import { Camera, Gauge, Map as MapIcon, MapPin, Plane, ArrowUpRight, X } from 'lucide-react'
+import { Camera, Gauge, Map as MapIcon, MapPin, Plane, ArrowUpRight, Waypoints, X } from 'lucide-react'
 import { playgroundAircraft } from '../../content/aircraft'
 import { maps } from '../../content/maps'
 import { FASTEST, lookDirection, SLOWEST } from '../../render/studio/studioView'
 import { CopyButton, Group, Pick, Segments, Slider, TabPanel, Toggle, useStudioText, useTicking } from './controls'
 import { mapBox, placesOf, terrainOf, visit, warp } from './places'
+import { RoutesTab } from './routes/RoutesTab'
 import { CloudQualityPick, FrameCost, WeatherGrid } from './SceneParts'
 import { newId, saveStudio, studioStore, type Mark } from './store'
 import type { Studio } from './StudioFlight'
@@ -24,7 +25,8 @@ export function MapPanel({ studio }: { studio: Studio }) {
     warp(view, map, Math.min(box.x1 * 1.5, Math.max(box.x0 * 1.5, x ?? view.eye.x)), Math.min(box.z1 * 1.5, Math.max(box.z0 * 1.5, z ?? view.eye.z)))
     if (y !== null) view.eye.y = y
   }
-  return <TabPanel system="map" tabs={[
+  // Closing the panel to see more keeps the routes; another group puts them away.
+  return <TabPanel system="map" onTab={id => { if (id !== null) studio.desk.setOpen(id === 'waypoints') }} tabs={[
     { id: 'map', icon: <MapIcon />, name: t('Map', 'แผนที่'), body: <>
       <Group>
         <div className="st-rows" role="group" aria-label={t('Maps', 'แผนที่')}>{maps.map(entry => <button key={entry.id} type="button" disabled={!entry.flight} aria-pressed={entry.id === mapId} onClick={() => studio.chooseMap(entry.id)}>{t(entry.name)}{!entry.flight && <small>{t('not built', 'ยังไม่สร้าง')}</small>}</button>)}</div>
@@ -42,6 +44,7 @@ export function MapPanel({ studio }: { studio: Studio }) {
         <button type="button" className="st-button" disabled={!ready} onClick={() => keep([...marks, { ...shot(), id: newId(), name: `${t('View', 'มุม')} ${marks.length + 1}` }])}>{t('Mark this view', 'บันทึกมุมนี้')}</button>
       </Group>
     </> },
+    { id: 'waypoints', icon: <Waypoints />, name: 'Waypoint', body: <RoutesTab studio={studio} /> },
     { id: 'camera', icon: <Camera />, name: t('Camera', 'กล้อง'), body: <>
       <Group>
         <Slider label={t('Field of view', 'มุมกว้าง')} value={fov} min={20} max={100} unit="°" base={60} onChange={value => { view.fov = value; setFov(value) }} />

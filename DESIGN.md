@@ -17,7 +17,7 @@ The mark is three peaks side by side, each hiding part of the next (`src/ui/comp
 
 ## Studio
 
-The developer's Studio (`#/studio`, user request of December 26, 2026: modern, easy to use) keeps the menus' type and cyan but not their cockpit language: smoked glass panels with round corners, sentence case, and sentences instead of tracked labels. The scene always fills the window. Its front page is four pictures cut on the slope of the logo. The time slider is drawn as the day itself: the sky's real colour at each hour, and the sun on its path. Amber marks a changed value and the button that starts a flight.
+The developer's Studio (`#/studio`, user request of December 26, 2026: modern, easy to use) keeps the menus' type and cyan but not their cockpit language: smoked glass panels with round corners, sentence case, and sentences instead of tracked labels. The scene always fills the window. Its front page is four pictures cut on the slope of the logo. The time slider is drawn as the day itself: the sky's real colour at each hour, and the sun on its path. Amber marks a changed value and the button that starts a flight. Routes have colours of their own, told apart on snow, forest and water; red on a route only ever means that it hits something or turns too hard.
 
 ## Flight HUD
 

@@ -187,10 +187,10 @@ describe('studio physics', () => {
 
 describe('studio values', () => {
   it('drops what it cannot read from the browser', () => {
-    expect(parseStore('{broken')).toEqual({ shots: {}, marks: {}, weather: [] })
+    expect(parseStore('{broken')).toEqual({ shots: {}, marks: {}, weather: [], routes: {}, routeView: {} })
     const shot = { x: 1, y: 2, z: 3, heading: 4, pitch: 5 }
     const read = parseStore(JSON.stringify({ mapId: 'alps', modelId: 3, shots: { alps: shot, bad: { x: 'a' } }, marks: { alps: [{ ...shot, id: 'a', name: 'A' }, shot], x: 4 }, weather: [{ id: 'a', name: 'A', kind: 'no-such', tuning: {} }] }))
-    expect(read).toEqual({ mapId: 'alps', shots: { alps: shot }, marks: { alps: [{ ...shot, id: 'a', name: 'A' }], x: [] }, weather: [] })
+    expect(read).toEqual({ mapId: 'alps', shots: { alps: shot }, marks: { alps: [{ ...shot, id: 'a', name: 'A' }], x: [] }, weather: [], routes: {}, routeView: {} })
     expect(parseStore('{"speed":1000}').speed).toBe(1000)
     for (const speed of [0, -5, 1e9, '"fast"', null]) expect(parseStore(`{"speed":${speed}}`).speed).toBeUndefined()
   })

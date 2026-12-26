@@ -4,7 +4,7 @@ top, what is on screen at the lower left, the day along the bottom, one group of
 It lives under .menu and keeps the menu's type and cyan (menu.css, DESIGN.md), but softer: round corners and
 sentence case, because it is a tool that is read for hours, not a cockpit.
 
-Sections: frame, top bar, front page, scene, lower left, day, panel, controls, settings, minimap, models, narrow windows
+Sections: frame, top bar, front page, scene, lower left, day, panel, controls, settings, minimap, routes, models, narrow windows
 */
 /* The window's height at every width: the panels scroll, not the page. */
 .app-shell.is-studio { height: 100dvh; min-height: 0; }
@@ -55,7 +55,7 @@ Sections: frame, top bar, front page, scene, lower left, day, panel, controls, s
 .st-rate span { margin-left: 8px; padding-left: 12px; border-left: 1px solid var(--glass-line); color: var(--menu-secondary); }
 /* The pilot's glass needs the whole window, and a bare picture has nothing on it but the way back. */
 .studio:has(.st-flight[data-piloting]) .st-top { display: none; }
-.studio[data-bare] :is(.st-top > :not(.st-tools), .st-tools > :not(.is-eye), .st-lower, .st-panel, .st-list, .st-stage > section, .st-stage > .st-shots), .studio[data-bare] .st-top::before { display: none; }
+.studio[data-bare] :is(.st-top > :not(.st-tools), .st-tools > :not(.is-eye), .st-lower, .st-panel, .st-plan, .st-marks, .st-list, .st-stage > section, .st-stage > .st-shots), .studio[data-bare] .st-top::before { display: none; }
 .studio[data-bare] .is-eye { opacity: 0.35; }
 .studio[data-bare] .is-eye:is(:hover, :focus-visible) { opacity: 1; }
 
@@ -302,6 +302,55 @@ Sections: frame, top bar, front page, scene, lower left, day, panel, controls, s
 .st-map-tools svg { width: 16px; height: 16px; }
 .st-map-tools button:hover { background: var(--well-hover); color: var(--menu-accent); }
 
+/* ---------- Routes ----------
+   The marks lie over the scene and let the pointer through; the scene's own handlers read them. */
+.st-marks { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; }
+.st-plan { position: absolute; top: 76px; right: var(--side); bottom: calc(var(--edge) + 168px); left: var(--edge); z-index: 3; overflow: hidden; border: 1px solid var(--glass-line); border-radius: 18px; background: #0c141b; }
+.st-plan canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.st-plan p { position: absolute; bottom: 10px; left: 10px; padding: 5px 12px; border-radius: 9px; background: var(--glass); color: var(--menu-text); font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.st-plan .st-map-tools { top: 10px; right: 10px; }
+.st-plan .st-map-tools button { width: 38px; height: 38px; }
+.st-flight[data-edit='top'] :is(.st-details, .st-shots) { display: none; }
+.st-dock.st-route { grid-template-columns: auto 236px 1fr; grid-template-rows: minmax(0, 1fr); gap: 16px; height: 156px; }
+.st-dock.st-route[data-empty] { grid-template-columns: 1fr; grid-template-rows: none; height: auto; min-height: 72px; }
+.studio .st-play { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--menu-launch); color: #1c1305; }
+.st-play:hover { background: var(--menu-launch-hover); }
+.st-route-head { display: grid; align-content: center; gap: 6px; min-width: 0; }
+.st-route-head h2 { display: flex; align-items: center; gap: 9px; overflow: hidden; font-size: 16px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.st-route-head i, .st-routes i { flex: none; width: 11px; height: 11px; border-radius: 50%; }
+.st-route-head dl { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.st-route-head dl div { display: flex; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.st-route-head dl div:first-child { grid-column: 1 / -1; }
+.st-route-head dt { color: var(--menu-secondary); }
+.st-route-head dd { margin: 0; font-weight: 500; }
+.st-route-head .st-chip { justify-self: start; min-height: 30px; font-size: 13px; }
+.st-profile { position: relative; align-self: stretch; min-width: 0; }
+.st-profile canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The slider is the profile itself: its thumb runs from the first point to the last. */
+.st-profile input { position: absolute; inset: 0 4px; width: calc(100% - 8px); height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.st-profile { touch-action: none; }
+.st-profile[data-editing] input { pointer-events: none; }
+.st-profile:has(input:focus-visible) { outline: 2px solid var(--menu-accent); outline-offset: 4px; border-radius: 6px; }
+.st-routes { display: grid; gap: 3px; }
+.st-routes > div { display: grid; grid-template-columns: 1fr 40px; gap: 3px; }
+.st-routes button { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 5px 12px; color: var(--menu-text); font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; }
+.st-routes button:hover { background: var(--well-hover); }
+.st-routes button:first-child[aria-pressed='true'] { background: var(--chosen); color: var(--menu-accent); }
+.st-routes button:last-child { justify-content: center; padding: 0; color: var(--menu-secondary); }
+.st-routes small { margin-left: auto; color: var(--menu-muted); font-size: 12.5px; font-weight: 400; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-routes em { color: var(--menu-launch); font-style: normal; }
+.st-routes [data-hidden] button:first-child :is(i, span, small) { opacity: 0.5; }
+.st-with-icon { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.st-kinds.is-two { grid-template-columns: 1fr 1fr; }
+.st-edit, .st-point { display: grid; gap: 12px; }
+.st-point { padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.04); }
+.st-point h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; color: #fff; font-size: 15px; }
+.st-point h3 span { color: var(--menu-secondary); font-size: 13px; font-weight: 400; font-variant-numeric: tabular-nums; }
+.st-readout dd[data-bad] { color: #ff9a8f; }
+.st-warn { padding: 8px 12px; border-radius: 10px; background: rgba(255, 93, 82, 0.16); color: #ffc6bf; font-size: 13px; line-height: 1.5; }
+.studio .st-panel textarea { width: 100%; min-height: 84px; padding: 8px 10px; border: 1px solid transparent; border-radius: 10px; background: var(--well); color: var(--menu-text); font: 12.5px/1.45 var(--font-mono); resize: vertical; }
+.studio .st-panel textarea:focus-visible { outline: 2px solid var(--menu-accent); outline-offset: 2px; }
+
 /* ---------- Models ---------- */
 .st-models { position: relative; flex: 1; min-height: 0; }
 .st-list { position: absolute; top: 76px; bottom: var(--edge); left: var(--edge); z-index: 3; display: flex; flex-direction: column; width: 268px; overflow: hidden; border-radius: 18px; }
@@ -350,6 +399,9 @@ Sections: frame, top bar, front page, scene, lower left, day, panel, controls, s
   .st-lower .st-shots, .st-lower .st-stats, .st-lower .st-map { display: none; }
   .st-details h1 { font-size: 26px; }
   .st-dock { gap: 12px; }
+  .st-dock.st-route { grid-template-columns: auto 1fr; grid-template-rows: none; height: auto; }
+  .st-route .st-profile { grid-column: 1 / -1; height: 96px; }
+  .st-plan { top: calc(116px + 44%); bottom: 230px; }
   .st-list { top: 116px; bottom: auto; width: 180px; height: 40%; }
   .st-models .st-sheet { width: 170px; }
   .st-stage > section, .st-stage > .st-shots { left: 14px; }

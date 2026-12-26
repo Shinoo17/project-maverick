@@ -2,7 +2,9 @@
 What the Studio (features/studio) adds to the flight scene. FlightScene reads `session.studio` every
 frame, so the panels write plain values here and never re-render the scene:
 
-- the camera: 'free' flies on its own, 'orbit' circles the aircraft, 'game' is the flight's own camera;
+- the camera: 'free' flies on its own, 'orbit' circles the aircraft, 'ride' and the aircraft with it are
+  carried along a route (features/studio/routes/ride.ts), 'game' is the flight's own camera;
+- what the Studio itself draws in the world (`overlay`: the routes), and its two calls into the frame;
 - the sky's clock, which runs on while the flight is paused, so clouds, rain and lightning still move;
 - the wind tunnel: engine, stick and attitude of a still aircraft instead of the simulated ones;
 - the vapor's look: its layers, quality and lines, in the tunnel and in flight;
@@ -11,7 +13,7 @@ frame, so the panels write plain values here and never re-render the scene:
 
 Headings are the HUD's: 0° north (+X), 90° east (+Z).
 */
-import { Euler, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three'
+import { Euler, Group, MathUtils, Quaternion, Vector3, type Object3D, type PerspectiveCamera, type WebGLRenderer } from 'three'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import type { PilotCommand } from '../../game/runtime/commands'
 import { getFlightProfile } from '../../game/flight/profile'
@@ -23,7 +25,7 @@ import type { GlassWater } from '../weather/glassWater'
 import type { Summons } from '../weather/clouds/lightning'
 import type { VaporLook } from '../vapor/config'
 
-export type StudioCamera = 'free' | 'orbit' | 'game'
+export type StudioCamera = 'free' | 'orbit' | 'ride' | 'game'
 
 /** Degrees, against a wind that blows level from straight ahead: nose up, right wing down, nose right. */
 export interface TunnelAttitude { pitch: number; roll: number; yaw: number }
@@ -70,6 +72,14 @@ export interface StudioView {
   vapor: VaporLook | null
   /** Flies the jet instead of the pilot. */
   command: ((tick: number, entityId: string, state: AircraftState) => PilotCommand) | null
+  /** Where a route carries the aircraft, and how the camera beside it is turned. The camera stands at `eye`. */
+  ride: { position: Vector3; orientation: Quaternion; look: Quaternion } | null
+  /** Drawn in the world with the scene. */
+  overlay: Group
+  /** Before anything is placed, with the seconds since the last frame. */
+  onFrame: ((dt: number) => void) | null
+  /** The camera of this frame is in place. */
+  onPlaced: ((camera: PerspectiveCamera) => void) | null
   // --- Read by the panels ---
   /** The map's air, as the vapor feels it. */
   air: VaporAtmosphere | null
@@ -92,7 +102,7 @@ export function createStudioView(): StudioView {
     camera: 'free', eye: new Vector3(0, 400, 0), heading: 0, pitch: -8, fov: 60, speed: 250,
     move: { right: 0, up: 0, ahead: 0, fast: false },
     orbit: { yaw: .85, elevation: .35, distance: 26, body: true },
-    showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, vapor: null, command: null,
+    showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, vapor: null, command: null, ride: null, overlay: new Group(), onFrame: null, onPlaced: null,
     air: null, summons: null, glass: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
     clock: 0, simulated: 0, velocity: new Vector3(), counted: { frames: 0, seconds: 0 },
   }
@@ -188,6 +198,9 @@ export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, a
     if (dt > 0) view.velocity.copy(eye).sub(before).divideScalar(dt)
     camera.position.copy(eye)
     camera.lookAt(target.copy(eye).add(ahead))
+  } else if (view.camera === 'ride') {
+    camera.position.copy(view.eye)
+    if (view.ride) camera.quaternion.copy(view.ride.look)
   } else {
     const { distance, body } = view.orbit
     orbitArm(view.orbit, ahead).multiplyScalar(distance)

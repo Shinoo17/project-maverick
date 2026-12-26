@@ -85,8 +85,8 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab, look)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)
-    // In the wind tunnel the flight stands still, and the flame burns on the lab's clock.
-    const flameDt = tunnel ? vaporDt : dt
+    // In the wind tunnel the flight stands still, and the flame burns on the lab's clock. Carried along a route it stands still too.
+    const flameDt = tunnel ? vaporDt : studio?.ride ? Math.min(delta, .1) : dt
     volume.current.updateExhaust(conditions, flameDt, session.reducedMotion)
     aircraft.current.updateWorldMatrix(true, false)
     flame.update(conditions, flameDt, camera, aircraft.current.matrixWorld, session.reducedMotion)

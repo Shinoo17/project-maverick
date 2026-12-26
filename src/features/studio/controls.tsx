@@ -26,10 +26,11 @@ const lastTab = new Map<string, string | null>()
 export function openTab(system: string, id: string) { lastTab.set(system, id) }
 
 /** One group of controls at a time, so nothing is further than a click. The open tab closes the panel. */
-export function TabPanel({ system, tabs, head, foot }: { system: string; tabs: readonly PanelTab[]; head?: ReactNode; foot?: ReactNode }) {
+export function TabPanel({ system, tabs, head, foot, onTab }: { system: string; tabs: readonly PanelTab[]; head?: ReactNode; foot?: ReactNode; /** Told the open tab, and null when the panel is closed. */ onTab?: (id: string | null) => void }) {
   const t = useStudioText(), [, refresh] = useState(0)
   const wanted = lastTab.has(system) ? lastTab.get(system) : tabs[0].id
-  const open = wanted === null ? undefined : tabs.find(tab => tab.id === wanted) ?? tabs[0]
+  const open = wanted === null ? undefined : tabs.find(tab => tab.id === wanted) ?? tabs[0], id = open?.id ?? null
+  useEffect(() => { onTab?.(id) }, [id])
   return <aside className="st-panel" data-open={open ? true : undefined} aria-label={t('Settings', 'การตั้งค่า')}>
     {open && <div className="st-sheet">
       {head && <div className="st-head">{head}</div>}

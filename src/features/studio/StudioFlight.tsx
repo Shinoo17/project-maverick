@@ -23,7 +23,7 @@ import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { GlassTuning } from '../../render/weather/glassWater'
 import type { CloudQuality } from '../../render/graphicsSettings'
-import { createStudioView, FASTEST, lookDirection, ORBIT_TOP, setOrbitPlane, SLOWEST, turnView, type StudioView } from '../../render/studio/studioView'
+import { createStudioView, FASTEST, lookAtPlace, lookDirection, ORBIT_TOP, setOrbitPlane, SLOWEST, turnView, type StudioView } from '../../render/studio/studioView'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { FlightInstruments, type HudDriver } from '../flight/FlightInstruments'
 import { takePointer, useFlightControls } from '../flight/useFlightControls'
@@ -38,6 +38,12 @@ import { EffectsPanel } from './EffectsPanel'
 import { MapPanel } from './MapPanel'
 import { MiniMap } from './MiniMap'
 import { overview, placesOf, terrainOf, warp } from './places'
+import { RouteDesk, useDesk } from './routes/desk'
+import { createRide, shotAlong } from './routes/ride'
+import { RouteDock } from './routes/RouteDock'
+import { RouteMap } from './routes/RouteMap'
+import { createRouteLines } from './routes/scene'
+import { createSceneMarks } from './routes/sceneMarks'
 import { whole } from './SceneParts'
 import { isOwnLight } from './sky'
 import { saveStudio, studioStore } from './store'
@@ -91,6 +97,10 @@ export interface Studio {
   stop: () => void
   /** Puts a fresh aircraft in the air and clears the trails. */
   place: (position: Vec3, direction: Vec3, speed?: number) => void
+  /** Stands the free camera somewhere, looking at a point. */
+  lookFrom: (eye: Vec3, at: Vec3) => void
+  /** The map's routes: what is shown, edited and flown. */
+  desk: RouteDesk
   ready: boolean
 }
 
@@ -140,6 +150,9 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const [telemetry, setTelemetry] = useState<AircraftState | null>(null)
   const [webgl] = useState(supportsWebGL2)
   const indicators = useMemo(() => ({ stick: createRef<HTMLDivElement>(), hud: createRef<HudDriver>() }), [])
+  const [desk] = useState(() => new RouteDesk()), ride = useRef<ReturnType<typeof createRide> | null>(null)
+  if (desk.mapId !== mapId) desk.load(mapId)
+  useDesk(desk)
   const surface = useRef<HTMLDivElement>(null), shown = useRef({ mapId, aircraftShown }); shown.current = { mapId, aircraftShown }
 
   // The session's copies of the saved settings, as on the flight page.
@@ -173,24 +186,29 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const fly = useCallback(async (from: 'camera' | 'resume') => {
     setPointerRefused(false)
     try { if (session.preset === 'mouse') await takePointer(surface.current) } catch { setPointerRefused(true); return }
-    if (from === 'camera') place({ ...view.eye }, lookDirection(view))
+    // Out of a route's flight, the pilot takes the jet where it is.
+    const route = ride.current?.start()
+    desk.leave(); desk.setEdit('off'); view.ride = null
+    if (from === 'camera') { if (route) place(route.position, route.direction, route.speed); else place({ ...view.eye }, lookDirection(view)) }
     view.command = null; view.camera = 'game'; view.showAircraft = true
     run('pilot')
     if (session.preset === 'mouse') session.input.engage()
-  }, [session, view, place, run])
+  }, [session, view, place, run, desk])
 
   useEffect(() => { if (ready) setOrbitPlane(view, plane === 'aircraft') }, [ready, view, plane])
   // Each system starts from its own shot: Exhaust and vapor circles the aircraft, the others fly the free camera.
   useEffect(() => {
     if (!ready) return
     const effects = system === 'effects'
+    // The routes belong to the Maps page.
+    if (system !== 'map') { desk.leave(); desk.setEdit('off'); desk.setOpen(false); view.ride = null }
     if (effects) { keepShot(view, shown.current.mapId); view.camera = 'orbit'; view.showAircraft = true }
     else { view.camera = 'free'; view.showAircraft = shown.current.aircraftShown }
     return () => {
       stop()
       if (effects) { view.tunnel = null; view.command = null; view.exhaustStyle = null; view.vapor = null; session.vaporLab = undefined; session.timeScale = 1; setCanResume(false); session.runtime?.reset(); session.resetId++; loadShot(view, shown.current.mapId); view.camera = 'free' }
     }
-  }, [ready, system, session, view, stop])
+  }, [ready, system, session, view, stop, desk])
 
   const onReady = useCallback(() => {
     loadShot(view, shown.current.mapId)
@@ -199,7 +217,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const onError = useCallback(() => { setFailed(true); stop() }, [stop])
   const onTelemetry = useCallback((state: AircraftState) => { if (session.running) setTelemetry(state) }, [session])
 
-  const rebuild = () => { stop(); setReady(false); setFailed(false); setCanResume(false); setTelemetry(null); session.resetId++ }
+  const rebuild = () => { desk.leave(); view.ride = null; stop(); setReady(false); setFailed(false); setCanResume(false); setTelemetry(null); session.resetId++ }
   useEffect(() => {
     if (!ready) return
     // This map's: by the time of the last save the page may show another.
@@ -209,7 +227,8 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   }, [ready, view, mapId])
 
   const studio: Studio = {
-    session, view, mapId, kind, tuning, glass, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, ready,
+    session, view, mapId, kind, tuning, glass, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, desk, ready,
+    lookFrom: (eye, at) => { desk.leave(); view.camera = 'free'; view.eye.set(eye.x, eye.y, eye.z); lookAtPlace(view, at) },
     fly: from => void fly(from),
     chooseMap: id => { if (id === mapId) return; rebuild(); setMapId(id); setKind(mapKind(id)); setTuning(({ look }) => look ? { look } : {}); setWhen(mapDayTime(id)); saveStudio({ mapId: id }) },
     chooseAircraft: id => { if (id === aircraftId) return; rebuild(); setAircraftId(id); saveStudio({ aircraftId: id }) },
@@ -220,17 +239,35 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
     setStatus: next => { setStatus(next); session.playerStatus = next; session.runtime?.setPlayerStatus(next) },
     showAircraft: on => { setAircraftShown(on); view.showAircraft = on || view.camera !== 'free' },
   }
-  useStudioCamera(surface, session, view)
+  const marks = useRef<HTMLCanvasElement>(null), words = useRef({ ground: '' })
+  words.current.ground = t('over ground', 'เหนือพื้น')
+  useEffect(() => { desk.setReady(ready) }, [desk, ready, mapId])
+  useEffect(() => {
+    if (!surface.current || !marks.current) return
+    const lines = createRouteLines(desk, view.overlay), over = createSceneMarks(desk, marks.current, surface.current, { free: () => view.camera !== 'game', words: () => words.current })
+    const flight = ride.current = createRide(desk, view, () => { view.showAircraft = shown.current.aircraftShown || view.camera !== 'free' })
+    view.onFrame = dt => {
+      // A jet lost on this map would not be drawn: the route gets a fresh one.
+      if (desk.ride.on && !view.ride && session.runtime && !session.runtime.snapshot().aircraft[0].alive) { place(flight.pose.position, { x: 1, y: 0, z: 0 }); setCanResume(false) }
+      flight.step(dt); lines.update()
+    }
+    view.onPlaced = camera => over.draw(camera)
+    return () => { view.onFrame = view.onPlaced = null; ride.current = null; view.ride = null; lines.dispose(); over.dispose() }
+  }, [desk, view, session, place])
+  useRouteKeys(desk, flown === 'pilot')
+  useStudioCamera(surface, session, view, desk)
   const places = useMemo(() => placesOf(mapId), [mapId])
+  const routing = system === 'map' && desk.active
   const piloting = flown === 'pilot' && system !== 'effects', grey = piloting ? zoneGrey(telemetry) : 0
   const Panel = system === 'map' ? MapPanel : system === 'weather' ? WeatherPanel : EffectsPanel
 
-  return <div className="flight-root st-flight" data-piloting={piloting || undefined} data-flown={flown} data-grey={grey > 0 || undefined} style={{ '--zone-grey': grey } as CSSProperties}>
+  return <div className="flight-root st-flight" data-piloting={piloting || undefined} data-flown={flown} data-grey={grey > 0 || undefined} data-edit={routing && desk.edit !== 'off' ? desk.edit : undefined} style={{ '--zone-grey': grey } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t(getMap(mapId).name)}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
         <FlightScene weather={kind} when={isOwnLight(mapId, when) ? undefined : when} indicators={indicators} aircraftId={getAircraft(aircraftId).id as never} mapId={mapId} flightCore="arcade" session={session} running={flown !== 'still'} targetDrone={false} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={stop} />
       </Suspense></SceneBoundary>}
     </div>
+    <canvas className="st-marks" ref={marks} aria-hidden="true" />
     {piloting && <>
       <div className="flight-hud">
         <FlightInstruments driver={indicators.hud} />
@@ -247,11 +284,12 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
       {pointerRefused && <p className="st-alert" role="alert">{t('The browser refused the mouse. Wait a second, then try again.', 'Browser ไม่ให้ใช้เมาส์ รอ 1 วินาทีแล้วลองใหม่')}</p>}
       <div className="st-lower">
         <Details studio={studio} system={system}>
-          {ready && system !== 'effects' && <MiniMap mapId={mapId} view={view} session={session} places={places} showAircraft={aircraftShown || canResume} onPick={(x, z) => warp(view, terrainOf(mapId), x, z)} />}
+          {ready && system !== 'effects' && <MiniMap mapId={mapId} view={view} session={session} desk={desk} places={places} showAircraft={aircraftShown || canResume} onPick={(x, z) => warp(view, terrainOf(mapId), x, z)} />}
         </Details>
         <Shots studio={studio} system={system} />
-        <DayDock studio={studio} />
+        {routing ? <RouteDock desk={desk} places={places} onScrub={s => { const line = desk.line(); if (line) { const { eye, at } = shotAlong(line, s); studio.lookFrom(eye, at) } }} /> : <DayDock studio={studio} />}
       </div>
+      {routing && desk.edit === 'top' && <RouteMap desk={desk} view={view} places={places} />}
       <Panel key={system} studio={studio} />
       {bar && createPortal(<FrameRate view={view} />, bar)}
     </>}
@@ -265,8 +303,31 @@ function FrameRate({ view }: { view: StudioView }) {
   return <p className="st-rate" data-slow={fps < 30 ? 'very' : fps < 55 ? 'some' : undefined}><b>{fps}</b> FPS<span>{whole(calls)} {t('draw calls', 'draw calls')}</span></p>
 }
 
+/** Space flies and stops; Delete, undo and Escape while a route is edited. */
+function useRouteKeys(desk: RouteDesk, piloting: boolean) {
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => {
+      if (piloting || !desk.active || typing(e.target) || document.querySelector('dialog[open]')) return
+      const editing = desk.edit !== 'off', command = e.ctrlKey || e.metaKey
+      if (command && e.code === 'KeyZ' && editing) { if (e.shiftKey) desk.redo(); else desk.undo() }
+      else if (command || e.altKey) return
+      else if (e.code === 'Space' && !editing && !(e.target as HTMLElement | null)?.closest?.('button, a, summary')) { if (!e.repeat) desk.toggle() }
+      else if ((e.code === 'Delete' || e.code === 'Backspace') && editing && desk.point !== null) desk.remove(desk.point)
+      else if (e.code === 'Escape' && desk.point !== null) desk.pick(null)
+      else if (e.code === 'Escape' && editing) desk.setEdit('off')
+      else if (e.code === 'Escape' && desk.ride.on) desk.leave()
+      else return
+      e.preventDefault()
+    }
+    // A button pressed with the mouse gives its focus up, so that Space flies the route instead of pressing it again.
+    const click = (e: MouseEvent) => { if (desk.active && e.detail) (e.target as HTMLElement | null)?.closest?.<HTMLElement>('button, summary')?.blur() }
+    addEventListener('keydown', press); addEventListener('click', click)
+    return () => { removeEventListener('keydown', press); removeEventListener('click', click) }
+  }, [desk, piloting])
+}
+
 /** Drag to look or circle, wheel for distance, Alt and wheel for speed, WASD QE to move. Off while the pilot's camera is on. */
-function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: FlightSession, view: StudioView) {
+function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: FlightSession, view: StudioView, desk: RouteDesk) {
   useEffect(() => {
     const element = surface.current!, held = new Set<string>()
     const apply = () => {
@@ -288,6 +349,7 @@ function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: Fli
     const move = (e: PointerEvent) => {
       if (!drag || view.camera === 'game') return
       if (view.camera === 'free') turnView(view, e.movementX, e.movementY)
+      else if (view.camera === 'ride') { desk.ride.yaw -= e.movementX * .006; desk.ride.pitch = Math.max(-1.5, Math.min(1.5, desk.ride.pitch + e.movementY * .006)) }
       else {
         view.orbit.yaw -= e.movementX * .009
         view.orbit.elevation = Math.max(-ORBIT_TOP, Math.min(ORBIT_TOP, view.orbit.elevation + e.movementY * .009))
@@ -301,7 +363,8 @@ function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: Fli
       if (view.camera === 'free') {
         // Only with Alt: a brush of a trackpad scrolls far enough to cut the speed to a tenth.
         if (e.altKey) view.speed = Math.min(FASTEST, Math.max(SLOWEST, view.speed * Math.exp(-turn * .002)))
-      } else view.orbit.distance = Math.min(400, Math.max(8, view.orbit.distance * Math.exp(turn * .0015)))
+      } else if (view.camera === 'ride') desk.ride.distance = Math.min(400, Math.max(12, desk.ride.distance * Math.exp(turn * .0015)))
+      else view.orbit.distance = Math.min(400, Math.max(8, view.orbit.distance * Math.exp(turn * .0015)))
     }
     const menu = (e: Event) => { if (view.camera !== 'game') e.preventDefault() }
     addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', drop)
@@ -313,5 +376,5 @@ function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: Fli
       element.removeEventListener('pointerdown', press); element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', release); element.removeEventListener('pointercancel', release)
       element.removeEventListener('wheel', wheel); element.removeEventListener('contextmenu', menu)
     }
-  }, [surface, session, view])
+  }, [surface, session, view, desk])
 }
