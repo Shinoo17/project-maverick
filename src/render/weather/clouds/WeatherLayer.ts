@@ -209,7 +209,7 @@ export class WeatherLayer {
     u.sunRGB.value.copy(light.sun); u.zen.value.copy(light.zenith); u.hzn.value.copy(light.horizon)
     u.sunDisc.value.copy(light.disc)
     facing(f.toSun, u.sunX.value, u.sunY.value)
-    // It fades in and out where it touches the sun: a moon beside the sun cannot be seen.
+    // Off the sun there is no moon to see, day or night.
     const { moon } = f, there = 1 - MathUtils.smoothstep(Math.abs(moon.at), .86, 1), offset = moon.distance * SUN_RADIUS
     u.eclipse.value.set(path.x * offset, path.y * offset, moon.sunlit, there)
     u.daylight.value = light.day; u.ambient.value = look.ambient * .01; u.scatter.value = look.scatter * .01

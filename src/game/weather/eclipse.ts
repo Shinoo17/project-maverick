@@ -7,6 +7,8 @@ time, like transition.ts, with a time of its own: a paused flight holds the moon
 /** Seconds of flight from the moon's first touch to a covered sun, and again from there to a free one.
  * The default: a mission may give its own (`eclipseSeconds` of FlightScene). */
 export const ECLIPSE_SECONDS = 20
+/** In the Playground: slow enough that nobody sees the bite grow. */
+export const PLAYGROUND_ECLIPSE_SECONDS = 40
 
 /** The moon's size and its distance when it is out of the way, in radii of the sun. */
 export const MOON_RADIUS = 1.03

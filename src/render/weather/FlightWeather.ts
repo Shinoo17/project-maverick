@@ -13,8 +13,9 @@ import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/
 import type { GraphicsSettings } from '../graphicsSettings'
 import { warmPrograms } from '../warm'
 import { flatRangeAtmosphere } from '../vapor/atmosphere'
+import { SUN_RADIUS } from './clouds/glsl'
 import { WeatherLayer } from './clouds/WeatherLayer'
-import { lensUniforms } from './lens'
+import { flareStrength, lensUniforms } from './lens'
 import { mapLight, type MapLight } from './mapAir'
 import { RainGlass } from './RainGlass'
 import { followCloud, glassLook, glassOptions, mixWater, passing, sprayRain, waterOf, type GlassTuning } from './glassWater'
@@ -327,15 +328,16 @@ export class FlightWeather {
 
     // An eclipsed sun flares from the middle of its crescent.
     const uv = layer.crescent(this.lens.sunUV.value).transformDirection(camera.matrixWorldInverse)
-    // Full strength inside 3°, gone by 12°. Also reject off-screen suns at high zoom.
-    const alignment = smoothstep(-uv.z, .97815, .99863)
+    const strength = flareStrength(-uv.z)
     // What a closed deck lets through is glow, not a disc.
     const shine = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12) * moon.sunlit ** .3
     this.lens.lensGhosts.value = graphics.lensFlare === 'high'
-    if (graphics.lensFlare !== 'off' && alignment > 0 && shine > 0) {
+    if (graphics.lensFlare !== 'off' && strength > 0 && shine > 0) {
       uv.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)
+      this.lens.sunSize.value = SUN_RADIUS * camera.projectionMatrix.elements[5] / 2
+      // Also rejects a sun outside the frame, at high zoom.
       const edge = Math.min(uv.x, 1 - uv.x, uv.y, 1 - uv.y)
-      uv.z = shine * alignment * (reducedMotion ? .45 : 1) * smoothstep(edge, 0, .08)
+      uv.z = shine * strength * (reducedMotion ? .45 : 1) * smoothstep(edge, 0, .04)
     } else uv.z = 0
   }
 

@@ -519,7 +519,7 @@ export const en = {
   settingsWaterEffects: "Water effects", settingsWaterEffectsDetail: "Controls wakes, foam and jet spray during low passes. High adds finer spray and wakes on distant aircraft. High also gives the sea real waves in dry weather; below it they appear only in rain and storms. Water contact and sinking still work when off.",
   settingsRain: "Rain quality", settingsRainDetail: "Controls the number of rain streaks in the air. Weather still affects the sky and visibility when streaks are off.",
   settingsScreenDrops: "Raindrops on screen", settingsScreenDropsDetail: "Drops refract the view and stream across the glass as you speed up.",
-  settingsLensFlare: "Sun lens flare", settingsLensFlareDetail: "Low shows a soft halo when looking directly at the sun. High adds a starburst and faint lens reflections.",
+  settingsLensFlare: "Sun lens flare", settingsLensFlareDetail: "Appears when the sun is in view and grows as you turn towards it. Low shows a soft halo. High adds a starburst and faint lens reflections.",
   settingsBotVapor: "Vapor on other aircraft", settingsBotVaporDetail: "Vapor on bots and wingmen too: the 3 nearest within 1.5 km, at Low quality. Turn off if hard turns in big matches drop the frame rate.",
   settingsNeedsVapor: "Needs Vapor effects on",
   settingsFrameRate: "Frame rate limit",

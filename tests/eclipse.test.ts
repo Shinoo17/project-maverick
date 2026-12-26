@@ -6,6 +6,7 @@ import { CHANGE_SECONDS } from '../src/game/weather/transition'
 import { weatherKinds, weatherPresets } from '../src/game/weather/presets'
 import { defaultLook } from '../src/game/weather/tuning'
 import { defaultGraphicsSettings } from '../src/render/graphicsSettings'
+import { SUN_RADIUS } from '../src/render/weather/clouds/glsl'
 import { FlightWeather } from '../src/render/weather/FlightWeather'
 import { mapLight } from '../src/render/weather/mapAir'
 import { SkyLight } from '../src/render/weather/sky'
@@ -114,7 +115,7 @@ describe('an eclipse in flight', () => {
     draw(1 + ECLIPSE_SECONDS / 2)
     const u = view.layer.uniforms, bright = view.layer.crescent(out).clone().sub(view.sun)
     expect(bright.dot(u.sunX.value) * u.eclipse.value.x + bright.dot(u.sunY.value) * u.eclipse.value.y).toBeLessThan(0)
-    expect(bright.length()).toBeLessThan(.011)
+    expect(bright.length()).toBeLessThan(SUN_RADIUS)
     view.dispose()
   })
 })

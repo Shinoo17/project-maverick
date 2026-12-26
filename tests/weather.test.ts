@@ -5,6 +5,7 @@ import { firstOperation } from '../src/content/campaign/firstOperation'
 import { weatherPresets, WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
 import { CHANGE_SECONDS } from '../src/game/weather/transition'
 import { FlightWeather, SUN_POSITION } from '../src/render/weather/FlightWeather'
+import { flareStrength } from '../src/render/weather/lens'
 import { defaultGlassLook, glassOptions, waterOf } from '../src/render/weather/glassWater'
 import { glassSize, KT_TO_MS } from '../src/render/weather/rainConfig'
 import { RaindropSim } from '../src/render/weather/rainny/RaindropSim.js'
@@ -288,7 +289,13 @@ describe('flight weather', () => {
     view.dispose()
   })
 
-  it('projects the sun and fades reflections outside a narrow cone', () => {
+  it('grows the flare steadily as the view turns towards the sun', () => {
+    const at = (degrees: number) => flareStrength(Math.cos(degrees * Math.PI / 180))
+    expect(at(0)).toBeCloseTo(1); expect(at(30)).toBeGreaterThan(.7); expect(at(45)).toBeGreaterThan(.2); expect(at(61)).toBe(0); expect(at(180)).toBe(0)
+    for (let d = 1; d <= 61; d++) { expect(at(d)).toBeLessThanOrEqual(at(d - 1)); expect(at(d - 1) - at(d)).toBeLessThan(.08) }
+  })
+
+  it('projects the sun and shows its flare wherever it is in the frame, most for a look straight at it', () => {
     const { draw, view, camera, graphics } = setup()
     const sun = view.lens.sunUV.value
     draw('partly-cloudy')
@@ -307,7 +314,11 @@ describe('flight weather', () => {
     expect(view.lens.lensGhosts.value).toBe(false)
     expect(sun.z).toBeGreaterThan(0)
     expect(sun.z).toBeLessThan(1)
-    camera.rotateY(.1)
+    // Well off the middle there is still plenty of it. Out of the frame there is none.
+    camera.rotateY(.18)
+    draw('partly-cloudy')
+    expect(sun.z).toBeGreaterThan(.4)
+    camera.rotateY(.6)
     draw('partly-cloudy')
     expect(sun.z).toBe(0)
     camera.rotateY(Math.PI)

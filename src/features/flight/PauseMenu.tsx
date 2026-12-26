@@ -30,7 +30,7 @@ import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } fro
 import { dronePaths } from '../../game/playground/dronePath'
 import { clockText, dayPresets, halfDay, hourOf, sunAt, timePresets, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS } from '../../game/weather/transition'
-import { ECLIPSE_SECONDS } from '../../game/weather/eclipse'
+import { PLAYGROUND_ECLIPSE_SECONDS } from '../../game/weather/eclipse'
 import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem'
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { regenKinds, regenRules, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
@@ -163,7 +163,7 @@ export function PauseMenu(props: Props) {
           ]} />
           <BriefingToggles label={t('skyEvent')} onChange={(_, on) => props.onEclipse(on)}
             hint={props.eclipse && sunAt(props.when).elevation < 0 ? t('eclipseNight') : undefined}
-            options={[{ value: 'eclipse', name: t('eclipse'), detail: t('eclipseDetail', { seconds: ECLIPSE_SECONDS }), on: props.eclipse }]} />
+            options={[{ value: 'eclipse', name: t('eclipse'), detail: t('eclipseDetail', { seconds: PLAYGROUND_ECLIPSE_SECONDS }), on: props.eclipse }]} />
         </>}
         {panel === 'course' && <BriefingChoice label={t('courseTitle')} hideLabel stacked value={props.course ?? 'off'} onChange={value => props.onCourse(value === 'off' ? null : value as CourseLevel)}
           hint={props.course ? t(`courseHint_${props.course}`) : t('courseHint')}

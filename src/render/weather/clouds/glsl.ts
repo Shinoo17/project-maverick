@@ -8,8 +8,11 @@ patches, not fibres, and storm clouds are entered with short steps: both used to
 
 import { MOON_RADIUS } from '../../../game/weather/eclipse'
 
-/** Of the sun's disc in the sky, radians: about twice the real one. */
-export const SUN_RADIUS = .01095
+/** Of the sun's disc in the sky, radians: 1.7° across, as wide as the night's moon. Three times the real one,
+ * for a wide view on a screen shows everything smaller than the eye would. */
+export const SUN_RADIUS = .01484
+/** Cosines of the disc's outer edge and of where it is whole. */
+const sunEdge = [1, .78].map(share => Math.cos(SUN_RADIUS * share).toFixed(8)).join()
 
 /** Every uniform the passes share, and the functions they all use. */
 export const cloudBase = /* glsl */ `
@@ -65,9 +68,11 @@ vec3 eclipsedSun(vec2 q,float near,vec3 glow,out float hide){
  vec2 m=q-eclipse.xy;
  float r=length(m),edge=max(.75*pixel,.00012);
  hide=(1.-smoothstep(MOON-edge,MOON+edge,r))*eclipse.w;
- // Air glows in front of the moon too, and drowns the crescent. Then nobody would see the moon come.
- vec3 col=glow*(1.-.93*hide)*(1.-.55*eclipse.w*near);
- float cover=1.-eclipse.z,total=smoothstep(.955,1.,cover)*eclipse.w*near;
+ // The air glows in front of the moon too, so nobody sees it come: the sun just loses a piece of its edge.
+ // The glare gives way as the piece grows, or it would drown it. Only near the end the moon itself shows, dark.
+ float cover=1.-eclipse.z;
+ vec3 col=glow/(1.+3.2*smoothstep(0.,.36,cover)*near*glow.g)*(1.-.93*hide*smoothstep(.86,.995,cover));
+ float total=smoothstep(.955,1.,cover)*eclipse.w*near;
  if(total>0.){
   float s=length(q)/SUN;
   vec2 a=q/max(length(q),1.e-6);
@@ -123,7 +128,7 @@ vec3 atmosphere(vec3 rd){
  float hide=0.;
  vec3 shine=sunRGB*glow;
  if(eclipse.w>0.&&mu>.9)shine=eclipsedSun(vec2(dot(rd,sunX),dot(rd,sunY)),smoothstep(.9,.985,mu),shine,hide);
- sky+=(shine+sunDisc*smoothstep(.99994,.999967,mu)*12.*(1.-hide))*(1.-.89*storm*(1.-smoothstep(base,base+thick,eye.y)));
+ sky+=(shine+sunDisc*smoothstep(${sunEdge},mu)*12.*(1.-hide))*(1.-.89*storm*(1.-smoothstep(base,base+thick,eye.y)));
  if(rd.y>0.){
   vec3 glowArc=arcSky(rd);
   if(daylight<.62){
