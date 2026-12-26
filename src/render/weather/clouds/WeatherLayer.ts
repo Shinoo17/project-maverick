@@ -13,17 +13,18 @@ A known limit: a far transparent object inside or behind a cloud is not dimmed b
 */
 import {
   BufferGeometry, Color, CustomBlending, Data3DTexture, DataTexture, DataUtils, Float32BufferAttribute, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
-  Matrix3, Matrix4, Mesh, NearestFilter, OneFactor, RawShaderMaterial, RedFormat, RepeatWrapping, RGBAFormat, SrcAlphaFactor,
+  MathUtils, Matrix3, Matrix4, Mesh, NearestFilter, OneFactor, RawShaderMaterial, RedFormat, RepeatWrapping, RGBAFormat, SRGBColorSpace, SrcAlphaFactor, TextureLoader,
   Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type DepthTexture, type FogExp2, type IUniform, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { auroraPalettes, type SkyLook } from '../../../game/weather/tuning'
 import type { WeatherState } from '../../../game/weather/WeatherSystem'
+import { MOON_RADIUS, type MoonPassage } from '../../../game/weather/eclipse'
 import type { CloudQuality, EffectQuality } from '../../graphicsSettings'
 import { moonDirection, type SkyLight } from '../sky'
 import { Aurora } from './aurora'
 import { cloudDensity, cloudTop, type CloudShape } from './field'
 import { createFlakes, flakeCounts } from './flakes'
-import { cloudBase, densityShader, distanceShader, fullScreen, marchShader, overlayShader, resolveShader, shadeShader } from './glsl'
+import { cloudBase, SUN_RADIUS, densityShader, distanceShader, fullScreen, marchShader, overlayShader, resolveShader, shadeShader } from './glsl'
 import { Lightning } from './lightning'
 import { CLOUD_JITTER, CLOUD_VOLUME, loadCloudNoise } from './noise'
 
@@ -53,6 +54,14 @@ const levels = ['low', 'medium', 'high', 'ultra'] as const
 /** Half a turn of small offsets, so a still picture settles without drifting. */
 const phases = [1, -1, .35, -.35, -.74, .74, -.14, .14]
 const HEIGHTS = 192
+const up = new Vector3(0, 1, 0), north = new Vector3(1, 0, 0)
+/** Right and up on screen for an eye that looks towards `to`, the horizon level. */
+function facing(to: Vector3, right: Vector3, top: Vector3) {
+  right.crossVectors(to, Math.abs(to.y) > .9999 ? north : up).normalize()
+  top.crossVectors(right, to)
+}
+/** The moon crosses the sun on a slant. */
+const path = new Vector2(Math.cos(.42), Math.sin(.42))
 
 const uniform = <T>(value: T): IUniform<T> => ({ value })
 function layerUniforms() {
@@ -64,6 +73,9 @@ function layerUniforms() {
   for (const name of ['clock', 'aspect', 'focal', 'base', 'thick', 'cover', 'rho', 'scale', 'rain', 'moist', 'fog', 'vis', 'sheet', 'storm', 'bow', 'detail', 'steps', 'lights', 'spark', 'ambient', 'scatter', 'daylight', 'evo', 'turb', 'phase', 'taa', 'shafts', 'shadows', 'bank', 'ice', 'sand', 'arcTime', 'arcWave', 'arcArea', 'arcAltitude', 'arcPower', 'arcPulse', 'groundLow', 'shadeBase', 'landEnd']) u[name] = uniform(0)
   u.axis = uniform(new Matrix3()); u.lastVP = uniform(new Matrix4()); u.unproject = uniform(new Matrix4())
   u.moonDir = uniform(moonDirection)
+  for (const name of ['moonX', 'moonY', 'sunX', 'sunY', 'sunDisc']) u[name] = uniform(new Vector3())
+  facing(moonDirection, u.moonX.value, u.moonY.value)
+  u.moonMap = uniform(null); u.eclipse = uniform(new Vector4(0, 0, 1, 0)); u.pixel = uniform(.001)
   u.lowDeck = uniform(new Vector4()); u.deckSlant = uniform(0)
   u.heightSpan = uniform(1); u.scale.value = u.focal.value = u.aspect.value = 1
   u.windOff.value.set(4, 0); u.cloudOff.value.set(4, 0)
@@ -80,6 +92,8 @@ export interface LayerFrame {
   quality: CloudQuality; flakes: EffectQuality; reducedMotion: boolean
   /** Strength of the northern lights, 0–1. */
   aurora: number
+  /** The moon on its way past the sun. */
+  moon: MoonPassage
 }
 
 const cloudTarget = (count: number) => new WebGLRenderTarget(1, 1, { count, type: HalfFloatType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter })
@@ -127,8 +141,14 @@ export class WeatherLayer {
   private readonly held: Object3D[] = []
   private readonly masks: number[] = []
 
+  /** A plain grey moon, until its picture is there. */
+  private readonly plainMoon = new DataTexture(new Uint8Array([190, 190, 190, 255]), 1, 1)
+  private moonPicture = false
+
   constructor(private readonly map: MapAir) {
     const u = this.uniforms
+    this.plainMoon.needsUpdate = true
+    u.moonMap.value = this.plainMoon
     const pass = (body: string, density = false) => new RawShaderMaterial({
       glslVersion: GLSL3, uniforms: u, vertexShader: fullScreen, fragmentShader: body === distanceShader ? body : cloudBase + (density ? densityShader : '') + body,
       depthTest: false, depthWrite: false,
@@ -151,6 +171,7 @@ export class WeatherLayer {
   update(f: LayerFrame) {
     const { weather: w, look, light, camera, dt, wind } = f, u = this.uniforms
     const on = f.quality !== 'off' && this.capable
+    this.loadMoon()
     if (on || w.ice + w.sand > 0) this.load()
     if (on) {
       const mode = f.quality as typeof levels[number], [share, , , , size] = cloudModes[mode]
@@ -186,6 +207,11 @@ export class WeatherLayer {
 
     u.sun.value.copy(f.toSun); u.key.value.copy(light.key)
     u.sunRGB.value.copy(light.sun); u.zen.value.copy(light.zenith); u.hzn.value.copy(light.horizon)
+    u.sunDisc.value.copy(light.disc)
+    facing(f.toSun, u.sunX.value, u.sunY.value)
+    // It fades in and out where it touches the sun: a moon beside the sun cannot be seen.
+    const { moon } = f, there = 1 - MathUtils.smoothstep(Math.abs(moon.at), .86, 1), offset = moon.distance * SUN_RADIUS
+    u.eclipse.value.set(path.x * offset, path.y * offset, moon.sunlit, there)
     u.daylight.value = light.day; u.ambient.value = look.ambient * .01; u.scatter.value = look.scatter * .01
     u.clock.value = clock
     u.base.value = w.base * .001; u.thick.value = w.thick * .001
@@ -246,6 +272,29 @@ export class WeatherLayer {
   /** Forgets the last frames: the picture jumped. */
   cut() { this.history = false; this.shadeAge = Infinity; this.settling = 20 }
 
+  /** The middle of what still shows of the sun, as a direction. Set by the last `update`. */
+  crescent(out: Vector3) {
+    const { sun, sunX, sunY, eclipse } = this.uniforms, { x, y, w } = eclipse.value as Vector4, d = Math.hypot(x, y)
+    out.copy(sun.value)
+    // The crescent reaches from the sun's far edge to the edge of the moon.
+    const back = w > 0 && d > 0 ? Math.max(0, SUN_RADIUS * (1 + MOON_RADIUS) - d) / 2 : 0
+    if (back) out.addScaledVector(sunX.value, -x / d * back).addScaledVector(sunY.value, -y / d * back).normalize()
+    return out
+  }
+
+  private loadMoon() {
+    if (this.moonPicture || typeof document === 'undefined') return
+    this.moonPicture = true
+    const u = this.uniforms
+    new TextureLoader().load(`${import.meta.env.BASE_URL}assets/sky/moon.webp`, picture => {
+      // Disposed while it loaded.
+      if (!this.moonPicture || u.moonMap.value !== this.plainMoon) { picture.dispose(); return }
+      picture.colorSpace = SRGBColorSpace
+      u.moonMap.value = picture
+      this.onReady?.()
+    }, undefined, () => console.warn('The moon has no picture.'))
+  }
+
   private load() {
     if (this.volume || this.loading) return
     if (typeof Worker === 'undefined') { this.capable = false; return }
@@ -288,6 +337,7 @@ export class WeatherLayer {
   prepare(renderer: WebGLRenderer, camera: Camera, size: Vector2) {
     if (this.capable && !renderer.extensions.has('EXT_color_buffer_float')) { this.capable = this.active = this.overlay.visible = this.flakes.visible = false }
     const u = this.uniforms, look = this.look
+    u.pixel.value = 2 * u.focal.value / size.y
     const target = renderer.getRenderTarget()
     this.shaded = this.active && !!look?.cloudShadows
     if (this.active && (look?.cloudShadows || look?.godRays)) {
@@ -389,6 +439,8 @@ export class WeatherLayer {
     this.active = this.shaded = this.overlay.visible = this.flakes.visible = false
     this.cut()
     const u = this.uniforms
+    if (u.moonMap.value !== this.plainMoon) u.moonMap.value.dispose()
+    u.moonMap.value = this.plainMoon; this.plainMoon.dispose(); this.moonPicture = false
     for (const map of [u.vol, u.blue, u.heightTex]) { map.value?.dispose(); map.value = null }
     for (const target of [this.shade, this.distance, this.raw, this.previous, this.next]) target.dispose()
     for (const material of Object.values(this.passes)) material.dispose()

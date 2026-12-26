@@ -74,13 +74,13 @@ import { matchSessionConfig } from '../features/flight/matchSession'
 import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
-interface Props { weather: WeatherConfig; when?: DayTime; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
+interface Props { weather: WeatherConfig; when?: DayTime; /** The moon is to cover the sun. */ eclipse?: boolean; /** Seconds it takes to, instead of ECLIPSE_SECONDS: for a mission. */ eclipseSeconds?: number; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
 /** Far plane, metres. The ground fades out over the last half of it, so the view must grow as the jet climbs. */
 const VIEW_FAR = 14_000
 const viewFar = (altitude: number) => Math.max(VIEW_FAR, altitude * 2.6)
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
-function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, atmosphere }: Props & { atmosphere: FlightWeather }) {
+function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, eclipse = false, eclipseSeconds, atmosphere }: Props & { atmosphere: FlightWeather }) {
   // The simulation reads this map's ground, so no flight is built before it is in.
   if (findMap(mapId)?.world?.alps) use(loadAlpsAssets())
   if (findMap(mapId)?.world?.falls) use(loadFallsAssets())
@@ -123,7 +123,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const downAt = useRef<number | null>(null), downed = useRef(false)
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
-  useEffect(() => { invalidate() }, [weather, when, invalidate])
+  useEffect(() => { invalidate() }, [weather, when, eclipse, invalidate])
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
   const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition), atmosphere.uniforms), [asset, definition, atmosphere])
   useEffect(() => () => underwater.dispose(), [underwater])
@@ -413,11 +413,15 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const waves = atmosphere.uniforms
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
+    atmosphere.eclipse = eclipse
+    atmosphere.eclipseSeconds = eclipseSeconds
     atmosphere.tuning = session.weatherTuning
     atmosphere.glassTuning = session.glassTuning
     // The time slider moves the sun through the same sky: clouds and wind go on.
     const skyNow = [atmosphere, weather, when]
     const cut = !!studio && (skyNow[0] !== studioSky.current[0] || !studio.gradualSky && (weather !== studioSky.current[1] || when !== studioSky.current[2] && when?.hour === undefined))
+    // In the Studio the moon travels whatever else is picked, unless the map is new or the sky stands still.
+    if (studio) atmosphere.eclipseAtOnce = skyNow[0] !== studioSky.current[0] || !session.running && !studio.skyRate
     studioSky.current = skyNow
     if (studio?.summons) { atmosphere.layer.lightning.summon(studio.summons); studio.summons = null }
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,

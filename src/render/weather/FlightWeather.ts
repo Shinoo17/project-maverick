@@ -8,6 +8,7 @@ import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUti
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS, changeWeather, sunBetween } from '../../game/weather/transition'
+import { MoonPassage } from '../../game/weather/eclipse'
 import { tunedLook, tunedWeather, type WeatherTuning } from '../../game/weather/tuning'
 import type { GraphicsSettings } from '../graphicsSettings'
 import { warmPrograms } from '../warm'
@@ -77,6 +78,13 @@ export class FlightWeather {
   }
   /** Day and time chosen for this flight; undefined = the light the map was made in. */
   when?: DayTime
+  /** The moon is to cover the sun. It takes its own time (game/weather/eclipse.ts), whatever else changes. */
+  eclipse = false
+  /** Seconds the moon takes for one way; undefined = ECLIPSE_SECONDS. */
+  eclipseSeconds?: number
+  /** Whether it goes there at once; undefined = as the flight does: only before take-off and after a restart. */
+  eclipseAtOnce?: boolean
+  readonly moon = new MoonPassage()
   /** Single values on top of the preset, for the Studio's Weather page. */
   tuning?: WeatherTuning
   /** The Studio's edits of the water on the glass, and the water it wants to see. */
@@ -221,7 +229,8 @@ export class FlightWeather {
     for (const following of this.followers) this.bake(following, until)
     const dt = Math.max(0, clock - this.last)
     this.last = clock
-    const { map, sky, layer } = this, look = tunedLook(this.tuning)
+    const { map, sky, layer, moon } = this, look = tunedLook(this.tuning)
+    moon.step(this.eclipse, dt, this.eclipseAtOnce ?? !underWay, this.eclipseSeconds)
     this.now = this.system.sample(clock - this.start)
     if (this.change) {
       const t = (clock - this.change.at) / CHANGE_SECONDS
@@ -231,11 +240,11 @@ export class FlightWeather {
     const preset = tunedWeather(this.now, this.tuning)
     const weather: WeatherState = { ...preset, base: Math.max(map.floor + 350, map.cloudBase(preset.base)) }
     const height = camera.position.y
-    sky.update(weather, look, this.sun, height / 1000)
+    sky.update(weather, look, this.sun, height / 1000, moon.sunlit)
     this.speed += (velocity.length() - this.speed) * Math.min(1, dt * 1.5)
 
     layer.update({
-      weather, look, light: sky, toSun: this.sun, wind: windToward, clock, dt, reset, camera, velocity,
+      weather, look, light: sky, toSun: this.sun, wind: windToward, clock, dt, reset, camera, velocity, moon,
       quality: graphics.clouds, flakes: graphics.rain, aurora: this.aurora, reducedMotion,
     })
     const cloudy = layer.active, inside = smoothstep(layer.inCloud, .02, .4)
@@ -316,11 +325,12 @@ export class FlightWeather {
     }
     else this.glass.dry()
 
-    const uv = this.lens.sunUV.value.copy(this.sun).transformDirection(camera.matrixWorldInverse)
+    // An eclipsed sun flares from the middle of its crescent.
+    const uv = layer.crescent(this.lens.sunUV.value).transformDirection(camera.matrixWorldInverse)
     // Full strength inside 3°, gone by 12°. Also reject off-screen suns at high zoom.
     const alignment = smoothstep(-uv.z, .97815, .99863)
     // What a closed deck lets through is glow, not a disc.
-    const shine = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12)
+    const shine = Math.max(0, (sky.sunlightHere - .06) / .94) * smoothstep(this.sun.y, -.02, .12) * moon.sunlit ** .3
     this.lens.lensGhosts.value = graphics.lensFlare === 'high'
     if (graphics.lensFlare !== 'off' && alignment > 0 && shine > 0) {
       uv.applyMatrix4(camera.projectionMatrix).multiplyScalar(.5).addScalar(.5)

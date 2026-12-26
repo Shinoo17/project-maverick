@@ -17,12 +17,18 @@ export const moonDirection = vec(-.305, .295, -1).normalize()
 const clearSun = vec(1.21, 1.052, .89)
 const clearHorizon = vec(.502, .727, 1.06)
 const lowestKey = Math.sin(MathUtils.degToRad(7))
+/** What a covered sun leaves of the sky's light. Really far less, but a pilot's eyes adapt. */
+const ECLIPSED_SKY = .13
+/** And of its own: the corona. Never 0, for the sun's disc is drawn from it. */
+const CORONA_LIGHT = .035
 
 export class SkyLight {
   /** 0 at night, 1 by day. */
   day = 1
   /** Radiance of the sun as clouds and haze take it, of the zenith and of the horizon. */
   readonly sun = vec()
+  /** The same of what an eclipse leaves uncovered: as bright as ever, only smaller. */
+  readonly disc = vec()
   readonly zenith = vec()
   readonly horizon = vec()
 
@@ -44,8 +50,11 @@ export class SkyLight {
   /** Wet ground is darker. The weather's own gloom is in the tints. */
   light = 1
 
-  /** `altitude`: the eye's height in km on the weather's own scale (a map may move its cloud base). */
-  update(w: Readonly<WeatherState>, look: Readonly<SkyLook>, toSun: Vector3, altitude: number) {
+  /**
+  `altitude`: the eye's height in km on the weather's own scale (a map may move its cloud base).
+  `sunlit`: share of the sun's disc that an eclipse leaves uncovered.
+  */
+  update(w: Readonly<WeatherState>, look: Readonly<SkyLook>, toSun: Vector3, altitude: number, sunlit = 1) {
     const elevation = MathUtils.radToDeg(Math.asin(MathUtils.clamp(toSun.y, -1, 1)))
     const day = this.day = smoothstep(elevation, -9, 6)
     const gold = smoothstep(elevation, -10, 0) * (1 - smoothstep(elevation, 0, 36))
@@ -68,6 +77,14 @@ export class SkyLight {
     zenith.lerp(vec(.39, .25, .135).multiplyScalar(.055 + day), desert * .94)
     sun.multiply(vec(1 + .04 * desert, 1 - .42 * desert, 1 - .76 * desert)).multiplyScalar(1 - .34 * desert)
 
+    // The moon covers the sun. The eye makes up for much of what is lost, so the sky goes down slower than
+    // the sun until its last sliver goes. After sunset there is nothing left to cover.
+    this.disc.copy(sun)
+    const left = lerp(1, ECLIPSED_SKY + (1 - ECLIPSED_SKY) * sunlit ** .75, day)
+    sun.multiplyScalar(CORONA_LIGHT + (1 - CORONA_LIGHT) * sunlit)
+    zenith.multiplyScalar(left); horizon.multiplyScalar(left)
+    this.day = day * left
+
     const rain = Math.min(1, falling.rain / .6)
     const blown = Math.max(falling.snow, falling.dust)
     this.cover = Math.max(closedSky(w), .75 * blown)
@@ -81,11 +98,14 @@ export class SkyLight {
     const moon = 1 - smoothstep(elevation, -9, -3)
     this.sunTint.copy(sun).divide(clearSun).addScaledVector(vec(.10, .14, .22), moon)
     // Shadows take the colour of the horizon: blue by day, orange with a low sun, slate under a storm.
-    this.skyTint.copy(horizon).divide(clearHorizon).multiplyScalar(.95).addScalar(.05).addScaledVector(vec(.09, .108, .15), 1 - day)
+    this.skyTint.copy(horizon).divide(clearHorizon).multiplyScalar(.95).addScalar(.05 * left).addScaledVector(vec(.09, .108, .15), 1 - this.day)
       .multiplyScalar(look.ambient * .01)
     this.airTint.copy(this.skyTint).multiplyScalar(.45).addScaledVector(this.sunTint, .55 * this.sunlightHere)
       // Under a deck the light comes from everywhere, so white things stay fairly bright.
       .addScaledVector(this.skyTint, .28 * (1 - this.sunlightHere))
+    // All around, past the edge of the moon's shadow, it is still day: a sunset on every side. It colours
+    // the horizon and the haze, and comes after the tints, for it hardly lights the ground.
+    horizon.addScaledVector(vec(.115, .052, .024), day * (1 - sunlit) ** 6 * (1 - weather) ** 2)
     this.key.copy(elevation < -4 ? moonDirection : toSun)
     if (this.key.y < lowestKey) {
       const flat = Math.sqrt((1 - lowestKey * lowestKey) / Math.max(1e-6, this.key.x ** 2 + this.key.z ** 2))

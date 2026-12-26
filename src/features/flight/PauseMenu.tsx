@@ -28,8 +28,9 @@ import { flightMaps, type MapDefinition } from '../../content/maps'
 import { difficulties } from '../../content/pve/modes'
 import { botDifficulties, botLoadouts, type BotDifficulty, type BotLoadout } from '../../game/bot/botSetup'
 import { dronePaths } from '../../game/playground/dronePath'
-import { clockText, dayPresets, halfDay, hourOf, timePresets, type DayTime } from '../../game/weather/daytime'
+import { clockText, dayPresets, halfDay, hourOf, sunAt, timePresets, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS } from '../../game/weather/transition'
+import { ECLIPSE_SECONDS } from '../../game/weather/eclipse'
 import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem'
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { regenKinds, regenRules, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
@@ -65,6 +66,8 @@ interface Props {
   onWeather: (value: WeatherChoice) => void
   when: DayTime
   onWhen: (value: DayTime) => void
+  eclipse: boolean
+  onEclipse: (value: boolean) => void
   /** The ring course (null for none); offered only where the map has courses. */
   course: CourseLevel | null
   onCourse: (value: CourseLevel | null) => void
@@ -158,6 +161,9 @@ export function PauseMenu(props: Props) {
             ...weatherKinds.map(value => ({ value, name: t(`weather_${value}`) })),
             { value: 'clearing', name: t('weather_clearing') },
           ]} />
+          <BriefingToggles label={t('skyEvent')} onChange={(_, on) => props.onEclipse(on)}
+            hint={props.eclipse && sunAt(props.when).elevation < 0 ? t('eclipseNight') : undefined}
+            options={[{ value: 'eclipse', name: t('eclipse'), detail: t('eclipseDetail', { seconds: ECLIPSE_SECONDS }), on: props.eclipse }]} />
         </>}
         {panel === 'course' && <BriefingChoice label={t('courseTitle')} hideLabel stacked value={props.course ?? 'off'} onChange={value => props.onCourse(value === 'off' ? null : value as CourseLevel)}
           hint={props.course ? t(`courseHint_${props.course}`) : t('courseHint')}
@@ -198,7 +204,7 @@ export function PauseMenu(props: Props) {
     {!props.match && <div className="pause-strip" role="group" aria-label={t('pauseSetup')} style={{ '--cells': 6 + Number(props.courseAvailable) } as CSSProperties}>
       <StripCell label={t('pauseAircraft')} value={flown?.designation ?? props.aircraftId} sub={flown?.name} open={panel === 'aircraft'} disabled={!ready} onClick={() => toggle('aircraft')} />
       <StripCell label={t('pauseMap')} value={map.name[locale]} sub={map.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined} swatch={mapSwatch(map)} open={panel === 'map'} disabled={!ready} onClick={() => toggle('map')} />
-      <StripCell label={t('weather')} value={t(`weather_${props.weather}`)} sub={`${t(`time_${props.when.time}`)} · ${t(`day_${props.when.day}`)}`} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />
+      <StripCell label={t('weather')} value={t(`weather_${props.weather}`)} sub={`${t(`time_${props.when.time}`)} · ${t(props.eclipse ? 'eclipse' : `day_${props.when.day}`)}`} open={panel === 'weather'} disabled={!ready} onClick={() => toggle('weather')} />
       {props.courseAvailable && <StripCell label={t('courseTitle')} value={props.course ? t(`course_${props.course}`) : t('drone_off')} sub={props.course ? t('courseDetail', { count: courses[props.course].length, radius: courses[props.course][0].radius }) : t('courseOffDetail')} open={panel === 'course'} disabled={!ready} onClick={() => toggle('course')} />}
       <StripCell label={t('pauseOpponent')} value={opponent.value} sub={opponent.sub} open={panel === 'opponent'} disabled={!ready} onClick={() => toggle('opponent')} />
       <StripCell label={t('statusTitle')} value={t(status.immortal ? 'statusImmortal' : 'statusNormal')} sub={statusNotes || undefined} open={panel === 'status'} disabled={!ready} onClick={() => toggle('status')} />

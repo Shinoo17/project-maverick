@@ -512,6 +512,7 @@ export const th: Translation = {
   weather_clear: "ฟ้าใส", "weather_partly-cloudy": "มีเมฆบางส่วน", weather_overcast: "เมฆครึ้ม", "weather_pre-rain": "ฝนกำลังมา", "weather_light-rain": "ฝนตกเบา", weather_rain: "ฝนตก", "weather_heavy-rain": "ฝนตกหนัก",
   weather_thunderstorm: "พายุฝนฟ้าคะนอง", "weather_post-rain": "ฟ้าหลังฝน", weather_fog: "หมอกหนา", weather_snow: "หิมะตก", weather_blizzard: "พายุหิมะ", weather_sandstorm: "พายุทราย",
   dayOfYear: "วัน", day_summer: "กลางฤดูร้อน", day_equinox: "กลางวันเท่ากลางคืน", day_winter: "กลางฤดูหนาว", dayLength: "กลางวัน {{hours}} ชม.",
+  skyEvent: "ปรากฏการณ์บนฟ้า", eclipse: "สุริยุปราคา", eclipseDetail: "ดวงจันทร์เลื่อนมาบังใน {{seconds}} วินาที และเลื่อนออกใน {{seconds}} วินาที", eclipseNight: "ดวงอาทิตย์ตกแล้ว เลือกเวลากลางวันเพื่อดูสุริยุปราคา",
   timeOfDay: "เวลา", time_dawn: "รุ่งเช้า", time_morning: "สาย", time_noon: "เที่ยง", time_afternoon: "บ่าย", time_sunset: "พระอาทิตย์ตก", time_dusk: "พลบค่ำ", time_night: "กลางคืน", time_aurora: "แสงเหนือ",
   settingsClouds: "เมฆและหมอก", settingsCloudsDetail: "เมฆแบบปริมาตรที่บินทะลุได้ แนวหมอก และเงาเมฆบนพื้น ปิด = วาดเมฆเป็นแผ่นเรียบกับหมอกจางธรรมดา เป็นหนึ่งในตัวเลือกที่กิน GPU มากที่สุด",
   weather_map: "ตามแผนที่", weather_clearing: "ฝนแล้วแดด", weatherClearingDetail: "ฝนตก 20 วินาที แล้วฟ้าค่อย ๆ เปิดใน 10 วินาที",

@@ -43,6 +43,10 @@ Game sounds in `public/assets/audio/` are trimmed, looped and levelled by `scrip
 - Pixabay (https://pixabay.com): jet, afterburner, wind, sonic boom, fly-by, gun, missile and lock-warning sounds, under the Pixabay Content License (https://pixabay.com/service/license-summary/). Attribution is not required.
 - Sonniss GDC 2026 Game Audio Bundle (https://sonniss.com/gameaudiogdc): explosions, the metal hit and the flare thunks, by Epic Stock Media, Federico Soler, The Noisery and Ivo Vicic, under the bundle's royalty-free licence (`sound-source/select_sound/License - GDC Game Audio.pdf`). Attribution is not required.
 
+# Moon texture
+
+The moon in the sky uses the 2K moon map by Solar System Scope (https://www.solarsystemscope.com/textures/), based on NASA elevation and imagery data and licensed under Creative Commons Attribution 4.0 International (https://creativecommons.org/licenses/by/4.0/). The original is kept in `scripts/sky/2k_moon.jpg`. `scripts/sky/moon.py` changes it: `public/assets/sky/moon.webp` shows the near side as a disc, made smaller and with more contrast.
+
 # Ocean waves
 
 The wave simulation and surface rendering in `src/render/water/` are adapted from the supplied `example/ultra-water` project.

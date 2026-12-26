@@ -86,6 +86,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   const [mapId, setMapId] = useState(() => match ? settings.pveSetup.mapId : defaultFlightMapId)
   const [weather, setWeather] = useState<WeatherChoice>('map')
   const [when, setWhen] = useState<DayTime>(() => mapDayTime(mapId))
+  const [eclipse, setEclipse] = useState(false)
   const own = mapDayTime(mapId), ownLight = own.day === when.day && own.time === when.time
   const mapWeather = weatherForFlight({ mapId })
   const forecast = weather === 'map' ? mapWeather : weather === 'clearing' ? clearing : weather
@@ -205,7 +206,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
     if (id === mapId) return
     // A course belongs to its map: another map without courses drops it.
     if (!getMap(id).world?.courses) { session.course = null; setCourse(null) }
-    rebuild(); setWeather('map'); setWhen(mapDayTime(id)); setMapId(id)
+    rebuild(); setWeather('map'); setWhen(mapDayTime(id)); setEclipse(false); setMapId(id)
   }
   /** Sets the ring course and restarts the flight. */
   function chooseCourse(level: CourseLevel | null) {
@@ -263,7 +264,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
   return <main className="flight-root" data-settings={inSettings || inVapor || undefined} data-grey={grey > 0 || undefined} style={{ '--ui-scale': uiScale, '--zone-grey': grey } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t('flightTitle')}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
-        <FlightScene weather={forecast} when={ownLight ? undefined : when} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
+        <FlightScene weather={forecast} when={ownLight ? undefined : when} eclipse={eclipse} indicators={indicators} aircraftId={aircraftId} mapId={mapId} flightCore={flightCore} session={session} running={running} targetDrone={!match && targetDrone !== null} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={onDown} />
       </Suspense></SceneBoundary>}
     </div>
     <div className="flight-hud" data-water={waterShot && !telemetry?.alive || undefined}>
@@ -306,7 +307,7 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
         onRestart={() => resetFlight()} onSettings={() => setView('settings')} leaveHref={match ? routes.pve : routes[flightReturnRoute()]} onLeave={pause}
         match={match ? { line: `${getPveMode(match.gameMode).name[locale]} · ${teamLine(match)} · ${[...new Set(enemyIds)].map(id => getAircraft(id).designation).join(' + ')} · ${t(`botLevel_${match.roster[1].difficulty ?? 'normal'}`)}` } : undefined}
         aircraftId={aircraftId} onAircraft={chooseAircraft} mapId={mapId} onMap={chooseMap}
-        weather={weather === 'map' && typeof mapWeather === 'string' ? mapWeather : weather} onWeather={setWeather} when={when} onWhen={setWhen}
+        weather={weather === 'map' && typeof mapWeather === 'string' ? mapWeather : weather} onWeather={setWeather} when={when} onWhen={setWhen} eclipse={eclipse} onEclipse={setEclipse}
         course={course} onCourse={chooseCourse} courseAvailable={!!getMap(mapId).world?.courses}
         drone={drone} onDrone={value => chooseOpponent(value, value === 'off' ? bot : 'off', loadout)}
         bot={bot} onBot={value => chooseOpponent(value === 'off' ? drone : 'off', value, loadout)}

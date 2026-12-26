@@ -6,6 +6,11 @@ or the moon at night), and the sheet's names for the frame come from the flight.
 patches, not fibres, and storm clouds are entered with short steps: both used to show as stripes.
 */
 
+import { MOON_RADIUS } from '../../../game/weather/eclipse'
+
+/** Of the sun's disc in the sky, radians: about twice the real one. */
+export const SUN_RADIUS = .01095
+
 /** Every uniform the passes share, and the functions they all use. */
 export const cloudBase = /* glsl */ `
 precision highp float;
@@ -44,8 +49,48 @@ vec3 air(vec3 rd){
 }
 `
 
-/** The sky without clouds: air, sun, stars, moon and aurora. */
+/** The sky without clouds: air, sun, stars, moon, eclipse and aurora. */
 export const skyShader = /* glsl */ `
+// The moon's near side as a disc (scripts/sky/moon.py). X and Y: right and up around the moon and the sun.
+uniform sampler2D moonMap;
+uniform vec3 moonX,moonY,sunX,sunY,sunDisc;
+// Middle of the moon from the middle of the sun (radians), share of the sun that shows, moon in sight 0-1.
+uniform vec4 eclipse;
+// One pixel, radians.
+uniform float pixel;
+const float SUN=${SUN_RADIUS},MOON=${(SUN_RADIUS * MOON_RADIUS).toFixed(7)};
+// The sun with the moon in front of it. 'glow' is the light of the air around the sun, 'hide' what the moon covers.
+// 'near': 1 around the sun, 0 where this ends.
+vec3 eclipsedSun(vec2 q,float near,vec3 glow,out float hide){
+ vec2 m=q-eclipse.xy;
+ float r=length(m),edge=max(.75*pixel,.00012);
+ hide=(1.-smoothstep(MOON-edge,MOON+edge,r))*eclipse.w;
+ // Air glows in front of the moon too, and drowns the crescent. Then nobody would see the moon come.
+ vec3 col=glow*(1.-.93*hide)*(1.-.55*eclipse.w*near);
+ float cover=1.-eclipse.z,total=smoothstep(.955,1.,cover)*eclipse.w*near;
+ if(total>0.){
+  float s=length(q)/SUN;
+  vec2 a=q/max(length(q),1.e-6);
+  // Long streamers near the sun's equator, short plumes at its poles.
+  float streams=.5+.9*sq(noise(a*2.3+7.))+.5*noise(a*9.+3.)*noise(a*21.);
+  float reach=mix(2.9,1.9,sq(a.x*.94+a.y*.34));
+  float corona=1.15*exp(-(s-1.)*4.2)+.62*streams*pow(max(s,1.),-reach-.8)+.09*pow(max(s,1.),-1.25);
+  col+=vec3(.93,.97,1.06)*corona*total*(1.-hide);
+  // The chromosphere: a thin red rim with a few flames.
+  float flame=smoothstep(.62,.9,noise(a*5.2+11.));
+  col+=vec3(1.,.17,.25)*(.8+2.4*flame)*exp(-max(0.,s-1.)*mix(34.,13.,flame))*total*(1.-hide);
+  // Light from the Earth on the dark side.
+  vec2 face=m/MOON;
+  col+=texture(moonMap,face*.5+.5).rgb*vec3(.62,.8,1.)*.02*total*hide;
+ }
+ // The last and the first sliver outshine everything: the diamond ring.
+ float bead=smoothstep(0.,.0025,eclipse.z)*(1.-smoothstep(.012,.075,eclipse.z))*eclipse.w*near;
+ if(bead>0.){
+  float d=length(q+normalize(eclipse.xy+1.e-7)*SUN*.99)/SUN;
+  col+=vec3(1.,.96,.9)*bead*(1.-.6*hide)*(9.*exp(-d*d*16.)+.95*exp(-d*1.9)+.12*exp(-d*.5));
+ }
+ return col;
+}
 vec3 arcSky(vec3 d){
  if(arcPower<=.001||d.y<=0.)return vec3(0.);
  vec3 local=transpose(axis)*d;
@@ -75,19 +120,24 @@ vec3 atmosphere(vec3 rd){
  vec3 sky=zen*(.8+.28*rayleigh)*(.6+1.85*(1.-tr));
  sky=mix(sky,hzn,sat(pow(1.-h,4.3)*.93+max(0.,-rd.y)*3.));
  float glow=(.011*mie(mu,.77)+.0016*mie(mu,.94)+.00009*mie(mu,.988))*scatter;
- sky+=sunRGB*(glow+smoothstep(.99994,.999967,mu)*12.)*(1.-.89*storm*(1.-smoothstep(base,base+thick,eye.y)));
+ float hide=0.;
+ vec3 shine=sunRGB*glow;
+ if(eclipse.w>0.&&mu>.9)shine=eclipsedSun(vec2(dot(rd,sunX),dot(rd,sunY)),smoothstep(.9,.985,mu),shine,hide);
+ sky+=(shine+sunDisc*smoothstep(.99994,.999967,mu)*12.*(1.-hide))*(1.-.89*storm*(1.-smoothstep(base,base+thick,eye.y)));
  if(rd.y>0.){
   vec3 glowArc=arcSky(rd);
   if(daylight<.62){
    vec2 st=rd.xz/(rd.y+1.);
-   float night=(1.-smoothstep(0.,.62,daylight))*smoothstep(.035,.23,rd.y);
+   float night=(1.-smoothstep(0.,.62,daylight))*smoothstep(.035,.23,rd.y)*(1.-hide);
    float stars=starLayer(st,185.,.954)*.82+starLayer(st+6.2,346.,.959)*.32;
    float moonDot=dot(rd,moonDir);
    float halo=exp(-max(0.,1.-moonDot)*54.)*.073+exp(-max(0.,1.-moonDot)*620.)*.24;
    float disk=smoothstep(.99989,.999918,moonDot);
-   float craters=.82+.31*noise(rd.xy*145.)+.19*noise(rd.xy*490.);
-   sky+=night*(vec3(.51,.71,1.)*halo+vec3(.96,.99,1.)*disk*craters*1.21);
-   sky+=night*vec3(.82,.91,1.)*stars/(1.+glowArc.g*1.6);
+   vec3 face=disk>0.?texture(moonMap,vec2(dot(rd,moonX),dot(rd,moonY))/.0149*.5+.5).rgb:vec3(0.);
+   // There is one moon: while it covers the sun, it is not here.
+   sky+=night*(1.-eclipse.w)*(vec3(.51,.71,1.)*halo+vec3(.96,.99,1.)*disk*face*2.1);
+   // They wait for the last light of an eclipse.
+   sky+=night*(1.-eclipse.w*smoothstep(0.,.12,eclipse.z))*vec3(.82,.91,1.)*stars/(1.+glowArc.g*1.6);
   }
   sky+=glowArc;
  }

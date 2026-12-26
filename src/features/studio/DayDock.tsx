@@ -5,8 +5,9 @@ are in the menu under the clock.
 */
 import { useMemo, type CSSProperties } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Sparkles } from 'lucide-react'
+import { Eclipse, Sparkles } from 'lucide-react'
 import { clockText, dayPresets, hourOf, timeNear, timePresets, type TimePreset } from '../../game/weather/daytime'
+import { ECLIPSE_SECONDS } from '../../game/weather/eclipse'
 import { weatherPresets } from '../../game/weather/presets'
 import { tunedLook, tunedWeather } from '../../game/weather/tuning'
 import { Segments, useStudioText } from './controls'
@@ -20,7 +21,7 @@ const heightOf = (elevation: number) => 62 - elevation / 90 * 52
 
 export function DayDock({ studio }: { studio: Studio }) {
   const t = useStudioText(), { t: game } = useTranslation()
-  const { when, chooseWhen, kind, tuning } = studio, hour = hourOf(when), aurora = when.time === 'aurora'
+  const { when, chooseWhen, eclipse, setEclipse, kind, tuning } = studio, hour = hourOf(when), aurora = when.time === 'aurora'
   const strip = useMemo(() => dayStrip(when.day, tunedWeather(weatherPresets[kind], tuning), tunedLook(tuning)), [when.day, kind, tuning])
   const track = useMemo(() => ({
     sky: `linear-gradient(90deg, ${strip.colours.join(',')})`,
@@ -48,6 +49,7 @@ export function DayDock({ studio }: { studio: Studio }) {
     <div className="st-season">
       <Segments label={t('Time of year', 'ฤดู')} value={when.day} onChange={day => chooseWhen({ ...when, day })} options={dayPresets.map(day => ({ value: day, name: { summer: t('Summer', 'ฤดูร้อน'), equinox: t('Equinox', 'วิษุวัต'), winter: t('Winter', 'ฤดูหนาว') }[day] }))} />
       <button type="button" className="st-chip" aria-pressed={aurora} title={t('Seen only in the dark', 'เห็นเฉพาะตอนมืด')} onClick={() => chooseWhen({ day: when.day, time: aurora ? near : 'aurora', ...(aurora || elevation < -6 ? { hour } : {}) })}><Sparkles size={15} aria-hidden="true" />{t('Aurora', 'แสงเหนือ')}</button>
+      <button type="button" className="st-chip" aria-pressed={eclipse} title={t(`The moon takes ${ECLIPSE_SECONDS} s to cover the sun`, `ดวงจันทร์ใช้เวลา ${ECLIPSE_SECONDS} วินาทีเพื่อบังดวงอาทิตย์`)} onClick={() => setEclipse(!eclipse)}><Eclipse size={15} aria-hidden="true" />{t('Eclipse', 'สุริยุปราคา')}</button>
     </div>
   </section>
 }

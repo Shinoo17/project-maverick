@@ -511,6 +511,7 @@ export const en = {
   weather_clear: "Clear", "weather_partly-cloudy": "Partly cloudy", weather_overcast: "Overcast", "weather_pre-rain": "Before rain", "weather_light-rain": "Light rain", weather_rain: "Rain", "weather_heavy-rain": "Heavy rain",
   weather_thunderstorm: "Thunderstorm", "weather_post-rain": "After rain", weather_fog: "Fog", weather_snow: "Snow", weather_blizzard: "Blizzard", weather_sandstorm: "Sandstorm",
   dayOfYear: "Day", day_summer: "Midsummer", day_equinox: "Equinox", day_winter: "Midwinter", dayLength: "{{hours}} h of daylight",
+  skyEvent: "In the sky", eclipse: "Solar eclipse", eclipseDetail: "The moon takes {{seconds}} s to cover the sun, and {{seconds}} s to leave", eclipseNight: "The sun is down. Pick a time of day to see the eclipse.",
   timeOfDay: "Time", time_dawn: "Dawn", time_morning: "Morning", time_noon: "Noon", time_afternoon: "Afternoon", time_sunset: "Sunset", time_dusk: "Dusk", time_night: "Night", time_aurora: "Aurora",
   settingsClouds: "Clouds and fog", settingsCloudsDetail: "Volumetric clouds you can fly through, fog banks and cloud shadows. Off draws a flat cloud sheet and plain haze. One of the heaviest options for the GPU.",
   weather_map: "Map forecast", weather_clearing: "Clearing", weatherClearingDetail: "20 s of rain, then 10 s to clear",
