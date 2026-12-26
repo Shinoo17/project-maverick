@@ -5,7 +5,8 @@ import { firstOperation } from '../src/content/campaign/firstOperation'
 import { weatherPresets, WeatherSystem, type WeatherConfig } from '../src/game/weather/WeatherSystem'
 import { CHANGE_SECONDS } from '../src/game/weather/transition'
 import { FlightWeather, SUN_POSITION } from '../src/render/weather/FlightWeather'
-import { glassSize, KT_TO_MS, rainParameters } from '../src/render/weather/rainConfig'
+import { defaultGlassLook, glassOptions, waterOf } from '../src/render/weather/glassWater'
+import { glassSize, KT_TO_MS } from '../src/render/weather/rainConfig'
 import { RaindropSim } from '../src/render/weather/rainny/RaindropSim.js'
 import { defaultGraphicsSettings, graphicsPreset, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
 import { flatRangeAtmosphere } from '../src/render/vapor/atmosphere'
@@ -326,21 +327,6 @@ describe('flight weather', () => {
 })
 
 describe('rainny reference', () => {
-  it('keeps the demo intensity, rain and storm presets, and dries when the rain stops', () => {
-    const rain = rainParameters(1, 0, 300 * KT_TO_MS)
-    const storm = rainParameters(1, 1, 300 * KT_TO_MS)
-    expect(rain.streaks).toBe(2268)
-    expect(storm.streaks).toBe(rain.streaks)
-    expect(rain.options).toMatchObject({ flowCenter: [.5, .5], flowSpread: .55, rainIntensity: .6,
-      minR: 20, maxR: 51, rainChance: .42, rainLimit: 7, dropletsRate: 60, trailScaleRange: [.25, .35] })
-    expect(storm.options).toMatchObject({ maxR: 56, rainChance: .48, rainLimit: 7, dropletsRate: 96, trailScaleRange: [.25, .4] })
-    expect(rain.wetTarget).toBeCloseTo(.7 * .84 / 1.5)
-    expect(storm.wetTarget).toBeCloseTo(.84 / 1.5)
-    expect(rainParameters(0, 0, 300 * KT_TO_MS)).toMatchObject({
-      options: { raining: false, rainChance: 0, dropletsRate: 0, evaporation: .12 }, streaks: 0, wetTarget: 0,
-    })
-  })
-
   it('keeps the reference spawn density on large and high-DPI screens', () => {
     expect(glassSize(1280, 800, 1)).toEqual({ width: 1280, height: 800, scale: 1 })
     for (const [w, h, pixelRatio] of [[1280, 800, 2], [1920, 1080, 1], [3840, 2160, 1.5], [3840, 2160, .6]]) {
@@ -354,7 +340,7 @@ describe('rainny reference', () => {
     // Exercise the real field without the canvas and sprite initialisation.
     class FieldOnly extends RaindropSim { init() {} }
     const sprite = {} as HTMLImageElement
-    const sim = new FieldOnly(1280, 720, 1, sprite, sprite, rainParameters(1, 0, 300 * KT_TO_MS).options)
+    const sim = new FieldOnly(1280, 720, 1, sprite, sprite, glassOptions(waterOf('rain', 1), defaultGlassLook, 300 * KT_TO_MS, 0).options)
     for (const dx of [-320, 320]) for (const dy of [-180, 180]) {
       const [fx, fy] = sim.field(640 + dx, 360 + dy, 1)
       expect(fx * dx).toBeGreaterThan(0)

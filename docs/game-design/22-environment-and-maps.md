@@ -43,16 +43,17 @@
 
 - **วัน** 3 แบบ: กลางฤดูร้อน กลางวันเท่ากลางคืน กลางฤดูหนาว
 - **เวลา** 8 แบบ: รุ่งเช้า สาย เที่ยง บ่าย พระอาทิตย์ตก พลบค่ำ กลางคืน แสงเหนือ
-- **สภาพอากาศ** 12 แบบ: `clear`, `partly-cloudy`, `overcast`, `pre-rain`, `rain`, `heavy-rain`, `thunderstorm`, `post-rain`, `fog`, `snow`, `blizzard`, `sandstorm` และ "ฝนแล้วแดด" ซึ่งเปลี่ยนตามเวลา
+- **สภาพอากาศ** 13 แบบ: `clear`, `partly-cloudy`, `overcast`, `pre-rain`, `light-rain`, `rain`, `heavy-rain`, `thunderstorm`, `post-rain`, `fog`, `snow`, `blizzard`, `sandstorm` และ "ฝนแล้วแดด" ซึ่งเปลี่ยนตามเวลา
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| [presets.ts](../../src/game/weather/presets.ts) | ค่าของอากาศทั้ง 12 แบบ ตัวเลขมาจาก `example/Strata-Weather.html` |
+| [presets.ts](../../src/game/weather/presets.ts) | ค่าของอากาศทั้ง 13 แบบ ตัวเลขมาจาก `example/Strata-Weather.html` ยกเว้น `light-rain` ที่เพิ่มเอง |
 | [WeatherSystem.ts](../../src/game/weather/WeatherSystem.ts) | ค่าอากาศ ณ เวลาจำลองหนึ่ง รับชื่อเดียวหรือลำดับเวลา |
 | [daytime.ts](../../src/game/weather/daytime.ts) | วันและเวลา → ตำแหน่งดวงอาทิตย์ |
 | [transition.ts](../../src/game/weather/transition.ts) | ค่าระหว่างทางเมื่อผู้เล่นเปลี่ยนอากาศหรือเวลา |
 | [sky.ts](../../src/render/weather/sky.ts) | สีท้องฟ้าและแสงที่ตกถึงพื้น |
 | [grade.ts](../../src/render/weather/grade.ts) | โทนภาพสุดท้าย: tone curve, contrast และขอบภาพที่เข้มลง |
+| [glassWater.ts](../../src/render/weather/glassWater.ts) | น้ำบนกระจก: ค่ากลางที่เกมและ Studio ใช้ร่วมกัน |
 | [mapAir.ts](../../src/render/weather/mapAir.ts) | ความสูงฐานเมฆ หมอก และแสงเดิมของแต่ละแผนที่ |
 | [clouds/](../../src/render/weather/clouds/) | เมฆ เงาเมฆ หมอก หิมะ ทราย สายฟ้า แสงเหนือ เริ่มอ่านที่ `WeatherLayer.ts` |
 | [FlightWeather.ts](../../src/render/weather/FlightWeather.ts) | รวมทุกอย่างให้ฉาก น้ำ ฝน และเลนส์ใช้ค่าเดียวกัน |
@@ -63,7 +64,13 @@
 const clearing = { initial: 'rain', changes: [{ at: 20, to: 'partly-cloudy', duration: 10 }] } as const
 ```
 
-บนแผนที่ระดับน้ำทะเล ฐานเมฆอยู่ที่ 1.1–1.8 กม. เมื่อกล้องอยู่ในเมฆ กระจกจะมีเม็ดน้ำละเอียดเกาะ และแห้งในราว 2 วินาทีหลังออกจากเมฆ (`cloudWater` ใน [rainConfig.ts](../../src/render/weather/rainConfig.ts)) ปิดได้ที่ "หยดน้ำบนจอ" เมฆมีผลต่อภาพเท่านั้น ไม่บังเรดาร์ มิสไซล์ หรือสายตาของบอท
+บนแผนที่ระดับน้ำทะเล ฐานเมฆอยู่ที่ 1.1–1.8 กม. เมื่อกล้องอยู่ในเมฆ กระจกจะมีเม็ดน้ำละเอียดเกาะ และแห้งในราว 2 วินาทีหลังออกจากเมฆ (แถว `cloudThin` และ `cloudThick` ใน [glassWater.ts](../../src/render/weather/glassWater.ts)) ปิดได้ที่ "หยดน้ำบนจอ" เมฆมีผลต่อภาพเท่านั้น ไม่บังเรดาร์ มิสไซล์ หรือสายตาของบอท
+
+### น้ำบนกระจก
+
+- **ปริมาณ** ไล่ตามค่า `rain` ของอากาศตั้งแต่หยดแรกถึง 100% ผ่าน 5 แถว: `drizzle` 10%, `light` 22%, `rain` 45%, `heavy` 75%, `downpour` 100% ค่าที่อยู่ระหว่างแถวผสมจากสองข้าง ฝนเบาเป็นเม็ดเล็กห่าง ๆ ฝนหนักเป็นหยดใหญ่ถี่ที่ไหลเป็นทาง เส้นฝนในอากาศใช้ช่วงเดียวกัน (`rainStreaks`) ส่วนแสงและทะเลยังแรงสุดตั้งแต่ 60%
+- **ลม** หยดบนกระจกเอียงตามลมเดียวกับเส้นฝนและคลื่น ความเร็วเครื่องกวาดหยดออกจากกลางจอ
+- **ปรับค่า** ใน Studio › สภาพอากาศ › น้ำบนกระจก ตั้งฝนหรือเมฆเองได้แม้ฟ้าใส มีชุดพุ่งผ่านเมฆที่เล่นซ้ำ ค่าที่แก้มีผลทั้ง Studio เท่านั้น กด "คัดลอกลง glassWater.ts" แล้ววางในไฟล์เพื่อให้เกมใช้
 
 ### การเปลี่ยนระหว่างบิน
 

@@ -405,6 +405,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
     atmosphere.tuning = session.weatherTuning
+    atmosphere.glassTuning = session.glassTuning
     // The time slider moves the sun through the same sky: clouds and wind go on.
     const skyNow = [atmosphere, weather, when]
     const cut = !!studio && (skyNow[0] !== studioSky.current[0] || !studio.gradualSky && (weather !== studioSky.current[1] || when !== studioSky.current[2] && when?.hour === undefined))
@@ -412,6 +413,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
       hit && water !== 'off' ? underwater.coverage : undefined)
+    if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
     if (state.islands || state.canyon || state.crimson || state.alps) {
       waves.uWaveAircraft.value.copy(pose.position)
       waves.uWaveAircraft.value.y -= waves.uWaterLevel.value

@@ -21,6 +21,7 @@ import type { WeatherKind } from '../../game/weather/presets'
 import type { WeatherTuning } from '../../game/weather/tuning'
 import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
+import type { GlassTuning } from '../../render/weather/glassWater'
 import type { CloudQuality } from '../../render/graphicsSettings'
 import { createStudioView, FASTEST, lookDirection, ORBIT_TOP, setOrbitPlane, SLOWEST, turnView, type StudioView } from '../../render/studio/studioView'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
@@ -60,6 +61,9 @@ export interface Studio {
   chooseKind: (kind: WeatherKind, tuning?: WeatherTuning) => void
   tuning: WeatherTuning
   tune: (tuning: WeatherTuning) => void
+  /** Edits of the water on the glass, and the water shown by hand (Weather, tab Glass). */
+  glass: GlassTuning
+  setGlass: (glass: GlassTuning) => void
   when: DayTime
   chooseWhen: (when: DayTime) => void
   gradual: boolean
@@ -120,6 +124,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const [aircraftId, setAircraftId] = useState(() => { const { aircraftId: last } = studioStore(); return playgroundAircraft.some(entry => entry.id === last) ? last! : playgroundAircraft[0].id })
   const mapKind = (id: string): WeatherKind => { const own = weatherForFlight({ mapId: id }); return typeof own === 'string' ? own : own.initial }
   const [kind, setKind] = useState<WeatherKind>(() => mapKind(mapId)), [tuning, setTuning] = useState<WeatherTuning>({})
+  const [glass, setGlass] = useState<GlassTuning>(() => studioStore().glass ?? {})
   const [when, setWhen] = useState<DayTime>(() => mapDayTime(mapId)), [gradual, setGradual] = useState(false)
   // The Studio is for looking at clouds: with them off in Settings it still draws them, unless they are switched off here.
   const [clouds, setClouds] = useState<CloudQuality>(saved.clouds === 'off' ? 'medium' : saved.clouds)
@@ -140,6 +145,9 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   useEffect(() => { session.camera = { ...camera }; session.cameraFov = cameraFov; session.graphics = graphics; session.reducedMotion = reducedMotion; session.invalidate?.() }, [session, camera, cameraFov, graphics, reducedMotion])
   useEffect(() => { view.gradualSky = gradual }, [view, gradual])
   useEffect(() => { session.weatherTuning = tuning; session.invalidate?.() }, [session, tuning])
+
+  // Water put on by hand belongs to the Weather page; the edited presets hold everywhere in the Studio.
+  useEffect(() => { session.glassTuning = system === 'weather' ? glass : { ...glass, show: undefined }; session.invalidate?.() }, [session, glass, system])
 
   const stop = useCallback(() => {
     session.running = false; session.runtime?.pause(); session.input.clear(); setFlown('still')
@@ -198,12 +206,13 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   }, [ready, view, mapId])
 
   const studio: Studio = {
-    session, view, mapId, kind, tuning, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, ready,
+    session, view, mapId, kind, tuning, glass, when, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, ready,
     fly: from => void fly(from),
     chooseMap: id => { if (id === mapId) return; rebuild(); setMapId(id); setKind(mapKind(id)); setTuning(({ look }) => look ? { look } : {}); setWhen(mapDayTime(id)); saveStudio({ mapId: id }) },
     chooseAircraft: id => { if (id === aircraftId) return; rebuild(); setAircraftId(id); saveStudio({ aircraftId: id }) },
     chooseKind: (next, patch) => { setKind(next); setTuning(last => patch ?? { ...last, weather: undefined }) },
     tune: setTuning,
+    setGlass: next => { setGlass(next); saveStudio({ glass: { presets: next.presets, look: next.look } }) },
     chooseWhen: next => { setWhen(next); setTuning(last => ({ ...last, sun: undefined })) },
     setStatus: next => { setStatus(next); session.playerStatus = next; session.runtime?.setPlayerStatus(next) },
     showAircraft: on => { setAircraftShown(on); view.showAircraft = on || view.camera !== 'free' },

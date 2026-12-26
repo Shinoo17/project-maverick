@@ -1,7 +1,7 @@
 /* Map and weather: the same choices on every page that uses the flight scene. The day and time are the dock's (DayDock.tsx). */
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudRain, CloudRainWind, CloudSnow, CloudSun, Rainbow, Sun, Wind } from 'lucide-react'
+import { Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudRain, CloudRainWind, CloudSnow, CloudSun, Cloudy, Rainbow, Sun, Wind } from 'lucide-react'
 import { maps } from '../../content/maps'
 import { cloudQualities } from '../../render/graphicsSettings'
 import { weatherKinds, type WeatherKind } from '../../game/weather/presets'
@@ -9,7 +9,7 @@ import { Pick, Readout, useStudioText } from './controls'
 import type { Studio } from './StudioFlight'
 
 export const weatherIcons: Record<WeatherKind, ReactNode> = {
-  clear: <Sun />, 'partly-cloudy': <CloudSun />, overcast: <Cloud />, 'pre-rain': <CloudDrizzle />, rain: <CloudRain />, 'heavy-rain': <CloudRainWind />,
+  clear: <Sun />, 'partly-cloudy': <CloudSun />, overcast: <Cloud />, 'pre-rain': <Cloudy />, 'light-rain': <CloudDrizzle />, rain: <CloudRain />, 'heavy-rain': <CloudRainWind />,
   thunderstorm: <CloudLightning />, 'post-rain': <Rainbow />, fog: <CloudFog />, snow: <CloudSnow />, blizzard: <CloudHail />, sandstorm: <Wind />,
 }
 

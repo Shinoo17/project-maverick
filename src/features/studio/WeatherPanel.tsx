@@ -4,10 +4,11 @@ src/game/weather/tuning.ts; the game itself only ever uses the presets. The time
 */
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUpRight, Cloud, CloudRain, CloudSun, Gauge, Sparkles, Sun, X, Zap } from 'lucide-react'
+import { ArrowUpRight, Cloud, CloudRain, CloudSun, Droplets, Gauge, Sparkles, Sun, X, Zap } from 'lucide-react'
 import { weatherKeys, weatherPresets, type WeatherKey } from '../../game/weather/presets'
 import { auroraPalettes, defaultLook, lookControls, weatherControls, type SkyLook } from '../../game/weather/tuning'
 import { CopyButton, Group, openTab, Pick, Segments, Slider, TabPanel, Toggle, useStudioText } from './controls'
+import { GlassTab } from './GlassTab'
 import { CloudQualityPick, FrameCost, MapPick, WeatherGrid } from './SceneParts'
 import { sunOf } from './sky'
 import { newId, saveStudio, studioStore } from './store'
@@ -80,6 +81,7 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
       <Group title={t('Fog', 'หมอก')}>{air('fog', 'bank', 'visibility', 'humidity')}</Group>
       <Group title={t('Wind', 'ลม')}>{air('wind', 'turb')}</Group>
     </> },
+    { id: 'glass', icon: <Droplets />, name: t('Glass', 'น้ำบนกระจก'), changed: !!studio.glass.show || !!Object.keys(studio.glass.presets ?? {}).length || !!Object.keys(studio.glass.look ?? {}).length, body: <GlassTab studio={studio} /> },
     { id: 'light', icon: <Sun />, name: t('Light', 'แสง'), changed: !!tuning.sun || changed('sunPower', 'ambient', 'scatter', 'godRays'), body: <>
       <Group>{sky('sunPower', 'ambient', 'scatter', 'godRays')}</Group>
       <Group title={t('Place the sun by hand', 'วางดวงอาทิตย์เอง')}>

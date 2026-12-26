@@ -16,7 +16,8 @@ import { WeatherLayer } from './clouds/WeatherLayer'
 import { lensUniforms } from './lens'
 import { mapLight, type MapLight } from './mapAir'
 import { RainGlass } from './RainGlass'
-import { cloudWater, rainParameters } from './rainConfig'
+import { followCloud, glassLook, glassOptions, mixWater, passing, sprayRain, waterOf, type GlassTuning } from './glassWater'
+import { rainStreaks } from './rainConfig'
 import { createRain } from './rain'
 import { SkyLight } from './sky'
 import { windToward } from './wind'
@@ -78,6 +79,12 @@ export class FlightWeather {
   when?: DayTime
   /** Single values on top of the preset, for the Studio's Weather page. */
   tuning?: WeatherTuning
+  /** The Studio's edits of the water on the glass, and the water it wants to see. */
+  glassTuning?: GlassTuning
+  /** What wets the glass now: rain and cloud, 0–1, and the water they make. Read by the Studio. */
+  readonly wetting = { rain: 0, cloud: 0, water: waterOf('rain', 0) }
+  /** The cloud of the Studio's repeated dash. */
+  private passMist = 0
   /** Cloud on the glass, 0–1: follows the cloud around the aircraft with a short lag. */
   mist = 0
   private system = new WeatherSystem()
@@ -230,13 +237,15 @@ export class FlightWeather {
       quality: graphics.clouds, flakes: graphics.rain, aurora: this.aurora, reducedMotion,
     })
     const cloudy = layer.active, inside = smoothstep(layer.inCloud, .02, .4)
-    this.mist += (inside - this.mist) * Math.min(1, dt * (inside > this.mist ? 1.6 : 1.1))
+    this.mist = followCloud(this.mist, inside, dt)
 
     // Rain and storm as the glass, the streaks and the sea know them. Dry above the clouds.
     const falling = precipitation(weather), wet = Math.min(1, falling.rain / .6)
     const storm = Math.min(wet, weather.storm)
     const under = 1 - smoothstep(height, weather.base, weather.base + .66 * weather.thick)
     const amount = wet * under, gust = storm * under
+    // The glass and the streaks follow the whole range; the light and the sea are at their worst from 60 %.
+    const shower = falling.rain * under
     this.air.humidity = flatRangeAtmosphere.humidity + .065 * sky.cover + .075 * (.58 * amount + .42 * gust)
 
     const flash = Math.min(1, layer.uniforms.spark.value / 2.4)
@@ -276,9 +285,8 @@ export class FlightWeather {
     const breeze = 1 + .3 * Math.sin(clock * .23) + .2 * Math.sin(clock * .71 + 2)
     this.crossWind += (this.waves.wind.across({ x: rightX, z: rightZ }) * breeze - this.crossWind) * Math.min(1, dt * 2)
     const streaks = this.rain
-    const frame = rainParameters(amount, amount > 0 ? gust / amount : 0, this.speed)
     const detail = graphics.rain === 'high' ? 1 : graphics.rain === 'low' ? .4 : 0
-    streaks.geometry.instanceCount = Math.floor(frame.streaks * detail * (reducedMotion ? .45 : 1))
+    streaks.geometry.instanceCount = Math.floor(rainStreaks(shower) * detail * (reducedMotion ? .45 : 1))
     streaks.visible = streaks.geometry.instanceCount > 0
     const uniforms = streaks.material.uniforms
     uniforms.uTravel.value += this.speed * dt
@@ -287,13 +295,22 @@ export class FlightWeather {
     uniforms.uVel.value.set(this.crossWind, -9, this.speed + .5)
     uniforms.uFlash.value = flash
     uniforms.uDaylight.value = .16 + .84 * sky.day
-    uniforms.uWeather.value = Math.pow(frame.weatherMix, .4)
-    if (graphics.screenDrops) {
-      const splashing = spray > amount && !this.glass.hasSurfaceWater && !coverage
-      // Cloud water shows until the rain is heavier than it.
-      const misty = cloudWater(this.mist, this.speed)
-      const water = splashing ? rainParameters(spray, 0, this.speed) : amount > .3 * this.mist ? frame : misty
-      this.glass.update(water.options, Math.max(water.wetTarget, misty.wetTarget), dt * (reducedMotion ? .35 : 1), flash, coverage, .1 + .9 * sky.day)
+    uniforms.uWeather.value = shower ** .25
+    const { glassTuning, wetting } = this, show = glassTuning?.show
+    if (show || graphics.screenDrops) {
+      if (show) {
+        this.passMist = show.pass === null ? 0 : followCloud(this.passMist, passing(clock - show.pass) ? show.cloud : 0, dt)
+        wetting.rain = show.rain
+        wetting.cloud = show.pass === null ? show.cloud : this.passMist
+      } else {
+        const splash = this.glass.hasSurfaceWater || coverage ? 0 : sprayRain(spray)
+        wetting.rain = Math.max(shower, splash)
+        wetting.cloud = this.mist
+      }
+      const look = glassLook(glassTuning)
+      wetting.water = mixWater(waterOf('rain', wetting.rain, glassTuning), waterOf('cloud', wetting.cloud, glassTuning))
+      const { options, wetTarget } = glassOptions(wetting.water, look, show?.speed ?? this.speed, show?.wind ?? this.crossWind)
+      this.glass.update(options, wetTarget, dt * (reducedMotion ? .35 : 1), flash, coverage, .1 + .9 * sky.day, look)
     }
     else this.glass.dry()
 

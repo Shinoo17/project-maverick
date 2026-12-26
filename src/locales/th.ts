@@ -509,7 +509,7 @@ export const th: Translation = {
   settingsExhaust: "เอฟเฟกต์ไอเสีย", settingsExhaustDetail: "ไอเสียเครื่องยนต์ เปลวสันดาปท้าย และไอร้อนบิดภาพ ต่ำ = เปลวแบบเรียบและไม่มีไอร้อน ปิด = ซ่อน",
   settingsVapor: "เอฟเฟกต์ไอน้ำ", settingsVaporDetail: "ไอน้ำที่ปีกและหางตามความชื้นและการบิน ระดับต่ำใช้ 5 ชั้น ระดับสูงและสูงสุดใช้ครบ 10 ชั้น",
   weather: "สภาพอากาศ", weatherDrawer: "วัน เวลา และสภาพอากาศ",
-  weather_clear: "ฟ้าใส", "weather_partly-cloudy": "มีเมฆบางส่วน", weather_overcast: "เมฆครึ้ม", "weather_pre-rain": "ฝนกำลังมา", weather_rain: "ฝนตก", "weather_heavy-rain": "ฝนตกหนัก",
+  weather_clear: "ฟ้าใส", "weather_partly-cloudy": "มีเมฆบางส่วน", weather_overcast: "เมฆครึ้ม", "weather_pre-rain": "ฝนกำลังมา", "weather_light-rain": "ฝนตกเบา", weather_rain: "ฝนตก", "weather_heavy-rain": "ฝนตกหนัก",
   weather_thunderstorm: "พายุฝนฟ้าคะนอง", "weather_post-rain": "ฟ้าหลังฝน", weather_fog: "หมอกหนา", weather_snow: "หิมะตก", weather_blizzard: "พายุหิมะ", weather_sandstorm: "พายุทราย",
   dayOfYear: "วัน", day_summer: "กลางฤดูร้อน", day_equinox: "กลางวันเท่ากลางคืน", day_winter: "กลางฤดูหนาว", dayLength: "กลางวัน {{hours}} ชม.",
   timeOfDay: "เวลา", time_dawn: "รุ่งเช้า", time_morning: "สาย", time_noon: "เที่ยง", time_afternoon: "บ่าย", time_sunset: "พระอาทิตย์ตก", time_dusk: "พลบค่ำ", time_night: "กลางคืน", time_aurora: "แสงเหนือ",

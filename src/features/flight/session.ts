@@ -13,6 +13,7 @@ import type { CoreTuning } from '../../game/flightCore/profile'
 import type { CourseLevel } from '../../game/playground/course'
 import type { PlayerStatus } from '../../game/playground/playerStatus'
 import type { WeatherTuning } from '../../game/weather/tuning'
+import type { GlassTuning } from '../../render/weather/glassWater'
 import type { MatchConfig } from '../../game/match/config'
 /** 'arcade': the chase camera ported from example/flight-control (the default); 'chase': the FR2
  * rewrite camera; 'legacy': FlightCamera. The last two are kept for Flight Lab comparison. */
@@ -32,6 +33,8 @@ export interface FlightSession {
   studio?: StudioView
   /** Single weather, sky and sun values on top of the presets, set by the Studio's Weather page (src/game/weather/tuning.ts). */
   weatherTuning?: WeatherTuning
+  /** The Studio's edits of the water on the glass (src/render/weather/glassWater.ts). */
+  glassTuning?: GlassTuning
   running: boolean
   /** Playground modifier, null for none; read when the scene creates its runtime. */
   targetDrone: TargetDroneMode | null

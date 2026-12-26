@@ -11,7 +11,6 @@ import { cloudNoise } from '../src/render/weather/clouds/noise'
 import { cloudModes } from '../src/render/weather/clouds/WeatherLayer'
 import { FlightWeather } from '../src/render/weather/FlightWeather'
 import { mapLight } from '../src/render/weather/mapAir'
-import { cloudWater } from '../src/render/weather/rainConfig'
 import { SkyLight } from '../src/render/weather/sky'
 import { en } from '../src/locales/en'
 import { th } from '../src/locales/th'
@@ -163,16 +162,6 @@ describe('clouds', () => {
       expect(base).toBeGreaterThan(map.floor + 1000)
       if (id !== 'alps') expect(base).toBeLessThan(2000)
     }
-  })
-
-  it('wet the glass lightly, and let it dry after', () => {
-    const wet = cloudWater(1, 200), dry = cloudWater(0, 200)
-    expect(wet.options.raining).toBe(true)
-    expect(wet.options.rainIntensity).toBeLessThan(.6)
-    expect(wet.wetTarget).toBeGreaterThan(cloudWater(.4, 200).wetTarget)
-    expect(dry.options.raining).toBe(false)
-    expect(dry.options.evaporation).toBeGreaterThan(0)
-    expect(dry.wetTarget).toBe(0)
   })
 })
 

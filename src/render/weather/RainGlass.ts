@@ -2,6 +2,7 @@ import {
   Camera, CanvasTexture, HalfFloatType, LinearFilter, Mesh, PlaneGeometry, Scene,
   ShaderMaterial, UnsignedByteType, Vector2, WebGLRenderTarget, type WebGLRenderer,
 } from 'three'
+import { defaultGlassLook, type GlassLook } from './glassWater'
 import { glassSize, rainConfig as config } from './rainConfig'
 import { RaindropSim, type DropOptions } from './rainny/RaindropSim.js'
 import { blurFrag, composeFrag, quadVert } from './rainny/shaders'
@@ -96,7 +97,7 @@ class GlassPass {
     this.scene.add(this.quad)
   }
 
-  update(renderer: WebGLRenderer, options: DropOptions, dt: number, wetness: number, flash: number, daylight: number, lift: boolean, beads: number) {
+  update(renderer: WebGLRenderer, options: DropOptions, look: Readonly<GlassLook>, dt: number, wetness: number, shown: number, flash: number, daylight: number, lift: boolean) {
     const { sim } = this
     const { x, y } = renderer.getDrawingBufferSize(this.size)
     const w = Math.max(1, Math.floor(x / 4)), h = Math.max(1, Math.floor(y / 4))
@@ -124,11 +125,14 @@ class GlassPass {
     u.time.value += dt
     u.flash.value = flash
     u.daylight.value = daylight
-    u.blurMix.value = wetness * config.blurStrength
-    u.fogAmount.value = wetness * config.fogStrength
-    const rain = Math.min(1, Math.max(options.rainIntensity / config.rainIntensity, wetness * 5))
-    u.vignette.value = config.vignette * (beads > 0 ? rain : 1)
-    u.glassEnabled.value = Math.max(rain, Math.min(.9, beads))
+    u.blurMix.value = wetness * look.blur
+    u.fogAmount.value = wetness * look.haze
+    u.refractionDelta.value = look.refraction - config.minRefraction
+    u.wetRefract.value = look.filmRefraction
+    u.specular.value = look.specular
+    // A few beads leave the corners bright.
+    u.vignette.value = look.vignette * Math.min(1, wetness * 2.5)
+    u.glassEnabled.value = shown
   }
 
   private filter(renderer: WebGLRenderer, input: WebGLRenderTarget, output: WebGLRenderTarget, x: number, y: number) {
@@ -178,15 +182,21 @@ export class RainGlass {
   private dt = 0
   private flash = 0
   private daylight = 1
+  private look: Readonly<GlassLook> = defaultGlassLook
   wetness = 0
+  /** How much of the glass's water is drawn, 0–1: all of it while more comes, then it fades with the beads. */
+  private presence = 0
+  /** Drops on the glass now, without the small beads. */
+  get drops() { return this.options && this.pass ? this.pass.sim.drops.length : 0 }
   private dipped = false
   get hasSurfaceWater() { return this.dipped || this.beads > 0 }
   private lift = false
   beads = 0
 
   /** `daylight`: how brightly beads shine, 0–1. */
-  update(options: DropOptions, wetTarget: number, dt: number, flash: number, coverage?: number, daylight = 1) {
+  update(options: DropOptions, wetTarget: number, dt: number, flash: number, coverage?: number, daylight = 1, look: Readonly<GlassLook> = defaultGlassLook) {
     this.dt = dt
+    this.look = look
     this.daylight = daylight
     this.flash = flash
     // Hysteresis keeps small ripples from triggering another lift. Leaving a
@@ -200,7 +210,7 @@ export class RainGlass {
         if (sim) sim.resize(sim.width, sim.height, sim.scale)
         this.dipped = true
         this.lift = false
-        this.beads = this.wetness = 0
+        this.beads = this.wetness = this.presence = 0
       }
       this.options = undefined
       return
@@ -211,6 +221,7 @@ export class RainGlass {
     } else this.beads = Math.max(0, this.beads - dt)
     if (this.dipped) return
     this.wetness += (wetTarget - this.wetness) * Math.min(1, dt * (options.raining ? .5 : .3))
+    this.presence += ((options.raining ? 1 : 0) - this.presence) * Math.min(1, dt * (options.raining ? 3 : .5))
     if (!options.raining && this.wetness < .001 && !this.beads) this.dry()
     else this.options = options
   }
@@ -221,7 +232,7 @@ export class RainGlass {
     this.color ??= loadSprite(dropColor)
     if (!this.alpha.naturalWidth || !this.color.naturalWidth) return drawWorld()
     this.pass ??= new GlassPass(renderer, this.materials ??= glassMaterials(), this.alpha, this.color, this.options)
-    this.pass.update(renderer, this.options, this.dt, this.wetness, this.flash, this.daylight, this.lift, this.beads)
+    this.pass.update(renderer, this.options, this.look, this.dt, this.wetness, Math.max(this.presence, Math.min(.9, this.beads)), this.flash, this.daylight, this.lift)
     this.lift = false
     this.pass.render(renderer, drawWorld)
   }
@@ -239,7 +250,7 @@ export class RainGlass {
     this.pass?.dispose()
     this.pass = undefined
     this.options = undefined
-    this.wetness = this.beads = 0
+    this.wetness = this.presence = this.beads = 0
     this.dipped = this.lift = false
   }
 

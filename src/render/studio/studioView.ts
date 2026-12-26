@@ -19,6 +19,7 @@ import { readFlight, type FlightReadout } from '../../game/flight/readout'
 import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
 import type { ExhaustStyle } from '../exhaust/style'
 import type { VaporAtmosphere } from '../vapor/atmosphere'
+import type { GlassWater } from '../weather/glassWater'
 import type { VaporLook } from '../vapor/config'
 
 export type StudioCamera = 'free' | 'orbit' | 'game'
@@ -71,6 +72,8 @@ export interface StudioView {
   // --- Read by the panels ---
   /** The map's air, as the vapor feels it. */
   air: VaporAtmosphere | null
+  /** Rain and cloud on the glass, 0–1, the water they bring, and what is there. */
+  glass: { rain: number; cloud: number; water: GlassWater; wetness: number; drops: number } | null
   cost: FrameCost
   /** The aircraft as drawn. */
   attitude: Quaternion
@@ -87,7 +90,7 @@ export function createStudioView(): StudioView {
     move: { right: 0, up: 0, ahead: 0, fast: false },
     orbit: { yaw: .85, elevation: .35, distance: 26, body: true },
     showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, vapor: null, command: null,
-    air: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
+    air: null, glass: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
     clock: 0, simulated: 0, velocity: new Vector3(), counted: { frames: 0, seconds: 0 },
   }
 }

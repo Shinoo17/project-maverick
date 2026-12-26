@@ -1,4 +1,4 @@
-// Typed boundary for the original simulation, kept verbatim from example/rainny/js.
+// Typed boundary for the original simulation, from example/rainny/js. Only `sideWind` was added.
 export interface DropOptions {
   airspeed: number
   flowCenter: [number, number]
@@ -6,6 +6,8 @@ export interface DropOptions {
   airflow: number
   turbulence: number
   crosswind: number
+  /** The scene's wind on the glass, about -1.5 to 1.5; without it the drops sway on their own. */
+  sideWind?: number
   drag: number
   adhesion: number
   gravity: number

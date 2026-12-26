@@ -508,7 +508,7 @@ export const en = {
   settingsExhaust: "Exhaust effects", settingsExhaustDetail: "Engine plume, afterburner flame and heat haze. Low uses simpler flames without heat haze; Off hides them.",
   settingsVapor: "Vapor effects", settingsVaporDetail: "Wing and tail condensation responds to humidity and maneuvers. Low uses five layers. High and Ultra use all ten.",
   weather: "Weather", weatherDrawer: "Day, time and weather",
-  weather_clear: "Clear", "weather_partly-cloudy": "Partly cloudy", weather_overcast: "Overcast", "weather_pre-rain": "Before rain", weather_rain: "Rain", "weather_heavy-rain": "Heavy rain",
+  weather_clear: "Clear", "weather_partly-cloudy": "Partly cloudy", weather_overcast: "Overcast", "weather_pre-rain": "Before rain", "weather_light-rain": "Light rain", weather_rain: "Rain", "weather_heavy-rain": "Heavy rain",
   weather_thunderstorm: "Thunderstorm", "weather_post-rain": "After rain", weather_fog: "Fog", weather_snow: "Snow", weather_blizzard: "Blizzard", weather_sandstorm: "Sandstorm",
   dayOfYear: "Day", day_summer: "Midsummer", day_equinox: "Equinox", day_winter: "Midwinter", dayLength: "{{hours}} h of daylight",
   timeOfDay: "Time", time_dawn: "Dawn", time_morning: "Morning", time_noon: "Noon", time_afternoon: "Afternoon", time_sunset: "Sunset", time_dusk: "Dusk", time_night: "Night", time_aurora: "Aurora",

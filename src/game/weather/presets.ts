@@ -1,10 +1,10 @@
 /*
-The weather presets, ported from example/Strata-Weather-Integration.md. Plain numbers, no
+The weather presets, ported from example/Strata-Weather-Integration.md; `light-rain` is the game's own. Plain numbers, no
 renderer. The player only ever picks a preset by name. Single values can be changed on top of
 one through tuning.ts, as the Studio's Weather page does.
 */
 export const weatherKinds = [
-  'clear', 'partly-cloudy', 'overcast', 'pre-rain', 'rain', 'heavy-rain',
+  'clear', 'partly-cloudy', 'overcast', 'pre-rain', 'light-rain', 'rain', 'heavy-rain',
   'thunderstorm', 'post-rain', 'fog', 'snow', 'blizzard', 'sandstorm',
 ] as const
 export type WeatherKind = typeof weatherKinds[number]
@@ -34,6 +34,7 @@ const rows: Record<WeatherKind, readonly number[]> = {
   'partly-cloudy': [38, 94, 2950, 2900, 100, 0, 36, 6, 90, 42, 26, 100, .05, 0, 0, 0, 0, 0],
   overcast: [93, 85, 2310, 1850, 146, 0, 74, 23, 30, 33, 20, 77, .96, .05, 0, .04, 0, 0],
   'pre-rain': [88, 109, 2220, 3400, 119, 5, 85, 32, 22, 69, 47, 108, .74, .44, 0, .085, 0, 0],
+  'light-rain': [90, 92, 2290, 2100, 135, 22, 88, 32, 22, 36, 30, 86, .92, .08, 0, .1, 0, 0],
   rain: [91, 99, 2270, 2400, 126, 43, 91, 38, 16, 43, 41, 96, .88, .16, 0, .14, 0, 0],
   'heavy-rain': [99, 126, 2070, 3450, 144, 92, 98, 64, 7, 84, 73, 136, .98, .38, 0, .26, 0, 0],
   thunderstorm: [96, 141, 2090, 4600, 141, 96, 99, 57, 9, 119, 92, 160, .72, 1, 0, .18, 0, 0],

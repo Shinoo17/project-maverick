@@ -61,6 +61,7 @@ export const defaultOptions = {
   airflow: 1,                 // slipstream strength multiplier
   turbulence: 1,              // gust amplitude
   crosswind: 1,               // slow lateral wander
+  sideWind: null,             // the scene's wind instead of the wander, + = right
   drag: 1,                    // force multiplier
   adhesion: 1,                // hold threshold multiplier
   gravity: 0.6,               // canopy units/s² pulling moving drops down
@@ -444,7 +445,7 @@ export class RaindropSim {
     const sN = this.speedN;
 
     this.gustPhase += dt * 0.3;
-    this.crossWind += ((0.45 * Math.sin(t * 0.23) + 0.3 * Math.sin(t * 0.71 + 2.0)) - this.crossWind) * Math.min(1, dt * 2);
+    this.crossWind += ((o.sideWind ?? 0.45 * Math.sin(t * 0.23) + 0.3 * Math.sin(t * 0.71 + 2.0)) - this.crossWind) * Math.min(1, dt * 2);
 
     this.updateLayers(ts, dt);
     let newDrops = this.updateRain(ts);
