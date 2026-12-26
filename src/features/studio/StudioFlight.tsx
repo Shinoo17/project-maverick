@@ -22,7 +22,7 @@ import type { WeatherTuning } from '../../game/weather/tuning'
 import { supportsWebGL2 } from '../../platform/webgl'
 import { retryAircraftAsset } from '../../render/aircraft/assetLoader'
 import type { CloudQuality } from '../../render/graphicsSettings'
-import { createStudioView, lookDirection, ORBIT_TOP, setOrbitPlane, turnView, type StudioView } from '../../render/studio/studioView'
+import { createStudioView, FASTEST, lookDirection, ORBIT_TOP, setOrbitPlane, SLOWEST, turnView, type StudioView } from '../../render/studio/studioView'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { FlightInstruments, type HudDriver } from '../flight/FlightInstruments'
 import { takePointer, useFlightControls } from '../flight/useFlightControls'
@@ -102,18 +102,16 @@ function loadShot(view: StudioView, mapId: string) {
 function keepShot(view: StudioView, mapId: string) {
   if (view.camera === 'orbit') return
   const { x, y, z } = view.eye
-  saveStudio({ shots: { ...studioStore().shots, [mapId]: { x, y, z, heading: view.heading, pitch: view.pitch } } })
+  saveStudio({ speed: view.speed, shots: { ...studioStore().shots, [mapId]: { x, y, z, heading: view.heading, pitch: view.pitch } } })
 }
 const moveKeys = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']
-/** Free camera speeds, metres per second. */
-const slowest = 5, fastest = 5000
 
 /** `bar`: the place in the page's top bar for what the scene costs. */
 export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLElement | null }) {
   const t = useStudioText(), { t: game } = useTranslation()
   const { controls, camera, cameraFov, keyboard, graphics: saved, audio } = useSessionSettings()
   const reducedMotion = useReducedMotion()
-  const view = useMemo(createStudioView, [])
+  const view = useMemo(() => { const fresh = createStudioView(); fresh.speed = studioStore().speed ?? fresh.speed; return fresh }, [])
   const [status, setStatus] = useState<PlayerStatus>({ immortal: true, unlimited: true, regen: { hp: false, gun: false, missiles: false, flares: true } })
   const session = useMemo<FlightSession>(() => ({ runtime: null, input: new FlightInput(controls, keyboard), preset: keyboard.preset, camera: { ...camera }, cameraFov, graphics: saved, running: false, targetDrone: null, bot: { ...defaultBotSetup }, course: null, playerStatus: status, flightCore: 'arcade', cameraRig: 'arcade', coreTuning: {}, cameraTrace: null, resetId: 0, timeScale: 1, reducedMotion, match: null, studio: view }), [])
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __flight?: FlightSession }).__flight = session }, [session])
@@ -255,7 +253,7 @@ function FrameRate({ view }: { view: StudioView }) {
   return <p className="st-rate" data-slow={fps < 30 ? 'very' : fps < 55 ? 'some' : undefined}><b>{fps}</b> FPS<span>{whole(calls)} {t('draw calls', 'draw calls')}</span></p>
 }
 
-/** Drag to look or circle, wheel for speed or distance, WASD QE to move. Off while the pilot's camera is on. */
+/** Drag to look or circle, wheel for distance, Alt and wheel for speed, WASD QE to move. Off while the pilot's camera is on. */
 function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: FlightSession, view: StudioView) {
   useEffect(() => {
     const element = surface.current!, held = new Set<string>()
@@ -288,8 +286,10 @@ function useStudioCamera(surface: RefObject<HTMLDivElement | null>, session: Fli
       if (view.camera === 'game') return
       e.preventDefault()
       const turn = Math.max(-120, Math.min(120, e.deltaY))
-      if (view.camera === 'free') view.speed = Math.min(fastest, Math.max(slowest, view.speed * Math.exp(-turn * .002)))
-      else view.orbit.distance = Math.min(400, Math.max(8, view.orbit.distance * Math.exp(turn * .0015)))
+      if (view.camera === 'free') {
+        // Only with Alt: a brush of a trackpad scrolls far enough to cut the speed to a tenth.
+        if (e.altKey) view.speed = Math.min(FASTEST, Math.max(SLOWEST, view.speed * Math.exp(-turn * .002)))
+      } else view.orbit.distance = Math.min(400, Math.max(8, view.orbit.distance * Math.exp(turn * .0015)))
     }
     const menu = (e: Event) => { if (view.camera !== 'game') e.preventDefault() }
     addEventListener('keydown', down); addEventListener('keyup', up); addEventListener('blur', drop)

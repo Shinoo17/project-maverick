@@ -98,6 +98,8 @@ export const EYE_CLEARANCE = 2
 /** The free camera's ceiling: above every cloud, and inside every map's view distance. */
 export const EYE_CEILING = 30_000
 const FAST = 6
+/** What the free camera's speed can be set to, metres per second. */
+export const SLOWEST = 5, FASTEST = 5000
 /** The orbit stops just short of straight above and below, where left and right swap. */
 export const ORBIT_TOP = 1.51
 

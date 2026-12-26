@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Camera, Gauge, Map as MapIcon, MapPin, Plane, ArrowUpRight, X } from 'lucide-react'
 import { playgroundAircraft } from '../../content/aircraft'
 import { maps } from '../../content/maps'
-import { lookDirection } from '../../render/studio/studioView'
+import { FASTEST, lookDirection, SLOWEST } from '../../render/studio/studioView'
 import { CopyButton, Group, Pick, Segments, Slider, TabPanel, Toggle, useStudioText, useTicking } from './controls'
 import { mapBox, placesOf, terrainOf, visit, warp } from './places'
 import { CloudQualityPick, FrameCost, WeatherGrid } from './SceneParts'
@@ -54,7 +54,7 @@ export function MapPanel({ studio }: { studio: Studio }) {
         </form>
         <CopyButton text={() => JSON.stringify(shot())}>{t('Copy camera position', 'คัดลอกตำแหน่งกล้อง')}</CopyButton>
       </Group>
-      <Group title={t('Keys', 'ปุ่ม')}><dl className="st-readout">{([[t('Look', 'หัน'), t('Drag', 'ลากเมาส์')], [t('Move', 'เคลื่อนที่'), 'W A S D'], [t('Down, up', 'ลง ขึ้น'), 'Q E'], [t('Six times faster', 'เร็วขึ้น 6 เท่า'), 'Shift'], [t('Change speed', 'ปรับความเร็ว'), t('Wheel', 'ล้อเมาส์')], [t('Hide the controls', 'ซ่อนเครื่องมือ'), 'H']]).map(([name, key]) => <div key={name}><dt>{name}</dt><dd>{key}</dd></div>)}</dl></Group>
+      <Group title={t('Keys', 'ปุ่ม')}><dl className="st-readout">{([[t('Look', 'หัน'), t('Drag', 'ลากเมาส์')], [t('Move', 'เคลื่อนที่'), 'W A S D'], [t('Down, up', 'ลง ขึ้น'), 'Q E'], [t('Six times faster', 'เร็วขึ้น 6 เท่า'), 'Shift'], [t('Change speed', 'ปรับความเร็ว'), t('Alt / Option + wheel', 'Alt / Option + ล้อเมาส์')], [t('Hide the controls', 'ซ่อนเครื่องมือ'), 'H']]).map(([name, key]) => <div key={name}><dt>{name}</dt><dd>{key}</dd></div>)}</dl></Group>
     </> },
     { id: 'aircraft', icon: <Plane />, name: t('Aircraft', 'เครื่องบิน'), body: <>
       <Group>
@@ -80,8 +80,12 @@ export function MapPanel({ studio }: { studio: Studio }) {
 }
 
 function CameraSpeed({ studio: { view } }: { studio: Studio }) {
-  const t = useStudioText()
+  const t = useStudioText(), [, refresh] = useState(0)
   // The wheel changes it too.
   useTicking(250)
-  return <div className="st-field"><span>{t('Speed, m/s', 'ความเร็ว m/s')}</span><Segments label={t('Camera speed', 'ความเร็วกล้อง')} value={Math.round(view.speed)} onChange={value => { view.speed = value }} options={[10, 50, 250, 1000, 5000].map(value => ({ value, name: value.toLocaleString('en-US') }))} /></div>
+  const set = (value: number) => { view.speed = value; refresh(n => n + 1) }
+  return <div>
+    <Slider label={t('Speed', 'ความเร็ว')} unit="m/s" min={SLOWEST} max={FASTEST} stops={60} value={view.speed} onChange={set} />
+    <Segments label={t('Camera speed', 'ความเร็วกล้อง')} value={Math.round(view.speed)} onChange={set} options={[10, 50, 250, 1000, 5000].map(value => ({ value, name: value.toLocaleString('en-US') }))} />
+  </div>
 }

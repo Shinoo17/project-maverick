@@ -52,11 +52,13 @@ export function Fold({ title, children }: { title: string; children: ReactNode }
 
 const tidy = (value: number, step: number) => Number(value.toFixed(Math.max(0, Math.min(6, Math.ceil(-Math.log10(step))))))
 
-/** `base`: the value a reset goes back to; while the value differs the slider is marked and shows the reset. */
-export function Slider({ label, value, min, max, step = 1, unit = '', base, onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; base?: number; onChange: (value: number) => void }) {
+/** `base`: the value a reset goes back to; while the value differs the slider is marked and shows the reset.
+`stops`: the bar runs by ratio instead, in this many equal steps, for values from a few to thousands. */
+export function Slider({ label, value, min, max, step = 1, unit = '', base, stops, onChange }: { label: string; value: number; min: number; max: number; step?: number; unit?: string; base?: number; stops?: number; onChange: (value: number) => void }) {
   const id = useId(), t = useStudioText(), [typed, setTyped] = useState<string | null>(null)
   const changed = base !== undefined && Math.abs(value - base) > step / 2
-  const share = (at: number) => `${Math.min(100, Math.max(0, (at - min) / (max - min) * 100))}%`
+  const along = (at: number) => stops ? Math.log(at / min) / Math.log(max / min) : (at - min) / (max - min)
+  const share = (at: number) => `${Math.min(100, Math.max(0, along(at) * 100))}%`
   const commit = () => {
     const next = typed === null || typed.trim() === '' ? NaN : Number(typed)
     setTyped(null)
@@ -68,7 +70,9 @@ export function Slider({ label, value, min, max, step = 1, unit = '', base, onCh
     {changed && <button type="button" onClick={() => onChange(base)} aria-label={`${t('Reset', 'คืนค่า')} ${label}`} title={`${tidy(base, step)} ${unit}`}><RotateCcw size={13} aria-hidden="true" /></button>}
     <span><input type="text" inputMode="decimal" aria-label={`${label} (${unit || t('value', 'ค่า')})`} value={typed ?? tidy(value, step)} onChange={e => setTyped(e.target.value)} onBlur={commit}
       onKeyDown={e => { if (e.key === 'Enter') { commit(); e.currentTarget.blur() } else if (e.key === 'Escape') setTyped(null) }} />{unit && <i>{unit}</i>}</span>
-    <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} />
+    {stops
+      ? <input id={id} type="range" min={0} max={stops} value={Math.round(along(value) * stops)} aria-valuetext={`${tidy(value, step)} ${unit}`} onChange={e => onChange(Number((min * (max / min) ** (Number(e.target.value) / stops)).toPrecision(2)))} />
+      : <input id={id} type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} />}
   </div>
 }
 

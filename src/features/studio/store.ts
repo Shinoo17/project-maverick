@@ -1,15 +1,16 @@
 /*
-What the Studio keeps in the browser: where the camera was on each map, so a page reload while a map is
+What the Studio keeps in the browser: where the camera was on each map and how fast it flies, so a page reload while a map is
 being built comes back to the same shot; marked views; and saved weather. Written only by the Studio.
 Anything unreadable is dropped without a word: it is a developer's scratch data.
 */
+import { FASTEST, SLOWEST } from '../../render/studio/studioView'
 import type { WeatherTuning } from '../../game/weather/tuning'
 import { weatherKinds, type WeatherKind } from '../../game/weather/presets'
 
 export interface Shot { x: number; y: number; z: number; heading: number; pitch: number }
 export interface Mark extends Shot { id: string; name: string }
 export interface SavedWeather { id: string; name: string; kind: WeatherKind; tuning: WeatherTuning }
-interface Stored { mapId?: string; aircraftId?: string; modelId?: string; shots: Record<string, Shot>; marks: Record<string, Mark[]>; weather: SavedWeather[] }
+interface Stored { mapId?: string; aircraftId?: string; modelId?: string; /** The free camera's, m/s. */ speed?: number; shots: Record<string, Shot>; marks: Record<string, Mark[]>; weather: SavedWeather[] }
 
 const KEY = 'maverick.studio.v1'
 const isObject = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
@@ -26,6 +27,7 @@ export function parseStore(text: string | null): Stored {
     ...(typeof from.mapId === 'string' ? { mapId: from.mapId } : {}),
     ...(typeof from.aircraftId === 'string' ? { aircraftId: from.aircraftId } : {}),
     ...(typeof from.modelId === 'string' ? { modelId: from.modelId } : {}),
+    ...(typeof from.speed === 'number' && from.speed >= SLOWEST && from.speed <= FASTEST ? { speed: from.speed } : {}),
     shots: Object.fromEntries(entries(from.shots).filter((entry): entry is [string, Shot] => isShot(entry[1]))),
     marks: Object.fromEntries(entries(from.marks).map(([id, list]) => [id, Array.isArray(list) ? list.filter(isMark) : []])),
     weather: Array.isArray(from.weather) ? from.weather.filter(isSaved) : [],
