@@ -4,6 +4,7 @@ import { readFlight } from '../game/flight/readout'
 import { cameraFovRange, type CameraSettings } from '../game/camera/cameraSettings'
 import { toExampleFrame } from '../game/control/controlAircraft'
 import { alpsElevation } from '../content/maps/alpsWorld'
+import { fallsElevation } from '../content/maps/fallsWorld'
 import { ArcadeChase, CHASE_JET_LENGTH } from './arcade/ArcadeChase'
 import { visibility } from './targetVisibility'
 import type { CameraTrace } from './cameraTrace'
@@ -72,8 +73,8 @@ export class ArcadeCamera implements CameraRig {
     rig.mode = view.mode
     rig.reducedMotion = reducedMotion
     rig.lookBackCut = view.lookBack === 'cut'
-    // Clear of the slopes in Alps Valley; elsewhere the ground is sea level everywhere.
-    rig.ground = state.alps ? alpsElevation : seaLevel
+    // Clear of the slopes in Alps Valley and Worldsend Falls; elsewhere the ground is sea level everywhere.
+    rig.ground = state.alps ? alpsElevation : state.falls ? fallsElevation : seaLevel
     if (bounds && !bounds.isEmpty()) rig.sizeScale = MathUtils.clamp(bounds.getSize(this.size).x / CHASE_JET_LENGTH, 0.5, 2)
     if (rig.camera.aspect !== camera.aspect) rig.setAspect(camera.aspect)
     const { yaw, pitch } = this.lookTurn

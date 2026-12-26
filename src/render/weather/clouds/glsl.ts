@@ -18,6 +18,7 @@ uniform vec2 blurAxis,px,cpx,windOff,cloudOff,shadowOrigin;
 uniform mat3 axis;uniform mat4 lastVP;
 uniform float clock,aspect,focal,base,thick,cover,rho,scale,rain,moist,fog,vis,sheet,storm,bow,detail,steps,lights,spark,ambient,scatter,daylight,evo,turb,phase,taa,shafts,shadows,bank,ice,sand;
 uniform float arcTime,arcWave,arcArea,arcAltitude,arcPower,arcPulse,groundLow,heightSpan,shadeBase,landEnd;
+uniform vec4 lowDeck;uniform float deckSlant;
 const float PI=3.14159265;
 float sat(float x){return clamp(x,0.,1.);}
 float sq(float a){return a*a;}
@@ -98,6 +99,9 @@ vec3 atmosphere(vec3 rd){
 export const densityShader = /* glsl */ `
 // The sheet and tower envelopes blend continuously through preset changes.
 float topY(){return base+thick*(1.12+storm*.96);}
+// Share of the map's low deck at a point (MapAir.lowDeck), 0–1. Kept in step with field.ts.
+float deckAt(vec2 p){return lowDeck.z<=0.?0.:smoothstep(lowDeck.x,lowDeck.y,p.y-deckSlant*min(p.x,0.)+.55*sin(p.x*.9)+.3*sin(p.x*2.3+1.));}
+float baseAt(vec2 p){return base-lowDeck.z*deckAt(p);}
 vec3 coords(vec3 p){
  p.xz=(p.xz-cloudOff)/scale;
  p.x+=.16*p.y+.16*turb*sin(p.z*.9+evo);
@@ -105,7 +109,8 @@ vec3 coords(vec3 p){
  return p;
 }
 float field(vec3 p,float lod,bool fine){
- float h=(p.y-base)/thick;
+ float low=deckAt(p.xz),cover=mix(cover,max(cover,lowDeck.w),low),rho=mix(rho,max(rho,.8),low);
+ float h=(p.y-base+lowDeck.z*low)/thick;
  if(h<-.14||h>1.12+storm*.96||cover<.001)return 0.;
  vec3 x=coords(p);
  vec4 region=textureLod(vol,vec3(x.x*.033,.07+evo*.008,x.z*.033),lod);
@@ -127,8 +132,8 @@ float field(vec3 p,float lod,bool fine){
  float m=n.r+.52*(region.b-.5)+.65*(cover-.5)+.14*sheet+.12*anvil;
  m-=.418+.34*(1.-profile)+.09*y;
  // Fractured stratocumulus under a higher convective layer.
- float lowDeck=smoothstep(.0,.072,h+slab)*(1.-smoothstep(.11,.26,h+slab));
- m=mix(m,max(m,n.g*.45+region.r*.35-.36),lowDeck*sat(sheet*1.8));
+ float scud=smoothstep(.0,.072,h+slab)*(1.-smoothstep(.11,.26,h+slab));
+ m=mix(m,max(m,n.g*.45+region.r*.35-.36),scud*sat(sheet*1.8));
  m-=sheet*(.095+.52*(.5-n.r));
  m-=sheet*.22*smoothstep(.12,.27,h)*(1.-smoothstep(.29,.42,h));
  if(m<-.14)return 0.;
@@ -162,10 +167,10 @@ void main(){
 export const shadeShader = target + /* glsl */ `
 void main(){
  vec2 p=(uv-.5)*48.+shadowOrigin;
- float L=0.,dist=topY()-base;vec2 slope=key.xz/max(.19,key.y);
+ float floorY=base-lowDeck.z*deckAt(p),L=0.,dist=topY()-floorY;vec2 slope=key.xz/max(.19,key.y);
  float count=lights*3.+2.;
  for(int i=0;i<15;i++){
-  if(float(i)>=count)break;float h=base+(float(i)+.5)*dist/count;
+  if(float(i)>=count)break;float h=floorY+(float(i)+.5)*dist/count;
   L+=field(vec3(p.x+slope.x*(h-shadeBase),h,p.y+slope.y*(h-shadeBase)),.72,false);
  }
  color=vec4(.12+.88*exp(-L*dist*3./count),0.,0.,1.);
@@ -182,7 +187,7 @@ vec3 lighting(vec3 p,float depth,float density,float lod,float mu){
   tau+=field(loc,lod+.28+float(j)*.23,detail>2.5&&j<2)*stride*6.;
   offset+=stride;stride*=1.57;
  }
- float h=sat((p.y-base)/(thick*(.92+.55*storm)));
+ float h=sat((p.y-baseAt(p.xz))/(thick*(.92+.55*storm)));
  if(sheet>.15){
   float billows=textureLod(vol,coords(p)*.135+vec3(.12,.63,.05),lod).r;
   h+=sheet*max(0.,.61-billows)*.38;
@@ -206,7 +211,7 @@ vec3 lighting(vec3 p,float depth,float density,float lod,float mu){
 void main(){
  vec3 rd=ray(uv);float terrain=texture(distanceMap,uv).r,gone=goneAt(terrain),limit=gone>0.?55.:min(terrain,55.);
  float dy=abs(rd.y)<.0001?.0001:rd.y;
- float a=(base-.14*thick-eye.y)/dy,b=(topY()-eye.y)/dy;
+ float a=(base-lowDeck.z-.14*thick-eye.y)/dy,b=(topY()-eye.y)/dy;
  float start=max(0.,min(a,b)),endT=min(limit,max(a,b));
  // Use a small, balanced sub-step instead of moving a full interval every frame.
  // With temporal filtering disabled all samples use deterministic midpoints.
@@ -289,7 +294,7 @@ void main(){
      den=field(p,level,t<30.);
     }
     float opacity=(1.-exp(-den*size*6.6))*(t>terrain?gone:1.);
-    vec3 source=mix(hzn*.46,sunRGB*.65+hzn*.5,sat((p.y-base)/thick));
+    vec3 source=mix(hzn*.46,sunRGB*.65+hzn*.5,sat((p.y-baseAt(p.xz))/thick));
     if(detail>.5||t<18.){
      // The light changes slowly along a ray, so one lookup between two samples serves both.
      if(split?m==0.||m==2.:j-litAt>1){lit=lighting(p+rd*size*.5,t,den,lod,mu);litAt=j;}

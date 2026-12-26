@@ -1,4 +1,5 @@
 import { alpsHalfWidth } from '../content/maps/alpsWorld'
+import { fallsHalfWidth } from '../content/maps/fallsWorld'
 import { crimsonHalfWidth } from '../content/maps/crimson'
 /*
 Builds the radar picture for one rendered frame: what the player's sensors show (radar.ts),
@@ -116,8 +117,8 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
       bearing: Math.atan2(dz, dx) * degrees, range: Math.hypot(dx, position.y - p.y, dz), course: Math.atan2(velocity.z, velocity.x) * degrees })
   }
   return {
-    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands || self.alps ? null : trainingMap.radius,
-    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands || self.alps || self.falls ? null : trainingMap.radius,
+    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth } : self.falls ? { boundaryHalfWidth: fallsHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

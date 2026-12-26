@@ -3,6 +3,7 @@ import { trainingMap } from '../../content/maps'
 import { islandElevation } from '../../content/maps/archipelago'
 import { alpsElevation, alpsHalfWidth } from '../../content/maps/alpsWorld'
 import { crimsonCeiling, crimsonElevation, crimsonHalfWidth } from '../../content/maps/crimson'
+import { fallsElevation, fallsHalfWidth } from '../../content/maps/fallsWorld'
 import type { AircraftState } from '../state/WorldState'
 
 /** The solid ground a bot looks out for: its height, the square it keeps inside and its ceiling. */
@@ -19,6 +20,7 @@ export const crimsonTerrain: BotTerrain = {
 /** Sea & Islands: the ridges and karsts, and the fight kept over the islands (the bots' usual 5–6 km edge). */
 export const islandTerrain: BotTerrain = { elevation: (x, z) => islandElevation(x, z), halfWidth: 6000, ceiling: openCeiling }
 export const alpsTerrain: BotTerrain = { elevation: alpsElevation, halfWidth: alpsHalfWidth, ceiling: openCeiling }
+export const fallsTerrain: BotTerrain = { elevation: fallsElevation, halfWidth: fallsHalfWidth, ceiling: openCeiling }
 
 // The normal pilot assumes open sky. Over terrain look through a fan of possible
 // turns, allowing for the distance travelled while rolling into each turn.

@@ -3,3 +3,5 @@
 sound-source/select_sound/** filter=lfs diff=lfs merge=lfs -text
 # Baked ground of Alps Valley, written by scripts/alps/build.py.
 public/alps/terrain.bin filter=lfs diff=lfs merge=lfs -text
+# Baked ground of Worldsend Falls, written by scripts/falls/build.mjs.
+public/falls/terrain.bin filter=lfs diff=lfs merge=lfs -text

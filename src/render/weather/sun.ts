@@ -2,3 +2,5 @@
 export const SUN_POSITION = [100, 600, 300] as const
 /** Alps Valley's low morning sun: 27° up, so one side of every valley is lit. */
 export const ALPS_SUN = [787, 454, 418] as const
+/** Worldsend Falls on an equinox morning: 49° up. */
+export const FALLS_SUN = [488, 752, 442] as const

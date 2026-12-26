@@ -4,6 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { isStudioRoute, routes, type RouteId } from '../src/app/routes'
 import { aircraft } from '../src/content/aircraft'
 import { installAlps } from '../src/content/maps/alpsWorld'
+import { installFalls } from '../src/content/maps/fallsWorld'
 import { flightMaps } from '../src/content/maps'
 import { writePath } from '../src/features/studio/EffectsPanel'
 import { flightAttitude } from '../src/features/flight/telemetry'
@@ -21,7 +22,10 @@ import { catalog, disposeObject, modelFacts, modelGroups, shownBox } from '../sr
 import { gridCell } from '../src/render/studio/ModelViewer'
 import { attitudeInFlow, createStudioView, EYE_CEILING, EYE_CLEARANCE, lookAtPlace, lookDirection, orbitShot, placeStudioCamera, setOrbitPlane, skyClock, tunnelFlight, tunnelFlow, tunnelOrientation } from '../src/render/studio/studioView'
 
-beforeAll(async () => { await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin'))) })
+beforeAll(async () => {
+  await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
+  await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
+})
 const flat = () => new GameRuntime({ mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'], flightCore: 'arcade' })
 const forward = (q: { x: number; y: number; z: number; w: number }) => new Vector3(1, 0, 0).applyQuaternion(q as never)
 

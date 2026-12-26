@@ -84,6 +84,8 @@ export interface AircraftState {
   crimson?: 'free' | 'match'
   /** Alps Valley: terrain, bridges and a square flight area (content/maps/alpsWorld.ts). */
   alps?: true
+  /** Worldsend Falls: two levels of land, cliffs and rivers, and a square flight area (content/maps/fallsWorld.ts). */
+  falls?: true
   /** The map's airfield (MapDefinition.world.airfield), on the arcade core: where the jet can land. */
   airfield?: AirfieldSurface
   /** Landing gear and ground roll (src/game/arcadeCore/landing.ts); set with `airfield`. */

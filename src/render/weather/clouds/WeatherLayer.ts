@@ -14,7 +14,7 @@ A known limit: a far transparent object inside or behind a cloud is not dimmed b
 import {
   BufferGeometry, Color, CustomBlending, Data3DTexture, DataTexture, DataUtils, Float32BufferAttribute, GLSL3, HalfFloatType, LinearFilter, LinearMipmapLinearFilter,
   Matrix3, Matrix4, Mesh, NearestFilter, OneFactor, RawShaderMaterial, RedFormat, RepeatWrapping, RGBAFormat, SrcAlphaFactor,
-  Vector2, Vector3, WebGLRenderTarget, type Camera, type DepthTexture, type FogExp2, type IUniform, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer,
+  Vector2, Vector3, Vector4, WebGLRenderTarget, type Camera, type DepthTexture, type FogExp2, type IUniform, type Object3D, type PerspectiveCamera, type Scene, type WebGLRenderer,
 } from 'three'
 import { auroraPalettes, type SkyLook } from '../../../game/weather/tuning'
 import type { WeatherState } from '../../../game/weather/WeatherSystem'
@@ -36,6 +36,9 @@ export interface MapAir {
   /** Ground height, and the side of the square it is known in. */
   ground: (x: number, z: number) => number
   span: number
+  /** A part of the map where the clouds hang lower and close up, for a plain under a plateau: it comes in between
+   * two places on z, `drop` metres lower, with at least `cover` (0–1). West of the middle its edge turns north by `slant`. */
+  lowDeck?: { from: number; to: number; slant: number; drop: number; cover: number }
 }
 
 /**
@@ -61,6 +64,7 @@ function layerUniforms() {
   for (const name of ['clock', 'aspect', 'focal', 'base', 'thick', 'cover', 'rho', 'scale', 'rain', 'moist', 'fog', 'vis', 'sheet', 'storm', 'bow', 'detail', 'steps', 'lights', 'spark', 'ambient', 'scatter', 'daylight', 'evo', 'turb', 'phase', 'taa', 'shafts', 'shadows', 'bank', 'ice', 'sand', 'arcTime', 'arcWave', 'arcArea', 'arcAltitude', 'arcPower', 'arcPulse', 'groundLow', 'shadeBase', 'landEnd']) u[name] = uniform(0)
   u.axis = uniform(new Matrix3()); u.lastVP = uniform(new Matrix4()); u.unproject = uniform(new Matrix4())
   u.moonDir = uniform(moonDirection)
+  u.lowDeck = uniform(new Vector4()); u.deckSlant = uniform(0)
   u.heightSpan = uniform(1); u.scale.value = u.focal.value = u.aspect.value = 1
   u.windOff.value.set(4, 0); u.cloudOff.value.set(4, 0)
   return u
@@ -139,6 +143,8 @@ export class WeatherLayer {
     u.distanceMap.value = this.distance.texture
     u.groundLow.value = u.shadeBase.value = map.floor / 1000
     u.heightSpan.value = map.span / 1000
+    const { lowDeck: deck } = map
+    if (deck) { u.lowDeck.value.set(deck.from / 1000, deck.to / 1000, deck.drop / 1000, deck.cover); u.deckSlant.value = deck.slant }
   }
 
   /** Called every frame, also when nothing is drawn: the wind and the storm go on. */
@@ -233,8 +239,8 @@ export class WeatherLayer {
   get hidden(): readonly Mesh[] { return [this.overlay, this.flakes, this.lightning.mesh, ...this.aurora.meshes] }
 
   private shape(): CloudShape {
-    const { base, thick, cover, rho, scale, sheet, storm, turb, evo, cloudOff } = this.uniforms
-    return { base: base.value, thick: thick.value, cover: cover.value, rho: rho.value, scale: scale.value, sheet: sheet.value, storm: storm.value, turb: turb.value, evo: evo.value, cloudOff: cloudOff.value }
+    const { base, thick, cover, rho, scale, sheet, storm, turb, evo, cloudOff, lowDeck, deckSlant } = this.uniforms
+    return { base: base.value, thick: thick.value, cover: cover.value, rho: rho.value, scale: scale.value, sheet: sheet.value, storm: storm.value, turb: turb.value, evo: evo.value, cloudOff: cloudOff.value, lowDeck: lowDeck.value, deckSlant: deckSlant.value }
   }
 
   /** Forgets the last frames: the picture jumped. */

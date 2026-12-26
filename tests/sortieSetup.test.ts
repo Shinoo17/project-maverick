@@ -32,7 +32,7 @@ const botLaunches = (run: ReturnType<typeof fly>) => run.of('missile-launched').
 
 describe('sortie setup: session config', () => {
   it('accepts every flyable map and rejects an unknown one', () => {
-    expect(flightMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands', 'crimson-canyon', 'alps'])
+    expect(flightMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands', 'crimson-canyon', 'alps', 'falls'])
     for (const map of flightMaps) expect(() => validateSession({ ...base, mapId: map.id })).not.toThrow()
     expect(() => validateSession({ ...base, mapId: 'nowhere' })).toThrow('session.mapId')
   })

@@ -13,6 +13,7 @@ A map the flight page can fly declares `flight`:
 - 'crimson'     Crimson Canyon (src/render/maps/CrimsonCanyon.tsx)
 - 'islands'   Sea & Islands (src/render/islands/SeaIslands.tsx)
 - 'alps'      Alps Valley (src/render/maps/alps/AlpsValley.tsx)
+- 'falls'     Worldsend Falls (src/render/maps/falls/WorldsendFalls.tsx)
 - 'dev-grid'  a flat placeholder: a coloured survey grid drawn from `palette`
               (src/render/maps/DevGridMap.tsx). No terrain height and no collision
               beyond the flat ground, until the real map is built.
@@ -30,7 +31,7 @@ export interface DevGridPalette {
   line: string
 }
 
-export type FlightSceneSpec = { scene: 'range' } | { scene: 'islands' } | { scene: 'crimson' } | { scene: 'alps' } | { scene: 'dev-grid'; palette: DevGridPalette }
+export type FlightSceneSpec = { scene: 'range' } | { scene: 'islands' } | { scene: 'crimson' } | { scene: 'alps' } | { scene: 'falls' } | { scene: 'dev-grid'; palette: DevGridPalette }
 
 export interface MapDefinition {
   id: string
@@ -49,8 +50,8 @@ export interface MapDefinition {
   /** What the simulation adds to a flyable map. `boundless`: no horizontal edge (the altitude
    * ceiling stays). `islands`: solid coastal terrain and a 20 km square. `canyon`: Saltwind terrain and structures are solid. `courses`: the ring
    * courses (src/game/playground/course.ts) can be flown here. `alps`: Alps Valley's terrain and bridges are
-   * solid (alpsWorld.ts, loaded before the flight). */
-  world?: { crimson?: true; alps?: true; islands?: true; boundless?: boolean; canyon?: boolean; courses?: boolean
+   * solid (alpsWorld.ts, loaded before the flight). `falls`: the same for Worldsend Falls (fallsWorld.ts). */
+  world?: { crimson?: true; alps?: true; falls?: true; islands?: true; boundless?: boolean; canyon?: boolean; courses?: boolean
     /** Where the arcade core can take off and land (src/game/arcadeCore/landing.ts). */
     airfield?: AirfieldSurface }
   /** Where match aircraft spawn (src/game/match/spawns.ts): each team's points, every one

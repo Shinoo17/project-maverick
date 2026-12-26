@@ -15,6 +15,7 @@ import { bindingNames } from '../settings/KeyPrompt'
 import { flightReturnRoute, routes } from '../../app/routes'
 import { aircraft as roster, getAircraft, modelUrl, playgroundAircraft } from '../../content/aircraft'
 import { alpsApproach } from '../../content/maps/alpsWorld'
+import { fallsApproach } from '../../content/maps/fallsWorld'
 import { crimsonApproach } from '../../content/maps/crimson'
 import type { DayTime } from '../../game/weather/daytime'
 import { defaultFlightMapId, getMap, mapDayTime, weatherForFlight } from '../../content/maps'
@@ -316,8 +317,8 @@ export function FlightPage({ match: isMatch = false }: { match?: boolean }) {
           .filter(id => id === 'runway' ? flightCore === 'arcade' && !!getMap(mapId).world?.airfield : id !== 'strike' || !!getMap(mapId).world?.alps)
           .map(id => {
             const [name, description] = t(`spawn_${id}`).split(' · ')
-            const { crimson, alps } = getMap(mapId).world ?? {}
-            const approach = crimson ? crimsonApproach : alps ? alpsApproach : null
+            const { crimson, alps, falls } = getMap(mapId).world ?? {}
+            const approach = crimson ? crimsonApproach : alps ? alpsApproach : falls ? fallsApproach : null
             const detail = id === 'free' && approach ? description.replace(/^\d+/, String(approach.y)) : description
             return { value: id, name, detail: flightCore === 'arcade' ? detail.replace(/\d+ m\/s/, `${Math.round(arcadeSpawnSpeeds[id])} m/s`) : detail }
           })}>

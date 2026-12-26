@@ -7,6 +7,7 @@ import { airfield as islandField, harbour, karsts, station } from '../../content
 import { strait } from '../../content/maps/karsts'
 import { alpsApproach, alpsHalfWidth, alpsSite } from '../../content/maps/alpsWorld'
 import alpsData from '../../content/maps/alps.json'
+import { fallsApproach, fallsHalfWidth, fallsRadars } from '../../content/maps/fallsWorld'
 import { bridges, CANYON, centreDirection, centreZ } from '../../content/maps/canyon'
 import { crimsonApproach, crimsonBasins, crimsonHalfWidth, tributaries, vaults } from '../../content/maps/crimson'
 import { findMap, trainingMap } from '../../content/maps'
@@ -35,14 +36,15 @@ export interface Place {
 
 /** The part of the simulation's map flags that terrain queries read. */
 export function terrainOf(mapId: string): TerrainMap {
-  const { islands, crimson, canyon, alps } = findMap(mapId)?.world ?? {}
-  return { ...(islands ? { islands: true as const } : {}), ...(crimson ? { crimson: 'free' as const } : {}), ...(canyon ? { canyon: true as const } : {}), ...(alps ? { alps: true as const } : {}) }
+  const { islands, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
+  return { ...(islands ? { islands: true as const } : {}), ...(crimson ? { crimson: 'free' as const } : {}), ...(canyon ? { canyon: true as const } : {}), ...(alps ? { alps: true as const } : {}), ...(falls ? { falls: true as const } : {}) }
 }
 
 const square = (half: number): MapBox => ({ x0: -half, x1: half, z0: -half, z1: half })
 export function mapBox(mapId: string): MapBox {
-  const { islands, crimson, canyon, alps } = findMap(mapId)?.world ?? {}
+  const { islands, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
   if (alps) return square(alpsHalfWidth)
+  if (falls) return square(fallsHalfWidth)
   if (islands) return square(islandHalfWidth)
   if (crimson) return square(crimsonHalfWidth)
   if (canyon) return { x0: coastline.x - coastline.rx, x1: coastline.x + coastline.rx + 1000, z0: -coastline.rz, z1: coastline.rz }
@@ -100,10 +102,25 @@ function alpsPlaces(): Place[] {
     ...alpsData.falls.slice(0, 3).map((fall, i) => place(`falls-${i + 1}`, `Waterfall ${i + 1}`, `น้ำตก ${i + 1}`, fall[0][0], fall[0][2], 0, 900, bearing(fall[fall.length - 1][0] - fall[0][0], fall[fall.length - 1][2] - fall[0][2]))),
   ]
 }
+function fallsPlaces(): Place[] {
+  return [
+    place('approach', 'Start above the plain', 'จุดเริ่มเหนือที่ราบ', fallsApproach.x, fallsApproach.z, 900, 1500, 150, 500),
+    place('falls', 'Worldsend Falls', 'น้ำตกสุดขอบโลก', -300, 7300, 900, 4200, 95, 500),
+    place('lip', 'Lip of the falls', 'ปากน้ำตก', -1100, 7000, 0, 900, 210, 260),
+    place('shadowfall', 'Shadowfall', 'น้ำตกเงา', 5500, 1700, 900, 2600, 20, 400),
+    place('split', 'Split of the routes', 'จุดแยกเส้นทาง', -2200, 2954, 0, 1800, 110, 500),
+    place('island', 'Roundabout island', 'เกาะวงเวียน', 600, 950, 0, 4200, 100, 900),
+    place('gorge', 'Narrow gorge', 'หุบแคบ', 8760, 7430, 100, 1500, 290, 260),
+    place('gorge-end', 'End of the gorge', 'ปากหุบ', 9300, 15100, 60, 2400, 100, 420),
+    place('rapids', 'Stepped rapids', 'แก่งขั้นบันได', -2600, -11600, 0, 1900, 95, 420),
+    place('lake', 'Headwater lake', 'ทะเลสาบต้นน้ำ', -700, -14600, 0, 1500, 90, 160),
+    ...fallsRadars.map(({ x, z }, i) => place(`radar-${i + 1}`, `Radar site ${i + 1}`, `จุดวางเรดาร์ ${i + 1}`, x, z, 0, 700, 225)),
+  ]
+}
 
 export function placesOf(mapId: string): Place[] {
-  const { islands, crimson, canyon, alps, airfield } = findMap(mapId)?.world ?? {}
-  const own = alps ? alpsPlaces() : crimson ? crimsonPlaces() : islands ? islandPlaces() : canyon ? saltwindPlaces() : [place('centre', 'Map centre', 'กลางแผนที่', 0, 0, 0, 1200)]
+  const { islands, crimson, canyon, alps, falls, airfield } = findMap(mapId)?.world ?? {}
+  const own = alps ? alpsPlaces() : falls ? fallsPlaces() : crimson ? crimsonPlaces() : islands ? islandPlaces() : canyon ? saltwindPlaces() : [place('centre', 'Map centre', 'กลางแผนที่', 0, 0, 0, 1200)]
   if (!airfield) return own
   const { x0, x1, z0, z1 } = airfield.runway, along = x1 - x0 > z1 - z0
   const length = islands ? islandField.length : Math.max(x1 - x0, z1 - z0)

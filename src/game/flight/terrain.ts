@@ -4,17 +4,18 @@ import { skyline } from '../../content/maps/islandSight'
 import { ROCK_MARGIN } from '../../content/maps/canyon'
 import { alpsElevation, alpsSkyline, alpsWater, hitsAlps } from '../../content/maps/alpsWorld'
 import { crimsonElevation, hitsCrimson } from '../../content/maps/crimson'
+import { fallsElevation, fallsSkyline, fallsWater, hitsFalls } from '../../content/maps/fallsWorld'
 import { hitsRange, hitsRangeStructure, rangeElevation } from '../../content/maps/saltwind'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 import { inRect } from '../arcadeCore/landing'
 
-export type TerrainMap = Pick<AircraftState, 'islands' | 'crimson' | 'canyon' | 'alps'>
+export type TerrainMap = Pick<AircraftState, 'islands' | 'crimson' | 'canyon' | 'alps' | 'falls'>
 export const terrainClearance = ROCK_MARGIN
 
-/** Height of the water surface at a place: sea level, or a lake or river of the Alps in its own
- * valley. 0 as well where there is no water; ask waterAt (water.ts) for that. */
+/** Height of the water surface at a place: sea level, or a lake or river of the Alps or of
+ * Worldsend Falls at its own height. 0 as well where there is no water; ask waterAt (water.ts) for that. */
 export function waterLevel(map: TerrainMap, x: number, z: number) {
-  return map.alps ? alpsWater(x, z) ?? 0 : 0
+  return map.alps ? alpsWater(x, z) ?? 0 : map.falls ? fallsWater(x, z) ?? 0 : 0
 }
 
 /** Includes the sea-level plane. Use the altitude-aware volumes to keep the
@@ -24,6 +25,7 @@ export function hitsTerrain(map: TerrainMap, x: number, y: number, z: number, ma
   if (map.islands) return hitsIsland(x, y, z, margin)
   if (map.crimson) return hitsCrimson(x, y, z, margin)
   if (map.alps) return hitsAlps(x, y, z, margin)
+  if (map.falls) return hitsFalls(x, y, z, margin)
   return !!map.canyon && hitsRange(x, y, z, margin)
 }
 
@@ -43,7 +45,7 @@ export function terrainEntry(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
   const weapon = mode === 'weapon'
   if (weapon) {
     const low = Math.min(from.y, to.y)
-    if (low > (map.alps ? alpsSkyline : 2600) || (map.islands && low > skyline)) return null
+    if (low > (map.alps ? alpsSkyline : map.falls ? fallsSkyline : 2600) || (map.islands && low > skyline)) return null
   }
   const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z
   const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy, dz) / 1.5))
@@ -76,7 +78,7 @@ export function traceTerrain(map: TerrainMap & Pick<AircraftState, 'airfield'>, 
 
 /** Height of the solid surface under a point: below an arch, a roof or a deck it is the ground, not the top. */
 export function surfaceBelow(map: TerrainMap, x: number, y: number, z: number) {
-  return map.islands ? islandElevation(x, z, y) : map.crimson ? crimsonElevation(x, z, y) : map.alps ? alpsElevation(x, z) : map.canyon ? rangeElevation(x, y, z) : 0
+  return map.islands ? islandElevation(x, z, y) : map.crimson ? crimsonElevation(x, z, y) : map.alps ? alpsElevation(x, z) : map.falls ? fallsElevation(x, z) : map.canyon ? rangeElevation(x, y, z) : 0
 }
 
 /** Use the actual gradient on terrain triangles. On a vertical face, roof or

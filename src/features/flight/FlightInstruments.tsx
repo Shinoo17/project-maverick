@@ -1,4 +1,5 @@
 import { alpsElevation } from '../../content/maps/alpsWorld'
+import { fallsElevation } from '../../content/maps/fallsWorld'
 import { crimsonElevation } from '../../content/maps/crimson'
 /* THESIS: The reference implementation's fighter glass (example/F22), on the training range.
    OWN-WORLD: One phosphor green drawn onto a single canvas, with a translucent green bloom
@@ -61,6 +62,7 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
   const terrain = state.crimson ? crimsonElevation(position.x, position.z, altitude)
     : state.islands ? islandElevation(position.x, position.z, altitude)
     : state.alps ? alpsElevation(position.x, position.z)
+    : state.falls ? fallsElevation(position.x, position.z)
     : saltwind ? rangeElevation(position.x, altitude, position.z) : 0
   // HUD km/h as the core reads it (the arcade core: true km/h, the others: arcade km/h).
   const speed = flight.hudSpeed

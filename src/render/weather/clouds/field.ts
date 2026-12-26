@@ -9,6 +9,9 @@ export interface CloudShape {
   base: number; thick: number; cover: number; rho: number; scale: number
   sheet: number; storm: number; turb: number; evo: number
   cloudOff: { x: number; y: number }
+  /** The map's low deck: from and to on z, how much lower, least cover. */
+  lowDeck?: { x: number; y: number; z: number; w: number }
+  deckSlant?: number
 }
 const clamp = (v: number) => Math.min(1, Math.max(0, v))
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
@@ -31,8 +34,10 @@ export const cloudTop = ({ base, thick, storm }: CloudShape) => base + thick * (
 
 /** Density at a point in km: 0 in clear air, about 1 in the heart of a cloud. */
 export function cloudDensity(volume: Uint8Array, s: CloudShape, px: number, py: number, pz: number) {
-  const h = (py - s.base) / s.thick
-  if (h < -.14 || h > 1.12 + s.storm * .96 || s.cover < .001) return 0
+  const deck = s.lowDeck, low = deck?.z ? smooth(deck.x, deck.y, pz - (s.deckSlant ?? 0) * Math.min(px, 0) + .55 * Math.sin(px * .9) + .3 * Math.sin(px * 2.3 + 1)) : 0
+  const cover = mix(s.cover, Math.max(s.cover, deck?.w ?? 0), low), rho = mix(s.rho, Math.max(s.rho, .8), low)
+  const h = (py - s.base + (deck?.z ?? 0) * low) / s.thick
+  if (h < -.14 || h > 1.12 + s.storm * .96 || cover < .001) return 0
   const z = (pz - s.cloudOff.y) / s.scale
   const x = (px - s.cloudOff.x) / s.scale + .16 * py + .16 * s.turb * Math.sin(z * .9 + s.evo)
   const y = py + s.evo * .18
@@ -45,8 +50,8 @@ export function cloudDensity(volume: Uint8Array, s: CloudShape, px: number, py: 
   const anvil = smooth(.65, .9, level) * tower
   const profile = smooth(0, .115, level) * (1 - smooth(.32 + .36 * s.sheet + .28 * anvil, 1, level))
   const n = sample(volume, x * .111 + .71, y * .139 + .33, z * .111 + .41, 0)
-  let m = n + .52 * (broad - .5) + .65 * (s.cover - .5) + .14 * s.sheet + .12 * anvil
+  let m = n + .52 * (broad - .5) + .65 * (cover - .5) + .14 * s.sheet + .12 * anvil
   m -= .418 + .34 * (1 - profile) + .09 * level
   m -= s.sheet * (.095 + .52 * (.5 - n))
-  return clamp(m * 4.7) * smooth(0, .06, level) * (1 - smooth(.81, 1, level)) * s.rho * smooth(0, .14, s.cover)
+  return clamp(m * 4.7) * smooth(0, .06, level) * (1 - smooth(.81, 1, level)) * rho * smooth(0, .14, cover)
 }

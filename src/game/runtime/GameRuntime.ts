@@ -1,4 +1,5 @@
 import { alpsApproach, alpsCrest, alpsElevation, alpsStrikeRun } from '../../content/maps/alpsWorld'
+import { fallsApproach, fallsCrest } from '../../content/maps/fallsWorld'
 import { crimsonApproach } from '../../content/maps/crimson'
 import type { SessionConfig } from '../../content/schemas'
 import { validateSession } from '../../content/validate'
@@ -120,7 +121,9 @@ export class GameRuntime {
     const field = this.config.flightCore === 'arcade' ? this.mapWorld.airfield : undefined
     const onRunway = this.preset === 'runway' && field !== undefined
     // Alps Valley starts low over its south lake, or on the strike route before the clearing.
-    const valley = !this.mapWorld.alps ? null : this.preset === 'strike' ? alpsStrikeRun(6000, spawn.altitude)
+    // Worldsend Falls starts above the clouds; its other presets start lower on the same line.
+    const valley = this.mapWorld.falls ? this.preset === 'free' ? fallsApproach : { ...fallsApproach, y: fallsCrest(fallsApproach.x, fallsApproach.z, 1500) + spawn.altitude }
+      : !this.mapWorld.alps ? null : this.preset === 'strike' ? alpsStrikeRun(6000, spawn.altitude)
       : this.preset === 'free' ? alpsApproach : { ...alpsApproach, y: alpsElevation(alpsApproach.x, alpsApproach.z) + spawn.altitude }
     const aircraft = this.config.aircraftIds.map((aircraftId, index) => {
       if (onRunway && index === 0) {
@@ -213,8 +216,9 @@ export class GameRuntime {
   /** A still drone keeps `orientation`; a moving one starts its path at `position`, heading `heading`, on `tick`. */
   private createDrone(position: Vec3, heading: Vec3, orientation: AircraftState['orientation'], tick: number) {
     const mode = this.config.targetDrone as TargetDroneMode
-    // Alps Valley: not inside a hillside.
-    if (this.mapWorld.alps) position = { ...position, y: Math.max(position.y, alpsCrest(position.x, position.z, 800) + 300) }
+    // Not inside a hillside.
+    const crest = this.mapWorld.alps ? alpsCrest : this.mapWorld.falls ? fallsCrest : null
+    if (crest) position = { ...position, y: Math.max(position.y, crest(position.x, position.z, 800) + 300) }
     const drone = this.createAircraft('drone-1', targetDrone.aircraftId, position, mode === 'bot' ? this.spawnSpeed(combatBot.speed) : undefined)
     drone.control = 'hold'; drone.velocity = { x: 0, y: 0, z: 0 }; drone.orientation = orientation
     if (mode === 'bot') {
@@ -227,7 +231,7 @@ export class GameRuntime {
     } else if (mode !== 'still') {
       drone.control = 'path'
       drone.path = mode === 'racetrack' ? racetrackFrom(position, heading, tick)
-        : this.mapWorld.alps ? this.alpsCircle(position, tick) : circleFrom(position, position.y, tick)
+        : crest ? this.circleOver(position, crest, tick) : circleFrom(position, position.y, tick)
       Object.assign(drone, dronePose(drone.path, 0))
       if (mode === 'flares') drone.countermeasures.bursts = droneFlares.bursts
     }
@@ -236,8 +240,8 @@ export class GameRuntime {
     return drone
   }
   /** The other maps' circle runs around the map centre. This one runs around the place ahead of the player, above the ridges it crosses. */
-  private alpsCircle(centre: Vec3, tick: number) {
-    const path = circleFrom({ x: 0, y: 0, z: 0 }, alpsCrest(centre.x, centre.z, dronePaths.circleRadius + 100) + 150, tick)
+  private circleOver(centre: Vec3, crest: (x: number, z: number, radius: number) => number, tick: number) {
+    const path = circleFrom({ x: 0, y: 0, z: 0 }, crest(centre.x, centre.z, dronePaths.circleRadius + 100) + 150, tick)
     path.start.x += centre.x; path.start.z += centre.z
     return path
   }
@@ -261,6 +265,7 @@ export class GameRuntime {
       id, aircraftId, control: 'pilot', speedLimits,
       ...(this.mapWorld.crimson ? { crimson: this.config.match ? 'match' as const : 'free' as const } : {}),
       ...(this.mapWorld.alps ? { alps: true as const } : {}),
+      ...(this.mapWorld.falls ? { falls: true as const } : {}),
       ...(this.mapWorld.canyon ? { canyon: true as const } : {}),
       ...(this.mapWorld.islands ? { islands: true as const } : {}),
       // Take off and landing (doc 24): the flown jets of a free flight only; match slots, bots and the drone never land.

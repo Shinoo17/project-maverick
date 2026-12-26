@@ -34,13 +34,13 @@ export interface Wreck {
 
 type Pose = TerrainMap & Pick<AircraftState, 'airfield' | 'position' | 'velocity' | 'orientation'>
 export function createWreck(pose: Pose, time: number, seed: number, cause: 'weapon' | 'terrain' | 'water' = 'weapon'): Wreck {
-  const { islands, crimson, canyon, alps } = pose
+  const { islands, crimson, canyon, alps, falls } = pose
   const wreck: Wreck = {
     position: new Vector3().copy(pose.position),
     velocity: new Vector3().copy(pose.velocity),
     orientation: new Quaternion().copy(pose.orientation),
     time, roll: (seed % 2 === 0 ? 1 : -1) * wreckFall.roll,
-    map: { islands, crimson, canyon, alps }, normal: null, landed: false, waterContact: false,
+    map: { islands, crimson, canyon, alps, falls }, normal: null, landed: false, waterContact: false,
   }
   if (cause === 'weapon') wreck.velocity.y -= wreckFall.kick
   else if (cause === 'water') wreck.landed = wreck.waterContact = true

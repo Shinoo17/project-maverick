@@ -55,7 +55,7 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   const clear = (d: Vector3, offset: number) => !!waterAt(map, end.x + d.x * offset, end.z + d.z * offset)
   const bank = !clear(side, 26) && clear(side, -26) ? -1 : 1
   side.multiplyScalar(bank)
-  const terrain: WaterMap = { islands: map.islands, crimson: map.crimson, canyon: map.canyon, ...(map.alps ? { alps: true as const } : {}) }
+  const terrain: WaterMap = { islands: map.islands, crimson: map.crimson, canyon: map.canyon, ...(map.alps ? { alps: true as const } : {}), ...(map.falls ? { falls: true as const } : {}) }
   const depth = -bedHeight(terrain, end.x, end.z)
   const deep = surface === 'sea' && depth >= 12 && [forward, side].every(d => clear(d, 30) && clear(d, -30))
   // A match counts from destruction, including any time in free fall.

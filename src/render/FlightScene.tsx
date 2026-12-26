@@ -2,6 +2,7 @@ import { crimsonElevation } from '../content/maps/crimson'
 import type { FlightCoreId } from '../game/flight/core'
 import { waterLevel } from '../game/flight/terrain'
 import { alpsLakeNear } from '../content/maps/alpsWorld'
+import { fallsMist, fallsWaterNear } from '../content/maps/fallsWorld'
 import { memo, Suspense, use, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
@@ -52,6 +53,7 @@ import { mapLight } from './weather/mapAir'
 import { flightToneMapping } from './weather/grade'
 import { MapEnvironment } from './maps/MapEnvironment'
 import { loadAlpsAssets } from './maps/alps/AlpsValley'
+import { loadFallsAssets } from './maps/falls/WorldsendFalls'
 import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
 import { islandElevation } from '../content/maps/archipelago'
@@ -81,6 +83,7 @@ const DOWN_SETTLE = 1.5
 function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, atmosphere }: Props & { atmosphere: FlightWeather }) {
   // The simulation reads this map's ground, so no flight is built before it is in.
   if (findMap(mapId)?.world?.alps) use(loadAlpsAssets())
+  if (findMap(mapId)?.world?.falls) use(loadFallsAssets())
   const saltwind = findMap(mapId)?.world?.canyon
   const crimson = findMap(mapId)?.world?.crimson
   const definition = getAircraft(aircraftId)
@@ -401,12 +404,12 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       else camera.translateY(-halfHeight * .43)
       if (!lab.paused) invalidate()
     }
-    // Alps Valley sees 90 km at any height.
+    // Alps Valley and Worldsend Falls see 90 km at any height.
     const view = camera as PerspectiveCamera, far = viewFar(camera.position.y)
-    if (!state.alps && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
+    if (!state.alps && !state.falls && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
     camera.updateMatrixWorld()
     const waves = atmosphere.uniforms
-    waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : 0
+    waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
     atmosphere.tuning = session.weatherTuning
     atmosphere.glassTuning = session.glassTuning
@@ -416,10 +419,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     studioSky.current = skyNow
     if (studio?.summons) { atmosphere.layer.lightning.summon(studio.summons); studio.summons = null }
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
-      water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : spray * .32,
+      water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : Math.max(spray * .32, state.falls ? .8 * fallsMist(camera.position.x, camera.position.y, camera.position.z) : 0),
       hit && water !== 'off' ? underwater.coverage : undefined)
     if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
-    if (state.islands || state.canyon || state.crimson || state.alps) {
+    if (state.islands || state.canyon || state.crimson || state.alps || state.falls) {
       waves.uWaveAircraft.value.copy(pose.position)
       waves.uWaveAircraft.value.y -= waves.uWaterLevel.value
       atmosphere.waves.render(gl, camera.position.y - waves.uWaterLevel.value)

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { SessionConfig } from '../src/content/schemas'
 import { flightMapIds, playgroundCeiling } from '../src/content/maps'
 import { installAlps } from '../src/content/maps/alpsWorld'
+import { installFalls } from '../src/content/maps/fallsWorld'
 import { zoneCountdown, zoneGrey } from '../src/features/flight/ZoneWarning'
 import { buildMatchConfig, matchSessionConfig } from '../src/features/flight/matchSession'
 import { flightCoreIds } from '../src/game/flight/core'
@@ -12,7 +13,10 @@ import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import type { WorldState } from '../src/game/state/WorldState'
 import { defaultSettings } from '../src/platform/storage'
 
-beforeAll(async () => { await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin'))) })
+beforeAll(async () => {
+  await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
+  await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
+})
 
 const base: SessionConfig = { mode: 'playground', mapId: 'islands', aircraftIds: ['f22'], flightCore: 'arcade' }
 const live = (runtime: GameRuntime) => (runtime as unknown as { world: WorldState }).world
@@ -88,7 +92,7 @@ describe('flight zone', () => {
     }
   })
   it('holds on every map with an edge, at full speed the whole way out', () => {
-    for (const [mapId, edge] of [['mountains', 8000], ['islands', 10_000], ['crimson-canyon', 5000], ['alps', 18_000]] as const) {
+    for (const [mapId, edge] of [['mountains', 8000], ['islands', 10_000], ['crimson-canyon', 5000], ['alps', 18_000], ['falls', 19_500]] as const) {
       const runtime = start({ ...base, mapId }), jet = send(runtime, { x: edge + 1, y: 6000, z: 0 }, 550)
       fly(runtime, 9.5)
       expect(jet.alive, mapId).toBe(true)

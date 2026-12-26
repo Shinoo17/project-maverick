@@ -10,6 +10,7 @@ import { defaultFlightMapId, findMap } from '../../content/maps'
 import { TrainingRange } from '../range/TrainingRange'
 import { SeaIslands } from '../islands/SeaIslands'
 import { AlpsValley } from './alps/AlpsValley'
+import { WorldsendFalls } from './falls/WorldsendFalls'
 import { DevGridMap } from './DevGridMap'
 
 export function MapEnvironment({ mapId, weather }: { mapId: string; weather: FlightWeather }) {
@@ -20,6 +21,7 @@ export function MapEnvironment({ mapId, weather }: { mapId: string; weather: Fli
   if (flight?.scene === 'crimson') return <CrimsonCanyon weather={weather} />
   if (flight?.scene === 'islands') return <SeaIslands weather={weather} />
   if (flight?.scene === 'alps') return <Suspense fallback={null}><AlpsValley weather={weather} /></Suspense>
+  if (flight?.scene === 'falls') return <Suspense fallback={null}><WorldsendFalls weather={weather} /></Suspense>
   if (flight?.scene === 'dev-grid') return <DevGridMap weather={weather} palette={flight.palette} />
   return <TrainingRange weather={weather} />
 }

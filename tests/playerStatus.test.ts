@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { installAlps } from '../src/content/maps/alpsWorld'
+import { installFalls } from '../src/content/maps/fallsWorld'
 import { aimAtDrone } from './aim'
 import { getAircraft } from '../src/content/aircraft'
 import type { SessionConfig } from '../src/content/schemas'
@@ -17,7 +18,10 @@ import type { GameEvent } from '../src/game/runtime/events'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import type { WorldState } from '../src/game/state/WorldState'
 
-beforeAll(async () => { await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin'))) })
+beforeAll(async () => {
+  await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
+  await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
+})
 
 const base: SessionConfig = { mode: 'playground', mapId: 'flat-range', aircraftIds: ['f22'] }
 const status = (patch: Partial<Omit<PlayerStatus, 'regen'>> & { regen?: Partial<PlayerStatus['regen']> }): PlayerStatus =>
@@ -133,7 +137,7 @@ describe('player status: immortal', () => {
     for (let run = 0; run < 24; run++) {
       const runtime = start({ mapId, flightCore: 'arcade', playerStatus: status({ immortal: true }) })
       const angle = run * 2.399963, reach = 300 + run * 180, player = live(runtime).aircraft[0]
-      Object.assign(player.position, { x: Math.cos(angle) * reach, y: mapId === 'alps' ? 4500 : 2400, z: Math.sin(angle) * reach })
+      Object.assign(player.position, { x: Math.cos(angle) * reach, y: mapId === 'alps' ? 4500 : mapId === 'falls' ? 3200 : 2400, z: Math.sin(angle) * reach })
       const point = (second: number) => {
         const turn = run * 1.7 + second * 0.9, dive = -(0.3 + (run + second) % 5 * 0.25)
         const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), turn).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), dive))

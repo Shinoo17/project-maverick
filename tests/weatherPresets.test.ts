@@ -160,7 +160,7 @@ describe('clouds', () => {
     for (const { id } of flightMaps) for (const kind of weatherKinds) {
       const map = mapLight(id), base = map.cloudBase(weatherPresets[kind].base)
       expect(base).toBeGreaterThan(map.floor + 1000)
-      if (id !== 'alps') expect(base).toBeLessThan(2000)
+      if (id !== 'alps' && id !== 'falls') expect(base).toBeLessThan(2000)
     }
   })
 })
