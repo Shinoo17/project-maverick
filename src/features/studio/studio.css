@@ -4,7 +4,7 @@ top, what is on screen at the lower left, the day along the bottom, one group of
 It lives under .menu and keeps the menu's type and cyan (menu.css, DESIGN.md), but softer: round corners and
 sentence case, because it is a tool that is read for hours, not a cockpit.
 
-Sections: frame, top bar, front page, scene, lower left, day, panel, controls, minimap, models, narrow windows
+Sections: frame, top bar, front page, scene, lower left, day, panel, controls, settings, minimap, models, narrow windows
 */
 /* The window's height at every width: the panels scroll, not the page. */
 .app-shell.is-studio { height: 100dvh; min-height: 0; }
@@ -239,6 +239,56 @@ Sections: frame, top bar, front page, scene, lower left, day, panel, controls, m
 .st-mark { display: grid; grid-template-columns: 40px 1fr 40px; align-items: center; gap: 4px; }
 .st-mark > button { display: grid; place-items: center; min-height: 40px; color: var(--menu-secondary); }
 .st-mark > button:hover { background: var(--well-hover); color: #fff; }
+
+/* ---------- Settings ----------
+   The game's own panel (settings.css) in the Studio's glass. The menu look is caps in a condensed face; one
+   change of its tokens and a few of its parts turn it into this one. */
+.st-settings { position: fixed; inset: 14px var(--edge) var(--edge) auto; width: min(700px, calc(100vw - 2 * var(--edge))); height: auto; max-width: none; max-height: none; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--glass-line); border-radius: 18px; outline: 0; background: rgba(13, 20, 28, 0.86); backdrop-filter: blur(18px) saturate(1.2); -webkit-backdrop-filter: blur(18px) saturate(1.2); color: var(--menu-text); --font-display: var(--font-body); --font-mono: var(--font-body); --track: 0; --track-wide: 0; --menu-line: var(--glass-line); --menu-line-soft: rgba(200, 224, 238, 0.08); }
+.st-settings::backdrop { background: transparent; }
+.st-settings .settings-panel { padding: 16px 20px; clip-path: none; background: none; }
+.st-settings .settings-panel::before { display: none; }
+.st-settings .settings-panel :is(h1, h2, button, strong, input, .settings-value, .settings-bindings-head, .key-prompt) { text-transform: none; }
+.st-settings .settings-header { gap: 14px; }
+.st-settings .settings-header h1 { font-size: 20px; font-weight: 600; }
+.st-settings .settings-back { gap: 6px; min-height: 40px; padding: 0 14px 0 8px; background: var(--well); font-size: 14px; font-weight: 500; }
+.st-settings .settings-back:hover { background: var(--well-hover); }
+.st-settings .settings-tabs { gap: 2px; margin-top: 14px; padding: 3px; border: 0; border-radius: 12px; background: var(--well); }
+.st-settings .settings-tabs button { min-height: 38px; padding: 0 8px; color: var(--menu-secondary); font-size: 13.5px; font-weight: 500; }
+.st-settings .settings-tabs button:hover { background: var(--well); }
+.st-settings .settings-tabs button[aria-selected='true'] { background: rgba(154, 215, 232, 0.24); color: #e3f7fd; }
+.st-settings .settings-tabs button[aria-selected='true']::after { display: none; }
+.st-settings .settings-tabs button[data-pending]:not([aria-selected='true']) { color: var(--menu-muted); }
+.st-settings .settings-tab-pending { border-radius: 10px; font-size: 13px; }
+.st-settings .settings-body { scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.st-settings .settings-section h2 { margin: 20px 0 6px 12px; color: #fff; font-size: 15px; }
+.st-settings .settings-row { min-height: 48px; padding: 4px 8px 4px 12px; border: 0; border-radius: 10px; }
+.st-settings .settings-row:hover { background: rgba(255, 255, 255, 0.05); }
+.st-settings .settings-row[data-selected] { background: rgba(154, 215, 232, 0.12); }
+.st-settings .settings-row-label { font-size: 14.5px; }
+.st-settings .settings-row[aria-disabled] :is(.settings-row-label, .settings-value), .st-settings .settings-value.is-pending { color: var(--menu-muted); }
+.st-settings .settings-modified { margin-left: 0; border-radius: 50%; background: var(--menu-launch); }
+.st-settings .settings-value { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.st-settings .settings-stepper { gap: 0; padding: 3px; border-radius: 11px; background: var(--well); }
+.st-settings .settings-stepper button { width: 34px; height: 34px; border: 0; border-radius: 8px; background: none; }
+.st-settings .settings-stepper button:hover:not(:disabled) { background: var(--well-hover); }
+.st-settings .settings-slider .settings-value { color: var(--menu-accent); }
+.st-settings .settings-slider input { appearance: none; height: 22px; margin: 0; border-radius: 6px; background: linear-gradient(90deg, var(--menu-accent) var(--to), rgba(255, 255, 255, 0.17) var(--to)) center / 100% 4px no-repeat; }
+.st-settings .settings-slider input:disabled { opacity: 0.45; cursor: default; }
+.st-settings .settings-slider input::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; border: 0; border-radius: 50%; background: #e6f8fd; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.st-settings .settings-slider input::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: #e6f8fd; }
+.st-settings .settings-text { height: 38px; border-color: transparent; border-radius: 10px; background: var(--well); font-size: 14px; font-weight: 500; }
+.st-settings .settings-modify { height: 38px; border: 0; background: var(--well); font-size: 14px; font-weight: 500; }
+.st-settings .settings-modify:hover { background: var(--well-hover); }
+.st-settings .settings-bindings-head { font-size: 13px; }
+.st-settings .settings-binding-label { font-size: 14.5px; }
+.st-settings .settings-binding-label small { color: var(--menu-muted); font-size: 12.5px; }
+.st-settings .settings-binding-slot { border-color: transparent; border-radius: 9px; background: var(--well); font-size: 13px; }
+.st-settings .settings-binding-slot[data-listening] { border-color: var(--menu-launch); }
+.st-settings .settings-binding.is-fixed .settings-binding-slot { background: none; border-color: var(--glass-line); }
+.st-settings .settings-footer { gap: 10px; padding-top: 12px; }
+.st-settings .settings-detail strong { font-size: 14.5px; }
+.st-settings .settings-detail p { font-size: 13.5px; }
+.st-settings .prompt-hints { gap: 4px 16px; font-size: 12.5px; }
 
 /* ---------- Minimap ---------- */
 .st-map { position: relative; width: clamp(150px, 27vh, 250px); margin-bottom: 16px; overflow: hidden; border-radius: 16px; text-shadow: none; }

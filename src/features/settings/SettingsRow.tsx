@@ -8,7 +8,7 @@ One Settings row: label on the left, its control on the right.
 The row itself takes focus; ← → change the value there, so the inner buttons and the
 slider stay out of the Tab order.
 */
-import { forwardRef, useEffect, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { forwardRef, useEffect, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { stepChoice, type SettingsRow, type TextRow } from './rows'
@@ -54,7 +54,7 @@ function Control({ row, disabled, onOpenPage }: { row: SettingsRow; disabled: bo
       return <span className="settings-slider">
         <output className="settings-value">{row.format(row.value)}</output>
         <input type="range" tabIndex={-1} min={row.min} max={row.max} step={row.step} value={row.value} disabled={disabled}
-          aria-label={row.label} onChange={event => row.set(Number(event.target.value))} />
+          style={{ '--to': `${(row.value - row.min) / (row.max - row.min) * 100}%` } as CSSProperties} aria-label={row.label} onChange={event => row.set(Number(event.target.value))} />
       </span>
     case 'text': return <TextControl row={row} />
     case 'page':

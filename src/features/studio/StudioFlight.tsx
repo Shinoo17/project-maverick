@@ -128,6 +128,9 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const [when, setWhen] = useState<DayTime>(() => mapDayTime(mapId)), [gradual, setGradual] = useState(false)
   // The Studio is for looking at clouds: with them off in Settings it still draws them, unless they are switched off here.
   const [clouds, setClouds] = useState<CloudQuality>(saved.clouds === 'off' ? 'medium' : saved.clouds)
+  // Changed in Settings while the Studio is open, though, it is meant, off included.
+  const savedClouds = useRef(saved.clouds)
+  useEffect(() => { if (savedClouds.current !== saved.clouds) { savedClouds.current = saved.clouds; setClouds(saved.clouds) } }, [saved.clouds])
   const graphics = useMemo(() => ({ ...saved, clouds }), [saved, clouds])
   const [aircraftShown, setAircraftShown] = useState(false), [flown, setFlown] = useState<Flown>('still'), [canResume, setCanResume] = useState(false)
   // The tunnel starts with a level camera, or turning the aircraft would look like turning the world. Each way keeps its own choice.

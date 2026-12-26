@@ -14,6 +14,7 @@ import { Logo } from '../../ui/components/Logo'
 import { useStudioText } from './controls'
 import { maneuvers } from './maneuvers'
 import type { StudioSystem } from './StudioFlight'
+import { StudioSettings } from './StudioSettings'
 import { typing } from './typing'
 import '../menu/menu.css'
 import './studio.css'
@@ -56,6 +57,7 @@ export function StudioPage({ route }: { route: StudioRouteId }) {
           <button type="button" aria-pressed={locale === 'th'} onClick={() => selectLocale('th')}>TH</button><button type="button" aria-pressed={locale === 'en'} onClick={() => selectLocale('en')}>EN</button>
         </div>
         <button type="button" className="st-tool" title={t('Full screen', 'เต็มจอ')} aria-label={t('Full screen', 'เต็มจอ')} onClick={() => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined)}><Maximize size={18} aria-hidden="true" /></button>
+        <StudioSettings />
         {!home && <button type="button" className="st-tool is-eye" title={`${bare ? t('Show the controls', 'แสดงเครื่องมือ') : t('Hide the controls', 'ซ่อนเครื่องมือ')} (H)`} aria-label={t('Hide the controls', 'ซ่อนเครื่องมือ')} aria-pressed={bare} onClick={() => setBare(!bare)}>{bare ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}</button>}
       </div>
     </header>
