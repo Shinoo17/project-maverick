@@ -10,7 +10,7 @@ import { weatherKeys, weatherPresets, type WeatherKey } from '../../game/weather
 import { auroraPalettes, defaultLook, lookControls, weatherControls, type SkyLook } from '../../game/weather/tuning'
 import { CopyButton, Group, openTab, Pick, Segments, Slider, TabPanel, Toggle, useStudioText } from './controls'
 import { GlassTab } from './GlassTab'
-import { CloudQualityPick, FrameCost, MapPick, WeatherGrid } from './SceneParts'
+import { CloudDrawing, FrameCost, MapPick, WeatherGrid } from './SceneParts'
 import { sunOf } from './sky'
 import { newId, saveStudio, studioStore } from './store'
 import type { Studio } from './StudioFlight'
@@ -25,7 +25,7 @@ const thai: Record<WeatherKey | keyof SkyLook, string> = {
   sunPower: 'แสงอาทิตย์', ambient: 'แสงรอบด้าน', scatter: 'การกระเจิงแสง', cloudShadows: 'เงาเมฆ', godRays: 'ลำแสงทะลุเมฆ',
   autoLightning: 'ฟ้าผ่าอัตโนมัติ', lightningRate: 'ความถี่ฟ้าผ่า', lightningPower: 'ความสว่างฟ้าผ่า',
   auroraPower: 'ความสว่าง', auroraCover: 'พื้นที่บนฟ้า', auroraSpeed: 'ความเร็ว', auroraTurb: 'ความพลิ้ว', auroraHeight: 'ความสูงขอบล่าง', auroraPalette: 'ชุดสี',
-  temporal: 'ใช้ภาพเฟรมก่อนช่วยลดเม็ด', cloudScale: 'ความละเอียดเมฆ (0 = ตามคุณภาพ)', cloudSteps: 'จำนวนก้าวต่อรังสี (0 = ตามคุณภาพ)',
+  temporal: 'ใช้ภาพเฟรมก่อนช่วยลดเม็ด', cloudScale: 'ความละเอียดเมฆ (0 = ตามคุณภาพ)', cloudSteps: 'จำนวนก้าวต่อรังสี (0 = ตามคุณภาพ)', cloudLightSteps: 'จำนวนก้าวแสง (0 = ตามคุณภาพ)',
   refined: 'แสงอาทิตย์แบบละเอียด', starDetail: 'เส้นแสงละเอียดในแฉก', sunHaze: 'หมอกแดดทางดวงอาทิตย์', backlight: 'แสงย้อนจากด้านหลัง', landDepth: 'มิติของพื้นดิน',
   adaptation: 'การปรับตัวของสายตา', adaptTime: 'เวลาปรับสายตา', eclipseKind: 'ชนิดสุริยุปราคา',
 }
@@ -79,8 +79,9 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
         </div>
       </Group>
     </> },
-    { id: 'clouds', icon: <Cloud />, name: t('Clouds', 'เมฆ'), changed: changed('cover', 'density', 'base', 'thick', 'scale', 'sheet', 'storm', 'evolve', 'cloudShadows'), body: <>
-      <Group>{air('cover', 'density', 'base', 'thick', 'scale')}</Group>
+    { id: 'clouds', icon: <Cloud />, name: t('Clouds', 'เมฆ'), changed: changed('cover', 'density', 'base', 'thick', 'scale', 'sheet', 'storm', 'evolve', 'cloudShadows', 'cloudScale', 'cloudSteps', 'cloudLightSteps'), body: <>
+      <Group title={t('Resolution', 'ความละเอียดเมฆ')}><CloudDrawing studio={studio} /></Group>
+      <Group title={t('Amount', 'ปริมาณ')}>{air('cover', 'density', 'base', 'thick', 'scale')}</Group>
       <Group title={t('Shape', 'รูปทรง')}>{air('sheet', 'storm', 'evolve')}{sky('cloudShadows')}</Group>
       <Group title={t('Sky speed', 'ความเร็วของท้องฟ้า')}><Segments label={t('Sky speed', 'ความเร็วของท้องฟ้า')} value={rate} onChange={value => { view.skyRate = value; setRate(value) }} options={[{ value: 0, name: t('Stop', 'หยุด') }, ...[1, 10, 60].map(value => ({ value, name: `×${value}` }))]} /></Group>
     </> },
@@ -119,8 +120,8 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
         {studio.when.time !== 'aurora' && <button type="button" className="st-button" onClick={() => studio.chooseWhen({ day: studio.when.day, time: 'aurora' })}>{t('Go to an aurora night', 'ไปคืนที่มีแสงเหนือ')}</button>}
         {sky('auroraPower', 'auroraCover', 'auroraSpeed', 'auroraTurb', 'auroraHeight', 'auroraPalette')}
       </Group> },
-    { id: 'drawing', icon: <Gauge />, name: t('Drawing', 'การวาด'), changed: changed('temporal', 'cloudScale', 'cloudSteps'), body: <>
-      <Group><CloudQualityPick studio={studio} />{sky('temporal', 'cloudScale', 'cloudSteps')}</Group>
+    { id: 'drawing', icon: <Gauge />, name: t('Drawing', 'การวาด'), changed: changed('temporal'), body: <>
+      <Group>{sky('temporal')}</Group>
       <Group title={t('Frame cost', 'ภาระการวาด')}><FrameCost studio={studio} /></Group>
     </> },
   ]} />

@@ -87,6 +87,8 @@ export interface StudioView {
   summons: Summons | null
   /** Rain and cloud on the glass, 0–1, the water they bring, and what is there. */
   glass: { rain: number; cloud: number; water: GlassWater; wetness: number; drops: number } | null
+  /** Pixels of the clouds and of the whole picture. Null while no volume is drawn. */
+  clouds: { width: number; height: number; fullWidth: number; fullHeight: number } | null
   cost: FrameCost
   /** The aircraft as drawn. */
   attitude: Quaternion
@@ -103,7 +105,7 @@ export function createStudioView(): StudioView {
     move: { right: 0, up: 0, ahead: 0, fast: false },
     orbit: { yaw: .85, elevation: .35, distance: 26, body: true },
     showAircraft: true, skyRate: 1, gradualSky: false, tunnel: null, exhaustStyle: null, vapor: null, command: null, ride: null, overlay: new Group(), onFrame: null, onPlaced: null,
-    air: null, summons: null, glass: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
+    air: null, summons: null, glass: null, clouds: null, attitude: new Quaternion(), cost: { fps: 0, calls: 0, triangles: 0, geometries: 0, textures: 0 },
     clock: 0, simulated: 0, velocity: new Vector3(), counted: { frames: 0, seconds: 0 },
   }
 }

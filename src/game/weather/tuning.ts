@@ -32,9 +32,11 @@ export interface SkyLook {
   auroraHeight: number
   /** Index into `auroraPalettes`. */
   auroraPalette: number
-  /** Clouds: share of the picture's width and height (percent), and steps along a ray. 0 = from Graphics. */
+  /** Clouds: share of the picture's width and height (percent), most steps along a ray, and steps from each of them
+   * towards the sun. 0 = from Graphics. */
   cloudScale: number
   cloudSteps: number
+  cloudLightSteps: number
   /** The fine work on sunlight: everything below, and flares that follow how much of the sun shows. Off: as it was before, to compare. */
   refined: boolean
   /** Percent: fine lines in the sun's star, haze lit from behind, bright edges and leaves against the sun, sky light and
@@ -54,7 +56,7 @@ export const defaultLook: Readonly<SkyLook> = {
   sunPower: 100, ambient: 100, scatter: 100, cloudShadows: true, godRays: true, temporal: true,
   autoLightning: true, lightningRate: 8, lightningPower: 105,
   auroraPower: 100, auroraCover: 79, auroraSpeed: 100, auroraTurb: 64, auroraHeight: 102, auroraPalette: 0,
-  cloudScale: 0, cloudSteps: 0,
+  cloudScale: 0, cloudSteps: 0, cloudLightSteps: 0,
   refined: true, starDetail: 100, sunHaze: 100, backlight: 100, landDepth: 100, adaptation: 100, adaptTime: .8, eclipseKind: 0,
 }
 
@@ -119,6 +121,7 @@ export const lookControls: Record<LookKey, Control> = {
   temporal: toggle('graphics', 'Temporal reprojection'),
   cloudScale: range('graphics', 'Cloud resolution (0 = Graphics setting)', 0, 100, 1),
   cloudSteps: range('graphics', 'Ray steps (0 = Graphics setting)', 0, 156, 1, ''),
+  cloudLightSteps: range('graphics', 'Light steps (0 = Graphics setting)', 0, 8, 1, ''),
   refined: toggle('light', 'Refined sunlight'),
   starDetail: range('light', 'Fine lines of the star', 0, 200, 1),
   sunHaze: range('light', 'Haze towards the sun', 0, 200, 1),

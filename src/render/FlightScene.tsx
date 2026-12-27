@@ -432,6 +432,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       hit && water !== 'off' ? underwater.coverage : undefined)
     gl.toneMappingExposure = atmosphere.exposure
     if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
+    if (studio) studio.clouds = atmosphere.layer.active ? atmosphere.layer.drawn : null
     if (state.islands || state.canyon || state.crimson || state.alps || state.falls) {
       waves.uWaveAircraft.value.copy(pose.position)
       waves.uWaveAircraft.value.y -= waves.uWaterLevel.value

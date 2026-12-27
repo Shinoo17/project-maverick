@@ -3,9 +3,11 @@ import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudRain, CloudRainWind, CloudSnow, CloudSun, Cloudy, Rainbow, Sun, Wind } from 'lucide-react'
 import { maps } from '../../content/maps'
-import { cloudQualities } from '../../render/graphicsSettings'
+import { cloudQualities, qualityPresets, type CloudQuality } from '../../render/graphicsSettings'
+import { cloudDrawing, cloudShare } from '../../render/weather/clouds/WeatherLayer'
 import { weatherKinds, type WeatherKind } from '../../game/weather/presets'
-import { Pick, Readout, useStudioText } from './controls'
+import { tunedLook, type SkyLook } from '../../game/weather/tuning'
+import { Pick, Readout, Slider, useStudioText } from './controls'
 import type { Studio } from './StudioFlight'
 
 export const weatherIcons: Record<WeatherKind, ReactNode> = {
@@ -26,9 +28,57 @@ export function WeatherGrid({ studio }: { studio: Studio }) {
   </div>
 }
 
+type ByHand = globalThis.Pick<SkyLook, 'cloudScale' | 'cloudSteps' | 'cloudLightSteps'>
+function qualityNames(t: ReturnType<typeof useStudioText>): Record<CloudQuality, string> {
+  return { off: t('Off, flat sheet', 'ปิด ใช้แผ่นเรียบ'), low: t('Low', 'ต่ำ'), medium: t('Medium', 'กลาง'), high: t('High', 'สูง'), ultra: t('Ultra', 'สูงสุด') }
+}
+/** Some of the clouds' numbers are set by hand, in place of the level's. */
+const byHand = (look?: Partial<SkyLook>) => !!(look?.cloudScale || look?.cloudSteps || look?.cloudLightSteps)
+const cloudsByHand = ({ clouds, tuning }: Studio) => clouds !== 'off' && byHand(tuning.look)
+
 export function CloudQualityPick({ studio }: { studio: Studio }) {
-  const t = useStudioText(), names = { off: t('Off, flat sheet', 'ปิด ใช้แผ่นเรียบ'), low: t('Low', 'ต่ำ'), medium: t('Medium', 'กลาง'), high: t('High', 'สูง') } as Record<string, string>
-  return <Pick label={t('Cloud quality', 'คุณภาพเมฆ')} value={studio.clouds} onChange={studio.setClouds} options={cloudQualities.map(value => ({ value, name: names[value] ?? value }))} />
+  const t = useStudioText(), names = qualityNames(t), { view, clouds, setClouds, tuning, tune } = studio
+  const choose = (next: CloudQuality | 'custom') => {
+    const { cloudScale: _, cloudSteps: __, cloudLightSteps: ___, ...look } = tuning.look ?? {}
+    if (next !== 'custom') { setClouds(next); if (byHand(tuning.look)) tune({ ...tuning, look }); return }
+    if (cloudsByHand(studio)) return
+    // Custom starts from what is on screen, so nothing jumps.
+    const level = clouds === 'off' ? 'medium' : clouds, drawing = cloudDrawing(level)
+    setClouds(level)
+    tune({ ...tuning, look: { ...look, cloudScale: percentDrawn(drawing, view.clouds), cloudSteps: drawing.steps, cloudLightSteps: drawing.lightSteps } })
+  }
+  return <Pick label={t('Cloud quality', 'คุณภาพเมฆ')} value={cloudsByHand(studio) ? 'custom' : clouds} onChange={choose}
+    options={[...cloudQualities.map(value => ({ value, name: names[value] })), { value: 'custom' as const, name: t('Custom', 'กำหนดเอง') }]} />
+}
+function percentDrawn(drawing: ReturnType<typeof cloudDrawing>, drawn: Studio['view']['clouds']) {
+  return Math.max(10, Math.round((drawn ? cloudShare(drawing, drawn.fullWidth, drawn.fullHeight) : drawing.share) * 100))
+}
+
+/** The clouds' quality with the numbers behind it, and those numbers as sliders under Custom. */
+export function CloudDrawing({ studio }: { studio: Studio }) {
+  const t = useStudioText(), names = qualityNames(t), { view, clouds, setClouds, tuning, tune } = studio
+  if (clouds === 'off') return <CloudQualityPick studio={studio} />
+  const level = cloudDrawing(clouds), now = cloudDrawing(clouds, tunedLook(tuning))
+  const set = (patch: Partial<ByHand>) => tune({ ...tuning, look: { ...tuning.look, ...patch } })
+  return <>
+    <CloudQualityPick studio={studio} />
+    {cloudsByHand(studio) && <>
+      <Slider label={t('Resolution', 'ความละเอียด')} min={10} max={100} unit="%" value={percentDrawn(now, view.clouds)} onChange={cloudScale => set({ cloudScale })} />
+      <Slider label={t('Ray casting steps', 'Ray casting step')} min={8} max={156} base={level.steps} value={now.steps} onChange={cloudSteps => set({ cloudSteps })} />
+      <Slider label={t('Light steps', 'Light step')} min={1} max={8} base={level.lightSteps} value={now.lightSteps} onChange={cloudLightSteps => set({ cloudLightSteps })} />
+      <Pick label={t('Fine shape and shadow map from', 'รายละเอียดผิวและแผนที่เงาจากระดับ')} value={clouds} onChange={setClouds} options={qualityPresets.map(value => ({ value, name: names[value] }))} />
+    </>}
+    <Readout every={300} label={t('What the clouds are drawn with', 'ค่าที่ใช้วาดเมฆ')} rows={() => {
+      const drawn = view.clouds
+      return [
+        [t('Cloud pixels', 'พิกเซลเมฆ'), drawn ? `${drawn.width} × ${drawn.height} (${Math.round(drawn.width / drawn.fullWidth * 100)}%)` : t('No volume now', 'ตอนนี้ไม่มีเมฆปริมาตร')],
+        [t('Ray casting', 'Ray casting'), t(`up to ${now.steps} steps`, `สูงสุด ${now.steps} step`)],
+        [t('Light', 'Light'), t(`${now.lightSteps} steps`, `${now.lightSteps} step`)],
+      ]
+    }} />
+    <p className="st-hint">{t('Ray casting: steps along each pixel’s ray; short rays take fewer, storm walls more. Light: steps towards the sun, taken at about every second cloud sample.',
+      'Ray casting คือจำนวนก้าวตามรังสีของแต่ละพิกเซล รังสีสั้นใช้น้อยกว่า ผนังเมฆพายุใช้มากกว่า ส่วน Light คือจำนวนก้าวไปทางดวงอาทิตย์ คิดราวทุก 2 จุดตัวอย่างในเมฆ')}</p>
+  </>
 }
 
 export const whole = (value: number) => Math.round(value).toLocaleString('en-US')

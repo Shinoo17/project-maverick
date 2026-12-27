@@ -43,7 +43,7 @@ export interface MapAir {
 }
 
 /**
-[share of the width and height, most pixels, steps along a ray, light steps, shadow map size, frames between shadow maps]
+[share of the width and height, most pixels, steps along a ray, light effort, shadow map size, frames between shadow maps]
 Lighter than the example's levels: here the clouds share the frame with a landscape and a battle. The
 pixel limit keeps their cost from growing with the screen.
 */
@@ -51,6 +51,19 @@ export const cloudModes: Record<Exclude<CloudQuality, 'off'>, readonly [number, 
   low: [.36, .34e6, 24, 1, 128, 3], medium: [.46, .56e6, 44, 2, 256, 3], high: [.56, .84e6, 64, 2.6, 384, 2], ultra: [.72, 1.4e6, 84, 3, 512, 2],
 }
 const levels = ['low', 'medium', 'high', 'ultra'] as const
+/** What the clouds are drawn with: a level's numbers, and in their place those the Studio sets by hand. */
+export function cloudDrawing(level: Exclude<CloudQuality, 'off'>, look?: Pick<SkyLook, 'cloudScale' | 'cloudSteps' | 'cloudLightSteps'>) {
+  const [share, pixels, steps, light] = cloudModes[level]
+  return {
+    share: look?.cloudScale ? look.cloudScale / 100 : share,
+    /** A share set by hand is meant as it is, however large the screen. */
+    pixels: look?.cloudScale ? Infinity : pixels,
+    steps: look?.cloudSteps || steps,
+    lightSteps: look?.cloudLightSteps || Math.floor(1 + light * 1.55),
+  }
+}
+/** The share of a picture's width and height the clouds get, within the pixel limit. */
+export const cloudShare = ({ share, pixels }: { share: number; pixels: number }, width: number, height: number) => Math.min(share, 1, Math.sqrt(pixels / (width * height)))
 /** Half a turn of small offsets, so a still picture settles without drifting. */
 const phases = [1, -1, .35, -.35, -.74, .74, -.14, .14]
 const HEIGHTS = 192
@@ -70,7 +83,7 @@ function layerUniforms() {
   for (const name of ['lastEye', 'eye', 'sun', 'key', 'sunRGB', 'zen', 'hzn', 'boltPos', 'boltEnd', 'boltRGB', 'advect', 'flightV', 'particleFlow', 'gust']) u[name] = uniform(new Vector3())
   for (const name of ['arcLow', 'arcMid', 'arcHigh', 'arcPink']) u[name] = uniform(new Color())
   for (const name of ['blurAxis', 'px', 'cpx', 'windOff', 'cloudOff', 'shadowOrigin']) u[name] = uniform(new Vector2(1, 1))
-  for (const name of ['clock', 'aspect', 'focal', 'base', 'thick', 'cover', 'rho', 'scale', 'rain', 'moist', 'fog', 'vis', 'sheet', 'storm', 'bow', 'detail', 'steps', 'lights', 'spark', 'ambient', 'scatter', 'daylight', 'evo', 'turb', 'phase', 'taa', 'shafts', 'shadows', 'bank', 'ice', 'sand', 'arcTime', 'arcWave', 'arcArea', 'arcAltitude', 'arcPower', 'arcPulse', 'groundLow', 'shadeBase', 'landEnd']) u[name] = uniform(0)
+  for (const name of ['clock', 'aspect', 'focal', 'base', 'thick', 'cover', 'rho', 'scale', 'rain', 'moist', 'fog', 'vis', 'sheet', 'storm', 'bow', 'detail', 'steps', 'lights', 'lightSteps', 'spark', 'ambient', 'scatter', 'daylight', 'evo', 'turb', 'phase', 'taa', 'shafts', 'shadows', 'bank', 'ice', 'sand', 'arcTime', 'arcWave', 'arcArea', 'arcAltitude', 'arcPower', 'arcPulse', 'groundLow', 'shadeBase', 'landEnd']) u[name] = uniform(0)
   u.axis = uniform(new Matrix3()); u.lastVP = uniform(new Matrix4()); u.unproject = uniform(new Matrix4())
   u.moonDir = uniform(moonDirection)
   for (const name of ['moonX', 'moonY', 'sunX', 'sunY', 'sunDisc']) u[name] = uniform(new Vector3())
@@ -175,8 +188,7 @@ export class WeatherLayer {
     this.loadMoon()
     if (on || w.ice + w.sand > 0) this.load()
     if (on) {
-      const mode = f.quality as typeof levels[number], [share, , , , size] = cloudModes[mode]
-      const scale = look.cloudScale ? look.cloudScale / 100 : share
+      const mode = f.quality as typeof levels[number], size = cloudModes[mode][4], scale = cloudDrawing(mode, look).share
       if (mode !== this.mode || scale !== this.scale || this.shade.width !== size) { this.mode = mode; this.scale = scale; this.shade.setSize(size, size); this.cut() }
     }
     const cut = f.reset || !(this.lastEye.distanceTo(camera.getWorldPosition(u.eye.value)) < 400)
@@ -228,8 +240,8 @@ export class WeatherLayer {
     // Ground stops at the camera's far plane.
     u.landEnd.value = camera.far * .001
 
-    const detail = levels.indexOf(this.mode), mode = cloudModes[this.mode]
-    u.detail.value = detail; u.steps.value = look.cloudSteps || mode[2]; u.lights.value = mode[3]
+    const detail = levels.indexOf(this.mode), drawing = cloudDrawing(this.mode, look)
+    u.detail.value = detail; u.steps.value = drawing.steps; u.lightSteps.value = drawing.lightSteps; u.lights.value = cloudModes[this.mode][3]
     u.shafts.value = look.godRays ? 1 : 0; u.shadows.value = look.cloudShadows ? 1 : 0
     camera.updateMatrixWorld()
     u.axis.value.setFromMatrix4(camera.matrixWorld)
@@ -436,8 +448,7 @@ export class WeatherLayer {
   /** After the opaque scene, whose depth it reads. */
   march(renderer: WebGLRenderer, camera: PerspectiveCamera, depth: DepthTexture, size: Vector2) {
     const u = this.uniforms, { passes } = this
-    const limit = this.look?.cloudScale ? 1 : Math.sqrt(cloudModes[this.mode][1] / (size.x * size.y))
-    const scale = Math.min(this.scale, limit), w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale))
+    const scale = cloudShare(cloudDrawing(this.mode, this.look), size.x, size.y), w = Math.max(2, Math.round(size.x * scale)), h = Math.max(2, Math.round(size.y * scale))
     if (this.distance.width !== size.x || this.distance.height !== size.y || this.raw.width !== w || this.raw.height !== h) {
       this.distance.setSize(size.x, size.y)
       for (const target of [this.raw, this.previous, this.next]) target.setSize(w, h)
@@ -459,6 +470,9 @@ export class WeatherLayer {
     this.frame++
     if (this.settling > 0) this.settling--
   }
+
+  /** Pixels of the clouds and of the whole picture, as last drawn. For the Studio. */
+  get drawn() { return { width: this.raw.width, height: this.raw.height, fullWidth: this.distance.width, fullHeight: this.distance.height } }
 
   /** Highest cloud, metres: above it the glass stays dry. */
   get top() { return cloudTop(this.shape()) * 1000 }

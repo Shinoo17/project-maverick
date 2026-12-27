@@ -22,7 +22,7 @@ uniform sampler2D blurSource,haloMap,polarMap,heightTex,blue,distanceMap,cloudMa
 uniform vec3 moonDir,arcLow,arcMid,arcHigh,arcPink,lastEye,eye,sun,key,sunRGB,zen,hzn,boltPos,boltEnd,boltRGB,advect,flightV,particleFlow,gust;
 uniform vec2 blurAxis,px,cpx,windOff,cloudOff,shadowOrigin;
 uniform mat3 axis;uniform mat4 lastVP;
-uniform float clock,aspect,focal,base,thick,cover,rho,scale,rain,moist,fog,vis,sheet,storm,bow,detail,steps,lights,spark,ambient,scatter,daylight,evo,turb,phase,taa,shafts,shadows,bank,ice,sand;
+uniform float clock,aspect,focal,base,thick,cover,rho,scale,rain,moist,fog,vis,sheet,storm,bow,detail,steps,lights,lightSteps,spark,ambient,scatter,daylight,evo,turb,phase,taa,shafts,shadows,bank,ice,sand;
 uniform float arcTime,arcWave,arcArea,arcAltitude,arcPower,arcPulse,groundLow,heightSpan,shadeBase,landEnd;
 uniform vec4 lowDeck;uniform float deckSlant;
 const float PI=3.14159265;
@@ -237,7 +237,7 @@ void main(){
 export const marchShader = target + /* glsl */ `layout(location=1) out vec4 dataOut;
 vec3 lighting(vec3 p,float depth,float density,float lod,float mu){
  float tau=0.,stride=.125+.018*depth,offset=.05;
- int count=int(1.+lights*1.55);
+ int count=int(lightSteps);
  for(int j=0;j<8;j++){
   if(j>=count)break;
   vec3 loc=p+sun*offset;

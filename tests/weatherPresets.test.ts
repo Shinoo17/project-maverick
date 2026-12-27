@@ -8,7 +8,7 @@ import { defaultLook, lookControls, tunedLook, tunedWeather, weatherControls } f
 import { cloudQualities, defaultGraphicsSettings, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
 import { cloudDensity, cloudTop, type CloudShape } from '../src/render/weather/clouds/field'
 import { cloudNoise } from '../src/render/weather/clouds/noise'
-import { cloudModes } from '../src/render/weather/clouds/WeatherLayer'
+import { cloudDrawing, cloudModes, cloudShare } from '../src/render/weather/clouds/WeatherLayer'
 import { FlightWeather } from '../src/render/weather/FlightWeather'
 import { mapLight } from '../src/render/weather/mapAir'
 import { SkyLight } from '../src/render/weather/sky'
@@ -154,6 +154,18 @@ describe('clouds', () => {
       expect(parseGraphicsSettings(old).clouds).toBe(clouds)
     }
     expect(parseGraphicsSettings({ clouds: 'extreme' }).clouds).toBe(defaultGraphicsSettings.clouds)
+  })
+
+  it('draw with the numbers of their level, or with those set by hand', () => {
+    const levels = ['low', 'medium', 'high', 'ultra'] as const
+    expect(levels.map(level => cloudDrawing(level, defaultLook).steps)).toEqual([24, 44, 64, 84])
+    expect(levels.map(level => cloudDrawing(level, defaultLook).lightSteps)).toEqual([2, 4, 5, 5])
+    const look = tunedLook({ look: { cloudScale: 80, cloudSteps: 120, cloudLightSteps: 99 } }), drawing = cloudDrawing('low', look)
+    expect(drawing).toEqual({ share: .8, pixels: Infinity, steps: 120, lightSteps: 8 })
+    // The pixel limit holds for a level, not for a share set by hand.
+    expect(cloudShare(drawing, 3840, 2160)).toBe(.8)
+    expect(cloudShare(cloudDrawing('high', defaultLook), 3840, 2160)).toBeLessThan(cloudModes.high[0])
+    expect(cloudShare(cloudDrawing('high', defaultLook), 1280, 720)).toBe(cloudModes.high[0])
   })
 
   it('hang within a short climb over sea-level maps and above the ground everywhere', () => {
