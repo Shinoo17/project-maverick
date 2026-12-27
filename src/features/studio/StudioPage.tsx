@@ -1,7 +1,7 @@
 /*
 The Studio: the developer's page for looking at one system of the game at a time (docs/game-design/20-game-shell.md).
 Its front page lists the systems; each system fills the window with the scene, and its controls float over it.
-Not linked from the menus: open `#/studio`.
+Opened from Home, or at `#/studio`.
 */
 import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react'
 import { CloudSun, Eye, EyeOff, Flame, Map as MapIcon, Maximize, Shapes } from 'lucide-react'

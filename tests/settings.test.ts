@@ -9,7 +9,7 @@ import {
 import { stepChoice, stepSlider, type ChoiceRow, type SliderRow } from '../src/features/settings/rows'
 import { effectiveUiScale, parseDisplaySettings, parseSettings, resolveReducedMotion } from '../src/platform/storage'
 import { altitudeIn, climbIn, defaultUnits, hintSpeed, speedIn } from '../src/platform/units'
-import { defaultGraphicsSettings, graphicsPreset, parseGraphicsSettings, presetValues } from '../src/render/graphicsSettings'
+import { canvasDpr, defaultGraphicsSettings, drawnSize, graphicsPreset, parseGraphicsSettings, presetValues, resolutionLines, type RenderScale, type Resolution } from '../src/render/graphicsSettings'
 import { defaultAudioSettings, parseAudioSettings, volumeGain } from '../src/render/audio/audioSettings'
 
 describe('saved settings', () => {
@@ -72,8 +72,8 @@ describe('saved settings', () => {
 describe('graphics presets', () => {
   it('names the preset the values match and calls anything else Custom', () => {
     expect(graphicsPreset(defaultGraphicsSettings)).toBe('high')
-    expect(graphicsPreset({ ...presetValues.low, showFps: true })).toBe('low')
-    expect(graphicsPreset({ ...presetValues.medium, vapor: 'high', showFps: false })).toBe('custom')
+    expect(graphicsPreset({ ...presetValues.low, resolution: 'auto', showFps: true })).toBe('low')
+    expect(graphicsPreset({ ...presetValues.medium, vapor: 'high', resolution: 'auto', showFps: false })).toBe('custom')
   })
 
   it('gives saves from before Bot vapor the value of the preset they match', () => {
@@ -82,7 +82,7 @@ describe('graphics presets', () => {
     expect(parseGraphicsSettings(oldHigh).botVapor).toBe(true)
     expect(graphicsPreset(parseGraphicsSettings(oldMedium))).toBe('medium')
     expect(parseGraphicsSettings({ ...oldMedium, botVapor: true }).botVapor).toBe(true)
-    expect(graphicsPreset({ ...presetValues.high, botVapor: false, showFps: false })).toBe('custom')
+    expect(graphicsPreset({ ...presetValues.high, botVapor: false, resolution: 'auto', showFps: false })).toBe('custom')
   })
 
   it('restores water effects from older presets and keeps an explicit off', () => {
@@ -104,6 +104,25 @@ describe('graphics presets', () => {
     for (const [name, preset] of Object.entries(presetValues)) {
       expect(graphicsPreset(parseGraphicsSettings({ ...preset, antialias: preset.antialias !== 'off' }))).toBe(name)
     }
+  })
+
+  it('draws the chosen number of lines in any window', () => {
+    const at = (resolution: Resolution, height: number, renderScale: RenderScale = 'auto') => canvasDpr({ resolution, renderScale }, height)
+    for (const height of [600, 875, 982, 1080, 1440, 1964]) for (const [name, lines] of Object.entries(resolutionLines)) {
+      expect(Math.floor(height * (at(name as Resolution, height) as number))).toBe(lines)
+    }
+    // Exactly 1 on a screen of that size: map detail goes by the ratio.
+    expect(at('fullHd', 1080)).toBe(1)
+    expect(at('screen', 982, 2)).toBe(1); expect(at('auto', 982, 1.2)).toBe(1.2); expect(at('auto', 982)).toEqual([1, 1.5])
+    expect(at('4k', 200)).toBe(4)
+    expect(drawnSize({ resolution: 'fullHd', renderScale: 'auto' }, { innerWidth: 1512, innerHeight: 982, devicePixelRatio: 2 })).toEqual({ width: 1662, height: 1080 })
+    expect(drawnSize(defaultGraphicsSettings, { innerWidth: 1512, innerHeight: 982, devicePixelRatio: 2 })).toEqual({ width: 2268, height: 1473 })
+  })
+
+  it('keeps the resolution out of the presets, and drops an unknown one', () => {
+    expect(graphicsPreset({ ...presetValues.medium, resolution: '4k', showFps: false })).toBe('medium')
+    expect(parseGraphicsSettings({ resolution: '2k' }).resolution).toBe('2k')
+    expect(parseGraphicsSettings({ resolution: '8k' }).resolution).toBe('auto')
   })
 
   it('drops unknown values field by field', () => {

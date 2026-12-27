@@ -66,7 +66,8 @@ import type { HudDriver } from '../features/flight/FlightInstruments'
 import type { RadarDriver } from '../features/flight/RadarScope'
 import type { RwrDriver } from '../features/flight/RwrScope'
 import { createRwrFrame } from './rwrFrame'
-import { canvasDpr, type GraphicsSettings } from './graphicsSettings'
+import type { GraphicsSettings } from './graphicsSettings'
+import { useCanvasDpr } from './useCanvasDpr'
 import type { AudioSettings } from './audio/audioSettings'
 import { measureFrame, placeStudioCamera, skyClock, tunnelFlight } from './studio/studioView'
 import { applyCoreTuning } from '../features/flight/coreTuning'
@@ -612,8 +613,8 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 export default memo(function FlightScene(props: Props) {
   const atmosphere = useMemo(() => new FlightWeather(mapLight(props.mapId)), [props.mapId])
   useEffect(() => () => atmosphere.dispose(), [atmosphere])
-  const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate
-  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={canvasDpr(props.graphics.renderScale)} gl={{ antialias: false, toneMapping: flightToneMapping }} camera={{ fov: 69, near: 0.5, far: VIEW_FAR }}>
+  const limit = props.graphics.frameRate === 'unlimited' ? null : props.graphics.frameRate, dpr = useCanvasDpr(props.graphics)
+  return <Canvas frameloop={props.running && limit === null ? 'always' : 'demand'} dpr={dpr} gl={{ antialias: false, toneMapping: flightToneMapping }} camera={{ fov: 69, near: 0.5, far: VIEW_FAR }}>
     <MapEnvironment mapId={props.mapId} weather={atmosphere} /><AssetLoaderProvider><Suspense fallback={null}><FlightWorld {...props} atmosphere={atmosphere} /></Suspense></AssetLoaderProvider>
     {props.running && limit !== null && <FrameLimiter fps={limit} />}
   </Canvas>

@@ -21,7 +21,7 @@ import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platf
 import { altitudeUnits, speedUnits, type AltitudeUnit, type SpeedUnit } from '../../platform/units'
 import {
   antialiasModes,
-  cloudQualities, defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
+  cloudQualities, defaultGraphicsSettings, drawnSize, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, resolutions, vaporQualities,
 } from '../../render/graphicsSettings'
 
 export type TextKey = keyof Translation
@@ -173,7 +173,10 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
             options: qualityPresets.map(value => ({ value, label: t(`settingsQuality_${value}` as const) })),
             value: preset, valueLabel: preset === 'custom' ? t('settingsCustom') : undefined, modified: preset !== 'high',
             set: value => selectGraphics(presetValues[value as keyof typeof presetValues]), reset: () => selectGraphics(presetValues.high) }),
-          choice({ id: 'renderScale', label: t('settingsRenderScale'), detail: t('settingsRenderScaleDetail'), disabled: noReason,
+          choice({ id: 'resolution', label: t('settingsResolution'), detail: t('settingsResolutionDetail', { ...drawnSize(g, window) }), disabled: noReason,
+            options: resolutions.map(value => ({ value, label: value === 'auto' ? t('settingsAuto') : value === 'screen' ? t('settingsResolutionScreen', { width: screen.width, height: screen.height }) : t(`settingsResolution_${value}` as const) })),
+            value: g.resolution, modified: g.resolution !== dg.resolution, set: resolution => selectGraphics({ resolution: resolution as typeof g.resolution }), reset: () => selectGraphics({ resolution: dg.resolution }) }),
+          choice({ id: 'renderScale', label: t('settingsRenderScale'), detail: t('settingsRenderScaleDetail'), disabled: g.resolution === 'auto' ? noReason : t('settingsNeedsAutoResolution'),
             options: renderScales.map(value => ({ value, label: value === 'auto' ? t('settingsAuto') : `${value.toFixed(1)}×` })),
             value: g.renderScale, modified: g.renderScale !== dg.renderScale, set: renderScale => selectGraphics({ renderScale: renderScale as typeof g.renderScale }), reset: () => selectGraphics({ renderScale: dg.renderScale }) }),
           choice({ id: 'antialias', label: t('settingsAntialias'), detail: t('settingsAntialiasDetail'), disabled: noReason,

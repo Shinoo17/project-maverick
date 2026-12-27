@@ -1,11 +1,11 @@
 /*
 Home. The active aircraft fills the screen and almost nothing covers it: its name at
 the lower left, and at the lower right one line naming the sortie, the amber PLAY
-button, and Mode, Hangar and Settings as quiet labels on hairlines, each with its key.
-Shortcuts: Enter = Play, M = Mode, H = Hangar, S = Settings.
+button, and Mode, Hangar, Settings and Studio as quiet labels on hairlines, each with its key.
+Shortcuts: Enter = Play, M = Mode, H = Hangar, S = Settings, D = Studio (the developer's page).
 */
 import { useTranslation } from 'react-i18next'
-import { Crosshair, Settings, Warehouse } from 'lucide-react'
+import { Clapperboard, Crosshair, Settings, Warehouse } from 'lucide-react'
 import { navigate, openSettings, routes } from '../../app/routes'
 import { selectLocale, useSessionSettings } from '../../app/sessionStore'
 import { getAircraft } from '../../content/aircraft'
@@ -28,7 +28,7 @@ export function HomeScreen() {
   const mode = useSelectedModeSummary()
   const play = () => playSelectedMode(settings)
 
-  useMenuHotkeys({ Enter: play, KeyM: () => navigate('mode'), KeyH: () => navigate('hangar'), KeyS: () => openSettings('home') })
+  useMenuHotkeys({ Enter: play, KeyM: () => navigate('mode'), KeyH: () => navigate('hangar'), KeyS: () => openSettings('home'), KeyD: () => navigate('studio') })
 
   return <div className="home menu-overlay">
     <header className="menu-topbar">
@@ -57,6 +57,7 @@ export function HomeScreen() {
       <MenuTile href={routes.mode} icon={<Crosshair size={20} strokeWidth={1.6} aria-hidden="true" />} title={t('navMode')} detail={mode.title} hotkey="M" />
       <MenuTile href={routes.hangar} icon={<Warehouse size={20} strokeWidth={1.6} aria-hidden="true" />} title={t('navHangar')} detail={aircraft.designation} hotkey="H" />
       <MenuTile onClick={() => openSettings('home')} icon={<Settings size={20} strokeWidth={1.6} aria-hidden="true" />} title={t('homeSettings')} hotkey="S" />
+      <MenuTile href={routes.studio} icon={<Clapperboard size={20} strokeWidth={1.6} aria-hidden="true" />} title={t('studio')} hotkey="D" />
     </nav>
   </div>
 }

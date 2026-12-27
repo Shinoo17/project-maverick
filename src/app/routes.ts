@@ -17,7 +17,7 @@ export const routes = {
   flight: '#/flight',
   /** A PVE match, built from the saved PVE Setup (docs/game-design/23-match-loop.md). */
   match: '#/match',
-  /** The Studio: the developer's page for one system at a time. Not linked from the menus. */
+  /** The Studio: the developer's page for one system at a time. Linked from Home. */
   studio: '#/studio',
   studioMap: '#/studio/map',
   studioWeather: '#/studio/weather',

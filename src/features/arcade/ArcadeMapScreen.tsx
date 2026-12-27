@@ -12,7 +12,7 @@ import { updateArcadeSetup, useSessionSettings } from '../../app/sessionStore'
 import { arcadeChartPicture, getArcadeMode, getArcadeStage } from '../../content/arcade/modes'
 import { getStageChart } from '../../content/arcade/missions'
 import { supportsWebGL2 } from '../../platform/webgl'
-import { canvasDpr } from '../../render/graphicsSettings'
+import { useCanvasDpr } from '../../render/useCanvasDpr'
 import { SceneBoundary } from '../../ui/components/SceneBoundary'
 import { useMenuHotkeys, usePageVisible, useReducedMotion, useUiScale } from '../menu/hooks'
 import { BackLink, HotkeyHints, LaunchButton } from '../menu/parts'
@@ -24,7 +24,7 @@ const MissionMap = lazy(() => import('./MissionMap'))
 export function ArcadeMapScreen() {
   const { t } = useTranslation()
   const { arcadeSetup, graphics, locale } = useSessionSettings()
-  const reducedMotion = useReducedMotion(), pageVisible = usePageVisible(), uiScale = useUiScale()
+  const reducedMotion = useReducedMotion(), pageVisible = usePageVisible(), uiScale = useUiScale(), dpr = useCanvasDpr(graphics)
   // Without WebGL 2, or when the 3D map fails, its picture is shown flat.
   const [threeD, setThreeD] = useState(supportsWebGL2)
   const mode = getArcadeMode(arcadeSetup.modeId), stage = getArcadeStage(mode, arcadeSetup.stageId)
@@ -41,7 +41,7 @@ export function ArcadeMapScreen() {
     {/* Outside the overlay, whose zoom (Interface › UI scale) would stretch the canvas. */}
     <div className="mission-map">
       {threeD ? <SceneBoundary fallback={flat} onError={() => setThreeD(false)}><Suspense fallback={null}>
-        <MissionMap stage={stage} chart={chart} modeId={mode.id} still={reducedMotion} uiScale={uiScale} paused={!pageVisible} dpr={canvasDpr(graphics.renderScale)} />
+        <MissionMap stage={stage} chart={chart} modeId={mode.id} still={reducedMotion} uiScale={uiScale} paused={!pageVisible} dpr={dpr} />
       </Suspense></SceneBoundary> : flat}
     </div>
 
