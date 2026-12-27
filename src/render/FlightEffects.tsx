@@ -15,6 +15,7 @@ import { flightExhaustConditions, type ExhaustNozzles } from './exhaust/profile'
 import { JetExhaust } from './exhaust/JetExhaust'
 import { resolveExhaustStyle, type ExhaustStyle } from './exhaust/style'
 import { tunnelFlight } from './studio/studioView'
+import { SmoothEdges } from './smaa'
 
 /** `others`: the other aircraft as drawn this frame (FlightScene fills it before this runs), for their vapor. */
 export function FlightEffects({ underwater, atmosphere, session, aircraft, aircraftId, nozzles, others }: { underwater: UnderwaterView; atmosphere: FlightWeather; session: FlightSession; aircraft: RefObject<Group | null>; aircraftId: AircraftId; nozzles?: ExhaustNozzles; others?: RefObject<VaporAircraft[]> }) {
@@ -29,6 +30,11 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     volume.current = effect
     return () => { volume.current = null; effect.dispose() }
   }, [gl, atmosphere])
+  const smooth = useRef<SmoothEdges | null>(null)
+  useEffect(() => {
+    const edges = smooth.current = new SmoothEdges()
+    return () => { smooth.current = null; edges.dispose() }
+  }, [gl])
   useEffect(() => {
     const flame = new JetExhaust(resolveExhaustStyle(aircraftId))
     exhaust.current = flame; styled.current = null
@@ -46,17 +52,22 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
   // Runs after the simulation, pose interpolation and chase camera. Sharing the
   // displayed aircraft matrix prevents vapor from jittering at simulation ticks.
   useFrame(({ gl, scene, camera }, delta) => {
-    if (underwater.coverage >= 1) return underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission)
+    const { antialias } = session.graphics, multisampled = antialias === 'msaa'
+    // What goes to the canvas goes through here.
+    const present = (draw: () => void) => smooth.current ? smooth.current.render(gl, antialias === 'smaa', draw) : draw()
+    if (underwater.coverage >= 1) return present(() => underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission))
     const world = session.runtime?.snapshot(), state = world?.aircraft[0]
     // A map with water: have the sinking shot ready before it is needed.
     if (state && (state.islands || state.canyon || state.crimson || state.alps || state.falls)) {
-      underwater.setQuality(session.graphics.waterEffects, session.graphics.antialias)
-      underwater.warm(gl, camera as PerspectiveCamera)
+      underwater.setQuality(session.graphics.waterEffects, multisampled)
+      underwater.warm(gl, camera as PerspectiveCamera, present)
     }
     // The same for rain, snow, lightning and drops on the glass: the weather may change in flight.
     if (volume.current && warmed.current !== volume.current) {
       warmed.current = volume.current
-      volume.current.warm(gl, (world, linear) => atmosphere.warm(gl, camera as PerspectiveCamera, world, linear))
+      const effect = volume.current
+      effect.setMultisampled(gl, multisampled)
+      present(() => effect.warm(gl, (world, linear) => atmosphere.warm(gl, camera as PerspectiveCamera, world, linear)))
     }
     const { layer } = atmosphere
     layer.prepare(gl, camera, gl.getDrawingBufferSize(size))
@@ -74,7 +85,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     if (studio) Object.assign(volume.current.settings, look?.settings ?? defaultVaporSettings)
     const hidden = !!studio && !studio.showAircraft
     volume.current.quality = hidden ? { vapor: 'off', exhaust: 'off' } : { vapor: lab?.quality ?? look?.quality ?? graphics.vapor, exhaust: graphics.exhaust }
-    volume.current.setAntialias(gl, graphics.antialias)
+    volume.current.setMultisampled(gl, multisampled)
     flame.setQuality(graphics.exhaust)
     volume.current.exhaustPlume = flame.activeStyle.volumePlume
     volume.current.exhaustCavity = flame.activeStyle.volumeCavity
@@ -93,8 +104,10 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     volume.current.airLight.copy(atmosphere.sky.airTint)
     const compositor = volume.current, matrix = aircraft.current.matrixWorld
     const drawAir = () => atmosphere.glass.render(gl, () => compositor.render(gl, scene, camera, matrix, [flame], layer))
-    if (underwater.active) underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission, drawAir)
-    else drawAir()
+    present(() => {
+      if (underwater.active) underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission, drawAir)
+      else drawAir()
+    })
     // Paused, the clouds need some frames to lose their grain.
     if (!session.running && layer.settling > 0) invalidate()
   }, 1)

@@ -158,6 +158,18 @@ Settings → Graphics → **เมฆและหมอก** "ปิด" จะ�
 | สูง (ชุด Ultra) | 12.6 ms | 15.3 ms |
 | สูงสุด | 18.4 ms | 24.5 ms |
 
+### ลดรอยหยัก
+
+Settings → Graphics → **ลดรอยหยัก (AA)** เลือกได้ ปิด, SMAA หรือ MSAA 4× ชุด Medium และ High (ค่าเริ่มต้น) ใช้ SMAA ชุด Ultra ใช้ MSAA 4× ชุด Low ปิด [SMAA](../../src/render/smaa.ts) เกลี่ยขอบบนภาพที่วาดเสร็จแล้ว ส่วน MSAA วาดฉากด้วย 4 ตัวอย่างต่อพิกเซล และเมื่อมีเมฆต้อง resolve สองครั้งต่อเฟรม
+
+เวลา GPU ต่อเฟรมทั้งภาพใน Sierra Verde วัดเมื่อ 2026-12-27 บน Apple M3 Pro ที่ 2160 × 1215 ชุด High อากาศโปร่ง ไม่มีบอท
+
+| จุด | ปิด | SMAA | MSAA 4× |
+|---|---|---|---|
+| หน้า Cascada Grande | 6.8 ms | 7.7 ms | 12.2 ms |
+| บินต่ำที่ Lake Celeste | 6.7 ms | 7.4 ms | 10.8 ms |
+| จุดเริ่มเหนือที่ราบ | 5.9 ms | 6.7 ms | 10.1 ms |
+
 ### จุดต่อสำหรับหน้า Dev
 
 ยังไม่มีหน้าปรับค่าขั้นสูง แต่เตรียมจุดต่อไว้แล้วใน [tuning.ts](../../src/game/weather/tuning.ts) `weatherControls` และ `lookControls` บอกชื่อ ช่วงค่า และกลุ่มของทุกตัวเลื่อน หน้า Dev เพียงเขียนค่าลง `FlightSession.weatherTuning` แล้วเรียก `session.invalidate()` ฉากจะอ่านค่าในเฟรมถัดไป ค่าที่เกินช่วงถูกตัดให้อยู่ในช่วง

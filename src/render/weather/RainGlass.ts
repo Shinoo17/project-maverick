@@ -237,10 +237,10 @@ export class RainGlass {
     this.pass.render(renderer, drawWorld)
   }
 
-  /** Has the shaders ready before the first drop. The glass is the last pass, on to the canvas. */
+  /** Has the shaders ready before the first drop. The glass is the last pass, on to the target of the frame. */
   warm(renderer: WebGLRenderer, linear: WebGLRenderTarget) {
     const { blur, compose } = this.materials ??= glassMaterials(), geometry = new PlaneGeometry(2, 2), camera = new Camera()
-    warmPrograms(renderer, camera, null, [new Mesh(geometry, compose)])
+    warmPrograms(renderer, camera, renderer.getRenderTarget(), [new Mesh(geometry, compose)])
     warmPrograms(renderer, camera, linear, [new Mesh(geometry, blur)])
     geometry.dispose()
   }

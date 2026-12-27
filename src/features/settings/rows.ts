@@ -20,6 +20,7 @@ import type { Translation } from '../../locales/en'
 import { defaultDisplaySettings, uiScaleRange, type Settings } from '../../platform/storage'
 import { altitudeUnits, speedUnits, type AltitudeUnit, type SpeedUnit } from '../../platform/units'
 import {
+  antialiasModes,
   cloudQualities, defaultGraphicsSettings, effectQualities, frameRateLimits, graphicsPreset, presetValues, qualityPresets, renderScales, vaporQualities,
 } from '../../render/graphicsSettings'
 
@@ -175,8 +176,9 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
           choice({ id: 'renderScale', label: t('settingsRenderScale'), detail: t('settingsRenderScaleDetail'), disabled: noReason,
             options: renderScales.map(value => ({ value, label: value === 'auto' ? t('settingsAuto') : `${value.toFixed(1)}×` })),
             value: g.renderScale, modified: g.renderScale !== dg.renderScale, set: renderScale => selectGraphics({ renderScale: renderScale as typeof g.renderScale }), reset: () => selectGraphics({ renderScale: dg.renderScale }) }),
-          choice({ id: 'antialias', label: t('settingsAntialias'), detail: t('settingsAntialiasDetail'), disabled: noReason, options: onOff(t),
-            value: g.antialias, modified: g.antialias !== dg.antialias, set: on => selectGraphics({ antialias: on as boolean }), reset: () => selectGraphics({ antialias: dg.antialias }) }),
+          choice({ id: 'antialias', label: t('settingsAntialias'), detail: t('settingsAntialiasDetail'), disabled: noReason,
+            options: antialiasModes.map(value => ({ value, label: value === 'off' ? t('settingsOff') : t(`settingsAntialias_${value}` as const) })),
+            value: g.antialias, modified: g.antialias !== dg.antialias, set: antialias => selectGraphics({ antialias: antialias as typeof g.antialias }), reset: () => selectGraphics({ antialias: dg.antialias }) }),
         ] },
         { title: t('settingsSectionEffects'), rows: [
           choice({ id: 'exhaust', label: t('settingsExhaust'), detail: t('settingsExhaustDetail'), disabled: noReason, options: effectOptions,

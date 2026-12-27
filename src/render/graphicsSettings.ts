@@ -14,10 +14,12 @@ export type QualityPreset = 'low' | 'medium' | 'high' | 'ultra'
 export type VaporQuality = 'off' | QualityPreset
 /** Volumetric clouds and fog. Off: a flat cloud sheet on the sky, and plain haze. */
 export type CloudQuality = 'off' | QualityPreset
+/** Smooth edges in flight. SMAA works on the finished picture (smaa.ts); MSAA draws the scene with 4 samples a pixel. */
+export type Antialias = 'off' | 'smaa' | 'msaa'
 
 export interface GraphicsSettings {
   renderScale: RenderScale
-  antialias: boolean
+  antialias: Antialias
   exhaust: EffectQuality
   vapor: VaporQuality
   /** Other aircraft's vapor (bots, allies), drawn for the few nearest at Low; needs Vapor on. */
@@ -36,14 +38,15 @@ export const effectQualities: readonly EffectQuality[] = ['off', 'low', 'high']
 export const frameRateLimits: readonly FrameRateLimit[] = [30, 60, 120, 'unlimited']
 export const qualityPresets: readonly QualityPreset[] = ['low', 'medium', 'high', 'ultra']
 export const vaporQualities: readonly VaporQuality[] = ['off', ...qualityPresets]
+export const antialiasModes: readonly Antialias[] = ['off', 'smaa', 'msaa']
 export const cloudQualities: readonly CloudQuality[] = ['off', ...qualityPresets]
 
 /** Values each preset writes. Show FPS is a readout, not a cost, so no preset touches it. */
 export const presetValues: Record<QualityPreset, Omit<GraphicsSettings, 'showFps'>> = {
-  low: { renderScale: 0.8, antialias: false, exhaust: 'low', vapor: 'low', botVapor: false, waterEffects: 'low', clouds: 'off', rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
-  medium: { renderScale: 1, antialias: true, exhaust: 'high', vapor: 'medium', botVapor: false, waterEffects: 'low', clouds: 'low', rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
-  high: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'high', botVapor: true, waterEffects: 'high', clouds: 'medium', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
-  ultra: { renderScale: 'auto', antialias: true, exhaust: 'high', vapor: 'ultra', botVapor: true, waterEffects: 'high', clouds: 'high', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
+  low: { renderScale: 0.8, antialias: 'off', exhaust: 'low', vapor: 'low', botVapor: false, waterEffects: 'low', clouds: 'off', rain: 'low', screenDrops: false, lensFlare: 'off', frameRate: 60 },
+  medium: { renderScale: 1, antialias: 'smaa', exhaust: 'high', vapor: 'medium', botVapor: false, waterEffects: 'low', clouds: 'low', rain: 'low', screenDrops: true, lensFlare: 'low', frameRate: 60 },
+  high: { renderScale: 'auto', antialias: 'smaa', exhaust: 'high', vapor: 'high', botVapor: true, waterEffects: 'high', clouds: 'medium', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
+  ultra: { renderScale: 'auto', antialias: 'msaa', exhaust: 'high', vapor: 'ultra', botVapor: true, waterEffects: 'high', clouds: 'high', rain: 'high', screenDrops: true, lensFlare: 'high', frameRate: 'unlimited' },
 }
 
 export const defaultGraphicsSettings: Readonly<GraphicsSettings> = { ...presetValues.high, showFps: false }
@@ -65,9 +68,11 @@ const pick = <T>(list: readonly T[], value: unknown, fallback: T): T => list.inc
 export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   const data = value && typeof value === 'object' ? value as Record<string, unknown> : {}
   const d = defaultGraphicsSettings
+  // Anti-aliasing was on or off before SMAA came. On was MSAA, and stays so unless the rest is a preset: then it is the preset's.
+  const wasOn = data.antialias === true
   const base = {
     renderScale: pick(renderScales, data.renderScale, d.renderScale),
-    antialias: typeof data.antialias === 'boolean' ? data.antialias : d.antialias,
+    antialias: wasOn ? 'msaa' : data.antialias === false ? 'off' : pick(antialiasModes, data.antialias, d.antialias),
     exhaust: pick(effectQualities, data.exhaust, d.exhaust),
     vapor: pick(vaporQualities, data.vapor, d.vapor),
     frameRate: pick(frameRateLimits, data.frameRate, d.frameRate),
@@ -77,12 +82,13 @@ export function parseGraphicsSettings(value: unknown): GraphicsSettings {
   const matched = qualityPresets.find(name => {
     const preset = presetValues[name]
     return (['renderScale', 'antialias', 'exhaust', 'vapor', 'frameRate'] as const)
-      .every(key => preset[key] === base[key] || (key === 'vapor' &&
+      .every(key => preset[key] === base[key] || (key === 'antialias' && wasOn && preset.antialias !== 'off') || (key === 'vapor' &&
         ((name === 'low' && base.vapor === 'off') || (name === 'medium' && base.vapor === 'low'))))
   })
   const fallback = matched ? presetValues[matched] : d
   return {
     ...base,
+    antialias: wasOn && matched ? presetValues[matched].antialias : base.antialias,
     botVapor: typeof data.botVapor === 'boolean' ? data.botVapor : fallback.botVapor,
     waterEffects: pick(effectQualities, data.waterEffects, fallback.waterEffects),
     clouds: pick(cloudQualities, data.clouds, fallback.clouds),

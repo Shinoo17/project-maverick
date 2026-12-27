@@ -365,7 +365,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       if (impactView.current?.hit !== hit) impactView.current = impactEntry(lens, hit)
       session.input.waterLook = impactView.current.turn
       frameImpact(lens, hit, simClock, session.reducedMotion, impactView.current)
-      underwater.setQuality(water, session.graphics.antialias)
+      underwater.setQuality(water, session.graphics.antialias === 'msaa')
       underwater.update(hit, group.current, simClock, lens, session.reducedMotion)
       lens.position.y += hit.base; jet.y += hit.base
       submerged = underwater.coverage > .5
@@ -607,7 +607,7 @@ function placeDrone(group: Group | null, model: Group | null, before: WorldState
 }
 // Memoised: the page re-renders on every 10 Hz telemetry update, the scene never needs to.
 // With the menu open nothing moves, so the loop stops and frames are drawn only on demand.
-// Antialiasing comes from CondensationVolume's multisampled target, so the canvas carries none.
+// Antialiasing comes from CondensationVolume's multisampled target or from smaa.ts, so the canvas carries none.
 // A frame-rate limit (Graphics settings) switches the running loop to on-demand frames paced by FrameLimiter.
 export default memo(function FlightScene(props: Props) {
   const atmosphere = useMemo(() => new FlightWeather(mapLight(props.mapId)), [props.mapId])

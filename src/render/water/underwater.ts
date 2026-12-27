@@ -220,8 +220,8 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       shot = undefined
       dunkedAt = dunk.value = -1
     },
-    setQuality(water: EffectQuality, antialias: boolean) {
-      const count = antialias ? samples : 0
+    setQuality(water: EffectQuality, multisampled: boolean) {
+      const count = multisampled ? samples : 0
       if (target.samples !== count) {
         target.samples = count
         target.dispose()
@@ -277,16 +277,19 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       bubbles.points.visible = this.coverage > 0
     },
     /** Compile everything during loading, not on the frame the lens goes under. */
-    warm(renderer: WebGLRenderer, camera: PerspectiveCamera) {
+    /** `present` runs what goes to the canvas. */
+    warm(renderer: WebGLRenderer, camera: PerspectiveCamera, present: (draw: () => void) => void) {
       if (warmed) return
       warmed = true
       const previous = renderer.getRenderTarget(), clipping = renderer.localClippingEnabled, auto = renderer.autoClear
       try {
         // In the air every pixel of this pass is discarded, but drawing it makes the driver build the pipeline.
-        renderer.autoClear = false
         bubbles.points.visible = true
-        renderer.render(overlay, camera)
-        renderer.autoClear = auto
+        present(() => {
+          renderer.autoClear = false
+          renderer.render(overlay, camera)
+          renderer.autoClear = auto
+        })
         target.setSize(8, 8)
         renderer.setRenderTarget(target)
         renderer.localClippingEnabled = true

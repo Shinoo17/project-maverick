@@ -94,9 +94,21 @@ describe('graphics presets', () => {
     }
   })
 
+  it('reads anti-aliasing from when it was on or off, and keeps the preset', () => {
+    // A preset takes its own kind; settings of one's own keep what they had.
+    expect(parseGraphicsSettings({ antialias: true }).antialias).toBe('smaa')
+    expect(parseGraphicsSettings({ antialias: true, renderScale: 1.2 }).antialias).toBe('msaa')
+    expect(parseGraphicsSettings({ ...presetValues.high, antialias: 'msaa' }).antialias).toBe('msaa')
+    expect(parseGraphicsSettings({ antialias: false }).antialias).toBe('off')
+    expect(parseGraphicsSettings({ antialias: 'smaa' }).antialias).toBe('smaa')
+    for (const [name, preset] of Object.entries(presetValues)) {
+      expect(graphicsPreset(parseGraphicsSettings({ ...preset, antialias: preset.antialias !== 'off' }))).toBe(name)
+    }
+  })
+
   it('drops unknown values field by field', () => {
-    expect(parseGraphicsSettings({ renderScale: 3, frameRate: 120, exhaust: 'ultra', antialias: false }))
-      .toEqual({ ...defaultGraphicsSettings, frameRate: 120, antialias: false })
+    expect(parseGraphicsSettings({ renderScale: 3, frameRate: 120, exhaust: 'ultra', antialias: 'fxaa' }))
+      .toEqual({ ...defaultGraphicsSettings, frameRate: 120 })
   })
 })
 

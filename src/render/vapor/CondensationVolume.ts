@@ -108,8 +108,8 @@ export class CondensationVolume {
     } finally { world.dispose(); linear.dispose() }
   }
 
-  /** Graphics › Anti-aliasing. The multisampled target is rebuilt on its next use. */
-  setAntialias(renderer: WebGLRenderer, on: boolean) {
+  /** Graphics › Anti-aliasing: MSAA. The multisampled target is rebuilt on its next use. */
+  setMultisampled(renderer: WebGLRenderer, on: boolean) {
     const samples = on ? Math.min(MSAA_SAMPLES, renderer.capabilities.maxSamples) : 0
     if (this.target.samples === samples) return
     this.target.samples = samples
