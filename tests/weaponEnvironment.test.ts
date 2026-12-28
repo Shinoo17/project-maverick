@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { islandElevation } from '../src/content/maps/archipelago'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { islandLake, islandPeak } from '../src/content/maps/islandLayout'
+import { islandElevation } from '../src/content/maps/islandWorld'
 import { bridgeSolids } from '../src/content/maps/canyon'
 import { crimsonElevation, vaults } from '../src/content/maps/crimson'
 import { riverCentre } from '../src/content/maps/saltwind'
@@ -9,6 +10,9 @@ import { launchMissile, stepMissile } from '../src/game/combat/missiles'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { WORLD_STEP } from '../src/game/runtime/clock'
 import type { Vec3, WorldState } from '../src/game/state/WorldState'
+import { byHall, groundIsland, hall } from './alpineIsland'
+
+beforeAll(groundIsland)
 
 function scenario(mapId: string, position: Vec3, velocity: Vec3) {
   const game = new GameRuntime({ mode: 'playground', aircraftIds: ['f22'], mapId })
@@ -40,7 +44,7 @@ function strike(mapId: string, position: Vec3, velocity: Vec3) {
 const dive = { x: 0, y: -800, z: 0 }
 describe('weapon impacts on the environment', () => {
   it.each([
-    ['islands', 7000, 0], ['crimson-canyon', 0, 0],
+    ['alpine-island', 14000, 0], ['crimson-canyon', 0, 0],
     ['flat-range', 10000, riverCentre(10000)], ['flat-range', -30000, 0],
   ] as const)('reaches the water plane in %s at %s', (map, x, z) => {
     const { hit, burst } = strike(map, { x, y: 8, z }, dive)
@@ -48,11 +52,19 @@ describe('weapon impacts on the environment', () => {
     expect(burst).toMatchObject({ cause: 'water', position: { x, y: 0, z } })
   })
 
+  it('reaches the mountain lake of Alpine Island at its own height', () => {
+    const { x, z, level } = islandLake, { hit, burst } = strike('alpine-island', { x, y: level + 8, z }, dive)
+    expect(hit.kind).toBe('water'); expect(burst.cause).toBe('water')
+    expect(hit.point.y).toBeCloseTo(level, 3)
+  })
+
   it.each([
-    ['islands', 1980, -1830, islandElevation(1980, -1830)],
+    ['alpine-island', islandPeak.x, islandPeak.z, null],
     ['crimson-canyon', vaults[0].x, vaults[0].z, crimsonElevation(vaults[0].x, vaults[0].z)],
     ['flat-range', 380, 178, 24], ['flat-range', 0, 0, 0],
-  ] as const)('hits the actual surface of %s at %s without the aircraft margin', (map, x, z, height) => {
+  ] as const)('hits the actual surface of %s at %s without the aircraft margin', (map, x, z, known) => {
+    // The island's ground is loaded after this table is made.
+    const height = known ?? islandElevation(x, z)
     const { hit, burst } = strike(map, { x, y: height + 8, z }, dive)
     expect(hit.kind).toBe('ground')
     expect(burst.cause).toBe('ground')
@@ -70,16 +82,16 @@ describe('weapon impacts on the environment', () => {
     expect(castSegment(under(-40), under(40), { groundY: 0, map: { canyon: true }, targets: [] })).toBeNull()
   })
 
-  it('orders aircraft and terrain even when a round crosses the entire tower in one tick', () => {
-    const at = (x: number) => ({ x, y: 25, z: -1410 })
-    const target = (x: number): CollisionTarget => {
-      const pose = { position: at(x), orientation: { x: 0, y: 0, z: 0, w: 1 } }
+  it('orders aircraft and terrain even when a round crosses the entire building in one tick', () => {
+    const at = (across: number) => byHall(across, 8)
+    const target = (across: number): CollisionTarget => {
+      const pose = { position: at(across), orientation: { x: 0, y: 0, z: 0, w: 1 } }
       return { id: 'jet', from: pose, to: pose, shapes: [{ kind: 'box', center: [0, 0, 0], half: [1, 1, 1] }] }
     }
-    const shoot = (x: number) => castSegment(at(-450), at(-424), { groundY: 0, map: { islands: true }, targets: [target(x)] })
-    expect(shoot(-448)).toMatchObject({ kind: 'aircraft' })
-    expect(shoot(-428)).toMatchObject({ kind: 'ground' })
-    expect(shoot(-428)?.point.x).toBeCloseTo(-445, 3)
+    const near = -hall.half, shoot = (across: number) => castSegment(at(near - 5), at(-near + 5), { groundY: 0, map: { island: true }, targets: [target(across)] })
+    expect(shoot(near - 3)).toMatchObject({ kind: 'aircraft' })
+    expect(shoot(-near + 3)).toMatchObject({ kind: 'ground' })
+    expect(shoot(-near + 3)?.point.z).toBeCloseTo(at(near).z, 2)
   })
 
   it('blocks a proximity fuse through a bridge deck', () => {

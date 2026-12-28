@@ -15,7 +15,7 @@ In a match the team datalink (datalink.ts) adds to it: every living teammate sho
 is (`friendly`), with its missiles, never as threats; and an enemy a teammate sees shows too
 (`linked`), though the player's own radar does not paint it and it cannot be locked from here.
 */
-import { islandHalfWidth } from '../game/flight/flightEdge'
+import { islandHalfWidth } from '../content/maps/islandWorld'
 import { trainingMap } from '../content/maps'
 import { Quaternion, Vector3 } from 'three'
 import { getAircraft } from '../content/aircraft'
@@ -117,8 +117,8 @@ export function radarFrame(before: WorldState | null, now: WorldState | null, al
       bearing: Math.atan2(dz, dx) * degrees, range: Math.hypot(dx, position.y - p.y, dz), course: Math.atan2(velocity.z, velocity.x) * degrees })
   }
   return {
-    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.islands || self.alps || self.falls ? null : trainingMap.radius,
-    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.islands ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth } : self.falls ? { boundaryHalfWidth: fallsHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
+    heading: headingOf(pose.orientation, pose.velocity), position: { ...p }, boundaryRadius: self.boundless || self.crimson || self.island || self.alps || self.falls ? null : trainingMap.radius,
+    ...(self.crimson ? { boundaryHalfWidth: crimsonHalfWidth } : self.island ? { boundaryHalfWidth: islandHalfWidth } : self.alps ? { boundaryHalfWidth: alpsHalfWidth } : self.falls ? { boundaryHalfWidth: fallsHalfWidth } : {}), coneDeg: spec.coneDeg, rangeM: spec.rangeM, contacts, missiles,
     lock: self.targeting.targetId ? { outside: self.targeting.outside, grace: targetingRules.lockGraceSeconds } : null,
   }
 }

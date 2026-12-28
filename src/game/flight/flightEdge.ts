@@ -1,10 +1,9 @@
 import { crimsonHalfWidth, crimsonCeiling } from '../../content/maps/crimson'
 import { alpsHalfWidth } from '../../content/maps/alpsWorld'
 import { fallsHalfWidth } from '../../content/maps/fallsWorld'
+import { islandHalfWidth } from '../../content/maps/islandWorld'
 import { trainingMap } from '../../content/maps'
 import type { AircraftState, Vec3 } from '../state/WorldState'
-
-export const islandHalfWidth = 10_000
 
 /** `graceSeconds`: how long the player may stay outside the zone in one go before the flight ends. */
 export const zoneRules = { graceSeconds: 10 } as const
@@ -18,7 +17,7 @@ export const leftBy = (state: AircraftState) => sideEdge(state, state.position) 
 
 function sideEdge(state: AircraftState, { x, z }: Vec3) {
   return state.crimson ? crimsonHalfWidth - Math.max(Math.abs(x), Math.abs(z))
-    : state.islands ? islandHalfWidth - Math.max(Math.abs(x), Math.abs(z))
+    : state.island ? islandHalfWidth - Math.max(Math.abs(x), Math.abs(z))
     : state.alps ? alpsHalfWidth - Math.max(Math.abs(x), Math.abs(z))
     : state.falls ? fallsHalfWidth - Math.max(Math.abs(x), Math.abs(z))
     : state.boundless ? Infinity : trainingMap.radius - Math.hypot(x, z)

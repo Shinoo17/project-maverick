@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { Vector3 } from 'three'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { neutralCommand, type PilotCommand } from '../src/game/runtime/commands'
@@ -8,6 +8,9 @@ import { FlightInput } from '../src/game/input/FlightInput'
 import { defaultMouseSettings } from '../src/game/control/mouseSettings'
 import { createGlidePath, GLIDE } from '../src/render/glidePath'
 import type { AircraftState } from '../src/game/state/WorldState'
+import { groundIsland } from './alpineIsland'
+
+beforeAll(groundIsland)
 
 /*
 Saltwind's runway (docs/game-design/24-takeoff-landing.md, TL-D7): along X at ground level, where
@@ -131,7 +134,7 @@ describe('Saltwind runway', () => {
     })
   }
 
-  for (const mapId of ['flat-range', 'islands']) for (const targetDrone of ['bot', 'still'] as const) it(`${mapId}: a ${targetDrone} opponent beside the runway spawn starts well up, and lives`, () => {
+  for (const mapId of ['flat-range', 'alpine-island']) for (const targetDrone of ['bot', 'still'] as const) it(`${mapId}: a ${targetDrone} opponent beside the runway spawn starts well up, and lives`, () => {
     const runtime = new GameRuntime({ mode: 'playground', mapId, aircraftIds: ['su57'], flightCore: 'arcade', targetDrone })
     runtime.reset('runway')
     runtime.start()

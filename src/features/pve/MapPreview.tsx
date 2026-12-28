@@ -1,15 +1,18 @@
 import { crimsonElevation } from '../../content/maps/crimson'
 /*
-Sea & Islands draws its central archipelago from the flight terrain. Other
+Alpine Island and Crimson Canyon draw their relief from the flight terrain. Other
 previews use schematic positions in percent of the screen.
 */
 import { useEffect, useRef } from 'react'
-import { rockHeight } from '../../content/maps/karsts'
-import { airfield, gridStep, islandVertex } from '../../content/maps/archipelago'
+import { islandGrid, islandRunway } from '../../content/maps/islandLayout'
+import { islandLevel, loadIsland } from '../../content/maps/islandWorld'
 import { useTranslation } from 'react-i18next'
 import { useSessionSettings } from '../../app/sessionStore'
 import type { MapDefinition } from '../../content/maps'
 import type { PveModeId } from '../../content/pve/modes'
+
+/** Pixels of the island's picture along each side. */
+const RELIEF = 512
 
 type Marker = { label: string; x: number; y: number }
 
@@ -25,14 +28,14 @@ const objectiveMarkers: Record<PveModeId, Marker[]> = {
 export function MapPreview({ map, modeId }: { map: MapDefinition; modeId: PveModeId }) {
   const { t } = useTranslation()
   const { locale } = useSessionSettings()
-  const spawns = map.match?.spawns
-  if ((map.world?.islands || map.world?.crimson) && spawns && modeId === 'tdm') return <div className="pve-map menu-backdrop" aria-hidden="true">
-    <div className="pve-islands">
+  const spawns = map.match?.spawns, share = map.world?.island ? 50 / islandGrid.half : 1 / 100
+  if ((map.world?.island || map.world?.crimson) && spawns && modeId === 'tdm') return <div className="pve-map menu-backdrop" aria-hidden="true">
+    <div className="pve-relief">
       {map.world.crimson ? <CrimsonRelief /> : <IslandRelief />}
-      <span className="pve-island-title">{map.name[locale]} · {map.world.crimson ? '10 × 10' : '20 × 20'} km</span>
+      <span className="pve-island-title">{map.name[locale]} · {map.world.crimson ? '10 × 10' : '25 × 25'} km</span>
       {(['ally', 'enemy'] as const).map(team => {
         const p = spawns[team][0]
-        return <span key={team} className={`pve-spawn is-${team}`} style={{ left: `${50+p.z/100}%`, top: `${50-p.x/100}%` }}>
+        return <span key={team} className={`pve-spawn is-${team}`} style={{ left: `${50 + p.z * share}%`, top: `${50 - p.x * share}%` }}>
           {t(team === 'ally' ? 'pveAllies' : 'pveEnemies')}
         </span>
       })}
@@ -52,37 +55,32 @@ export function MapPreview({ map, modeId }: { map: MapDefinition; modeId: PveMod
   </div>
 }
 
-// North-up relief of the central 10 km. The shaded coast uses the flight
-// lattice at half resolution so opening the menu never builds a Three scene.
+// North-up relief of the whole island, from the flight's own heights: they are loaded for it, and the
+// match that follows then has them.
 function IslandRelief() {
   const ref = useRef<HTMLCanvasElement>(null)
-  const step = 2 * gridStep, size = 10000 / step
   useEffect(() => {
-    const ctx = ref.current?.getContext('2d')
-    if (!ctx) return
-    const image = ctx.createImageData(size, size)
-    for (let row = 0; row < size; row++) for (let col = 0; col < size; col++) {
-      const x = 5000 - row*step, z = col*step - 5000
-      const { height: ground, shore, depth } = islandVertex(x,z)
-      const height = Math.max(ground, rockHeight(x,z))
-      const light = Math.min(1.6, Math.max(.4, .82 + (height-islandVertex(x+step,z-step).height)/72))
-      const k = (row*size + col)*4
-      if (shore > 0 || height > 0) {
-        const ridge = height/1080
-        image.data[k] = (64 + 100*ridge)*light
-        image.data[k+1] = (115 + 77*ridge)*light
-        image.data[k+2] = (94 + 62*ridge)*light
-        image.data[k+3] = 232
-      } else {
-        image.data[k] = 40; image.data[k+1] = 161; image.data[k+2] = 189
-        image.data[k+3] = 170 * (1-depth)
+    let open = true
+    void loadIsland().then(({ heights }) => {
+      const ctx = ref.current?.getContext('2d')
+      if (!open || !ctx) return
+      const { size, cell, half } = islandGrid, skip = size / RELIEF, image = ctx.createImageData(RELIEF, RELIEF)
+      const at = (row: number, col: number) => heights[Math.min(size - 1, col * skip) * size + Math.max(0, size - 1 - row * skip)]
+      for (let row = 0; row < RELIEF; row++) for (let col = 0; col < RELIEF; col++) {
+        const h = at(row, col), water = h < islandLevel(half - row * skip * cell, col * skip * cell - half), k = (row * RELIEF + col) * 4
+        const light = Math.min(1.5, Math.max(.45, .95 + (h - at(row, col + 1)) / 110)), high = Math.min(1, Math.max(0, (h - 700) / 1100))
+        const depth = Math.min(1, -h / 90)
+        const rgb = !water ? [70 + 150 * high, 106 + 118 * high, 78 + 150 * high].map(c => c * light) : [40, 161, 189]
+        image.data.set([...rgb, water ? h > 0 ? 200 : 170 * (1 - depth) : 236], k)
       }
-    }
-    ctx.putImageData(image,0,0)
-    ctx.fillStyle = '#f2e6c7'
-    ctx.fillRect((airfield.z+5000-airfield.length/2)/step, (5000-airfield.x)/step, airfield.length/step, airfield.width/step)
-  }, [size,step])
-  return <canvas width={size} height={size} ref={ref} />
+      ctx.putImageData(image, 0, 0)
+      const { x, z, angle, length } = islandRunway, px = RELIEF / (2 * half)
+      ctx.translate((z + half) * px, (half - x) * px); ctx.rotate(angle); ctx.fillStyle = '#f2e6c7'
+      ctx.fillRect(-1.5, -length * px / 2, 3, length * px)
+    }).catch(() => { /* The title and the spawns say enough; the flight itself reports a failed load. */ })
+    return () => { open = false }
+  }, [])
+  return <canvas width={RELIEF} height={RELIEF} ref={ref} />
 }
 
 function CrimsonRelief() {

@@ -32,7 +32,7 @@
 | Multiplayer | วางไว้หลัง Offline เริ่มพิสูจน์ 1v1 ก่อนเพิ่มจำนวนผู้เล่น |
 | โหมด | เป้าหมายมี Campaign, Training และ PVE ห้าโหมด ปัจจุบัน PVE เปิดให้เล่นเฉพาะ Team Deathmatch |
 | ขนาดทีม PVE | 1v1 ถึง 5v5 ทีมผู้เล่นเติมด้วยบอท |
-| โลก | Saltwind Range, Sea & Islands และ Crimson Canyon ใช้ฝึกบินและเล่น TDM ได้ Mountains เป็นฉากทดสอบ |
+| โลก | Saltwind Range, Alpine Island และ Crimson Canyon ใช้ฝึกบินและเล่น TDM ได้ Mountains เป็นฉากทดสอบ |
 | การปลดล็อก | เลือกทุกเครื่องที่พร้อมเล่นได้เลย Campaign ใช้เงื่อนไขภารกิจก่อนหน้า |
 | หน้าจอ | ดู [DESIGN.md](DESIGN.md) และ [การนำทาง](docs/game-design/20-game-shell.md) |
 

@@ -8,7 +8,6 @@ import type { transmissionUniforms } from './transmission'
 import { createSeabed } from './seabed'
 import { createBubbles } from './bubbles'
 import { createReef } from './reef'
-import { submergedKarsts } from '../islands/submergedKarsts'
 import { daylight, lapLevel, lapShader, mediumShader, mediumUniforms, setMedium, sunBelow, undersideShader } from './medium'
 import type { WaterImpact } from './impact'
 
@@ -16,7 +15,7 @@ import type { WaterImpact } from './impact'
 The flight maps stop at the water. A separate, enclosed underwater view keeps sky, rain, distant terrain
 and engine effects out of the shot. It draws in two steps:
 
-1. The hull, bed, rocks and reef in plain daylight, with depth, into a target. The air view shows
+1. The hull, bed, rocks and weed in plain daylight, with depth, into a target. The air view shows
    the same target through the surface (transmission.ts).
 2. A full-screen volume pass: the water between the eye and that depth, shafts of light, focused
    sunlight on whatever they reach, the wreck's shadow, and the surface from below. The same pass
@@ -194,9 +193,7 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
   const { clock, lens, uLap, fade } = shared
   const bed = createSeabed(shared)
   const reef = createReef(clock)
-  // Nearby karsts continue below the surface down to the bed.
-  const rocks = submergedKarsts(surface)
-  scene.add(bed.mesh, reef.group, rocks.group)
+  scene.add(bed.mesh, reef.group)
 
   const overlay = new Scene()
   const bubbles = createBubbles(shared, model.position)
@@ -272,7 +269,6 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
       bubbles.uniforms.depthOfEntry.value = Math.min(.6 * hit.depth, 3.2 + 6 * hit.severity)
       splash.value.set(hit.origin.x, hit.origin.z, Math.max(0, seconds), Math.exp(-.34 * Math.max(0, seconds)))
       bed.update(hit)
-      rocks.update(hit.terrain, hit.end)
       reef.update(hit, quality === 'high' ? 1 : .45)
       bubbles.points.visible = this.coverage > 0
     },
@@ -356,7 +352,6 @@ export function createUnderwater(model: Group, weather: Record<string, IUniform>
     dispose() {
       bed.dispose()
       reef.dispose()
-      rocks.dispose()
       bubbles.dispose()
       target.dispose()
       line.material.dispose()

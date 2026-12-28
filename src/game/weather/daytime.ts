@@ -2,7 +2,7 @@
 The day of the year and the time of day, as presets. The sun's place comes from both.
 
 The maps light their ground from the north-east. That is where the sun stands on a mid-morning
-in the southern hemisphere: midsummer gives the light of Saltwind, Sea & Islands and Crimson
+in the southern hemisphere: midsummer gives the light of Saltwind, Alpine Island and Crimson
 Canyon (62° up), and midwinter gives Alps Valley's (27° up). So one latitude serves every map,
 and each map's own light is one of the presets.
 */

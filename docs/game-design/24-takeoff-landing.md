@@ -7,7 +7,7 @@
 | สนาม | ขนาดรันเวย์ | สูงจากระดับทะเล | แนวยาวในโลก |
 |---|---|---|---|
 | [Saltwind Range](../../src/content/maps/saltwind.ts) | 1,400 × 65 ม. | 0 ม. | X |
-| [Sea & Islands](../../src/content/maps/archipelago.ts) | 2,800 × 60 ม. | 8 ม. | Z |
+| [Alpine Island](../../src/content/maps/islandLayout.ts) | 3,200 × 64 ม. | 58 ม. | เฉียงจาก X 8° (รันเวย์ 35/17) มีสันเขาห่างปลายทั้งสองราว 2 กม. |
 | [Crimson Canyon · Red Valley](../../src/content/maps/crimson.ts) | 2,500 × 60 ม. | 30 ม. | Z |
 
 ## บินขึ้น

@@ -6,6 +6,7 @@ language in DESIGN.md: segmented plates, cyan marks the selection.
   them. Each option has a name and an optional detail line in mono (heights, speeds).
 - BriefingToggles: a row of options that turn on and off on their own (native checkboxes).
 - BriefingActions: a row of buttons, each doing one thing at once.
+- BriefingRange: a number on a track, with a button back to its own value.
 - BriefingStepper: one value stepped with arrows, for long lists (lessons).
 A label's part after " · " ("resets flight") is drawn as a quiet note at the right.
 */
@@ -56,6 +57,17 @@ export function BriefingActions<T extends string>({ label, options, onPress }:
         {option.detail && <span className="briefing-option-detail">{option.detail}</span>}
       </button>)}
     </div>
+  </div>
+}
+
+export function BriefingRange({ label, hint, value, min, max, step, base, baseLabel, format, onChange }:
+  { label: string; hint?: string; value: number; min: number; max: number; step: number; /** Where the button takes it back to. */ base: number; baseLabel: string; format: (value: number) => string; onChange: (value: number) => void }) {
+  const id = useId(), share = (v: number) => `${(v - min) / (max - min) * 100}%`
+  return <div className="briefing-field briefing-range">
+    <label className="briefing-label" htmlFor={id}>{label}<output htmlFor={id}>{format(value)}</output></label>
+    <input id={id} type="range" min={min} max={max} step={step} value={value} aria-valuetext={format(value)} style={{ '--to': share(value) } as CSSProperties} onChange={event => onChange(Number(event.target.value))} />
+    <div className="briefing-range-ends"><span>{format(min)}</span><button type="button" disabled={value === base} onClick={() => onChange(base)}>{baseLabel} · {format(base)}</button><span>{format(max)}</span></div>
+    {hint && <p className="briefing-hint">{hint}</p>}
   </div>
 }
 

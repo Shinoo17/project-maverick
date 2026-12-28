@@ -54,9 +54,10 @@ import { flightToneMapping } from './weather/grade'
 import { MapEnvironment } from './maps/MapEnvironment'
 import { loadAlpsAssets } from './maps/alps/AlpsValley'
 import { loadFallsAssets } from './maps/falls/WorldsendFalls'
+import { loadIslandAssets } from './maps/island/AlpineIsland'
 import { CourseRings } from './range/CourseRings'
 import { findMap } from '../content/maps'
-import { islandElevation } from '../content/maps/archipelago'
+import { islandElevation, islandWaterNear } from '../content/maps/islandWorld'
 import { rangeElevation } from '../content/maps/saltwind'
 import { FlightEffects } from './FlightEffects'
 import { createFlightRig } from './aircraft/flightRig'
@@ -75,16 +76,17 @@ import { matchSessionConfig } from '../features/flight/matchSession'
 import type { MatchState } from '../game/match/match'
 
 export type FlightIndicators = { stick: RefObject<HTMLDivElement | null>; gate?: RefObject<HTMLDivElement | null>; hud: RefObject<HudDriver | null>; radar?: RefObject<RadarDriver | null>; rwr?: RefObject<RwrDriver | null>; fps?: RefObject<HTMLElement | null> }
-interface Props { weather: WeatherConfig; when?: DayTime; /** The moon is to cover the sun. */ eclipse?: boolean; /** Seconds it takes to, instead of ECLIPSE_SECONDS: for a mission. */ eclipseSeconds?: number; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
+interface Props { weather: WeatherConfig; when?: DayTime; /** The moon is to cover the sun. */ eclipse?: boolean; /** Seconds it takes to, instead of ECLIPSE_SECONDS: for a mission. */ eclipseSeconds?: number; /** Height of the snow line, metres; undefined = the map's own. */ snowLine?: number; indicators: FlightIndicators; aircraftId: AircraftId; mapId: string; flightCore: FlightCoreId; session: FlightSession; running: boolean; targetDrone: boolean; graphics: GraphicsSettings; audio: AudioSettings; onReady: () => void; onTelemetry: (state: AircraftState, tick: number, match: MatchState | null, water: boolean) => void; onDown: () => void }
 /** Far plane, metres. The ground fades out over the last half of it, so the view must grow as the jet climbs. */
 const VIEW_FAR = 14_000
 const viewFar = (altitude: number) => Math.max(VIEW_FAR, altitude * 2.6)
 /** Simulation seconds the player's wreck lies burning on the ground before the menu comes up. */
 const DOWN_SETTLE = 1.5
-function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, eclipse = false, eclipseSeconds, atmosphere }: Props & { atmosphere: FlightWeather }) {
+function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDrone, audio, onReady, onTelemetry, onDown, indicators, weather, when, eclipse = false, eclipseSeconds, snowLine, atmosphere }: Props & { atmosphere: FlightWeather }) {
   // The simulation reads this map's ground, so no flight is built before it is in.
   if (findMap(mapId)?.world?.alps) use(loadAlpsAssets())
   if (findMap(mapId)?.world?.falls) use(loadFallsAssets())
+  if (findMap(mapId)?.world?.island) use(loadIslandAssets())
   const saltwind = findMap(mapId)?.world?.canyon
   const crimson = findMap(mapId)?.world?.crimson
   const definition = getAircraft(aircraftId)
@@ -124,7 +126,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const downAt = useRef<number | null>(null), downed = useRef(false)
   const invalidate = useThree(state => state.invalidate)
   const gl = useThree(state => state.gl)
-  useEffect(() => { invalidate() }, [weather, when, eclipse, invalidate])
+  useEffect(() => { invalidate() }, [weather, when, eclipse, snowLine, invalidate])
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
   const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition), atmosphere.uniforms), [asset, definition, atmosphere])
   useEffect(() => () => underwater.dispose(), [underwater])
@@ -154,7 +156,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     return () => { gear?.dispose(); landingGear.current = null }
   }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
-  // The frames stop short of the map's ground: Sea & Islands' or Saltwind's (the two maps with an airfield).
+  // The frames stop short of the map's ground, on the maps with an airfield.
   const glidePath = useMemo(() => createGlidePath(crimson ? crimsonElevation : saltwind ? (x, z, y) => rangeElevation(x, y, z) : islandElevation), [saltwind, crimson])
   const effects = useMemo(() => createCombatEffects({ ripples: atmosphere.ripples }), [atmosphere])
   const wreckModels = useRef<WreckModels>({})
@@ -406,16 +408,17 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
       else camera.translateY(-halfHeight * .43)
       if (!lab.paused) invalidate()
     }
-    // Alps Valley and Worldsend Falls see 90 km at any height.
+    // The mountain maps see 90 km and more at any height.
     const view = camera as PerspectiveCamera, far = viewFar(camera.position.y)
-    if (!state.alps && !state.falls && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
+    if (!state.alps && !state.falls && !state.island && Math.abs(view.far - far) > far * .01) { view.far = far; view.updateProjectionMatrix() }
     camera.updateMatrixWorld()
     studio?.onPlaced?.(view)
     const waves = atmosphere.uniforms
-    waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : 0
+    waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : state.island ? islandWaterNear(camera.position.x, camera.position.z) : 0
     atmosphere.when = when
     atmosphere.eclipse = eclipse
     atmosphere.eclipseSeconds = eclipseSeconds
+    atmosphere.snowLine = snowLine
     atmosphere.tuning = session.weatherTuning
     // The Studio's sky can stand still or race, and its camera moves on.
     atmosphere.eyeDt = studio ? Math.min(dt, .1) : undefined
@@ -433,7 +436,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     gl.toneMappingExposure = atmosphere.exposure
     if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
     if (studio) studio.clouds = atmosphere.layer.active ? atmosphere.layer.drawn : null
-    if (state.islands || state.canyon || state.crimson || state.alps || state.falls) {
+    if (state.island || state.canyon || state.crimson || state.alps || state.falls) {
       waves.uWaveAircraft.value.copy(pose.position)
       waves.uWaveAircraft.value.y -= waves.uWaterLevel.value
       atmosphere.waves.render(gl, camera.position.y - waves.uWaterLevel.value)

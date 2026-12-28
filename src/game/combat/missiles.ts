@@ -296,7 +296,7 @@ function closest(ax: number, ay: number, az: number, bx: number, by: number, bz:
  * Moves a missile through one world tick of `dt` and tests its path against `bodies` (live
  * aircraft posed at the start and end of the tick) and the ground. Returns the burst, or null
  * while it flies on. `decoys` are the flares and chaff in the air, for its seeker. `map` is the
- * terrain for collision and, on Sea & Islands, seeker masking. Mutates the missile.
+ * terrain for collision and, on Alpine Island, seeker masking. Mutates the missile.
  */
 export function stepMissile(missile: Missile, profile: MissileProfile, radarGuided: boolean, aircraft: readonly AircraftState[], bodies: readonly CombatBody[], dt: number, decoys: readonly Decoy[] = [], map?: TerrainMap): MissileBurst | null {
   const owner = aircraft.find(entity => entity.id === missile.ownerId)

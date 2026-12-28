@@ -616,7 +616,7 @@ export function botCommand(bot: BotState, steering: MouseAim, self: AircraftStat
   const plan = steer(bot, self, tick)
   // Over solid terrain look ahead through a fan of turns (crimsonFlight.ts); over open ground the simple floor.
   const guarded = self.crimson ? avoidCliffs(self, plan.direction, crimsonTerrain)
-    : self.islands ? avoidCliffs(self, plan.direction, islandTerrain)
+    : self.island ? avoidCliffs(self, plan.direction, islandTerrain)
     : self.alps ? avoidCliffs(self, plan.direction, alpsTerrain) : self.falls ? avoidCliffs(self, plan.direction, fallsTerrain) : guard(bot, self, plan.direction)
   if (self.crimson) {
     const speed = speedOf(self.velocity)

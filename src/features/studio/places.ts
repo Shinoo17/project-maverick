@@ -3,17 +3,16 @@ What the Studio knows about each map: how far it reaches, and the places worth g
 read from the map's own content, so a place moves with the thing it names. A new map works without an
 entry here: it gets the default square, its centre and its runway.
 */
-import { airfield as islandField, harbour, karsts, station } from '../../content/maps/archipelago'
-import { strait } from '../../content/maps/karsts'
 import { alpsApproach, alpsHalfWidth, alpsSite } from '../../content/maps/alpsWorld'
 import alpsData from '../../content/maps/alps.json'
 import { fallsApproach, fallsHalfWidth, fallsRadars } from '../../content/maps/fallsWorld'
+import { atBase, islandDish, islandHarbour, islandLake, islandPeak, islandStations, islandVillage } from '../../content/maps/islandLayout'
+import { islandApproach, islandHalfWidth } from '../../content/maps/islandWorld'
 import { bridges, CANYON, centreDirection, centreZ } from '../../content/maps/canyon'
 import { crimsonApproach, crimsonBasins, crimsonHalfWidth, tributaries, vaults } from '../../content/maps/crimson'
 import { findMap, trainingMap } from '../../content/maps'
 import { coastline, solar, turbines } from '../../content/maps/saltwind'
 import type { LocalizedText } from '../../content/schemas'
-import { islandHalfWidth } from '../../game/flight/flightEdge'
 import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
 import { EYE_CEILING, EYE_CLEARANCE, lookAtPlace, type StudioView } from '../../render/studio/studioView'
 
@@ -36,16 +35,16 @@ export interface Place {
 
 /** The part of the simulation's map flags that terrain queries read. */
 export function terrainOf(mapId: string): TerrainMap {
-  const { islands, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
-  return { ...(islands ? { islands: true as const } : {}), ...(crimson ? { crimson: 'free' as const } : {}), ...(canyon ? { canyon: true as const } : {}), ...(alps ? { alps: true as const } : {}), ...(falls ? { falls: true as const } : {}) }
+  const { island, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
+  return { ...(island ? { island: true as const } : {}), ...(crimson ? { crimson: 'free' as const } : {}), ...(canyon ? { canyon: true as const } : {}), ...(alps ? { alps: true as const } : {}), ...(falls ? { falls: true as const } : {}) }
 }
 
 const square = (half: number): MapBox => ({ x0: -half, x1: half, z0: -half, z1: half })
 export function mapBox(mapId: string): MapBox {
-  const { islands, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
+  const { island, crimson, canyon, alps, falls } = findMap(mapId)?.world ?? {}
   if (alps) return square(alpsHalfWidth)
   if (falls) return square(fallsHalfWidth)
-  if (islands) return square(islandHalfWidth)
+  if (island) return square(islandHalfWidth)
   if (crimson) return square(crimsonHalfWidth)
   if (canyon) return { x0: coastline.x - coastline.rx, x1: coastline.x + coastline.rx + 1000, z0: -coastline.rz, z1: coastline.rz }
   return square(trainingMap.radius)
@@ -74,12 +73,16 @@ function saltwindPlaces(): Place[] {
   ]
 }
 function islandPlaces(): Place[] {
-  const tallest = karsts.reduce((best, karst) => karst.scale * karst.a > best.scale * best.a ? karst : best)
+  const base = atBase(0, -500)
   return [
-    place('station', 'Radar station', 'สถานีเรดาร์', station.x, station.z, 15, 420, 230),
-    place('harbour', 'Harbour', 'ท่าเรือ', harbour.x, harbour.z, 5, 600, 300),
-    place('strait', 'Karst strait', 'ช่องแคบเขาหินปูน', strait.x + 560 * strait.scale, strait.z, 180, 1300, 180, 120),
-    place('karst', 'Largest karst', 'เขาหินปูนใหญ่สุด', tallest.x, tallest.z, 0, 1500, 210),
+    place('approach', 'Start over the sea', 'จุดเริ่มเหนือทะเล', islandApproach.x, islandApproach.z, 700, 1200, 100, 200),
+    place('base', 'Air base', 'ฐานทัพอากาศ', base.x, base.z, 0, 1300, 200, 380),
+    place('dish', 'Giant dish', 'จานยักษ์', islandDish.x, islandDish.z, islandDish.hub, 1500, 55, 260),
+    place('peak', 'Summit', 'ยอดเขาสูงสุด', islandPeak.x, islandPeak.z, 0, 3600, 60, 500),
+    place('lake', 'Mountain lake', 'ทะเลสาบบนเขา', islandLake.x, islandLake.z, 0, 2600, 95, 420),
+    place('village', 'Lake village', 'หมู่บ้านริมทะเลสาบ', islandVillage.x, islandVillage.z, 0, 520, 230, 170),
+    place('harbour', 'Harbour', 'ท่าเรือ', islandHarbour.x, islandHarbour.z, 10, 800, 60, 230),
+    ...islandStations.map(({ x, z }, i) => place(`station-${i + 1}`, `Radar station ${i + 1}`, `สถานีเรดาร์ ${i + 1}`, x, z, 0, 700, 100)),
   ]
 }
 function crimsonPlaces(): Place[] {
@@ -119,12 +122,11 @@ function fallsPlaces(): Place[] {
 }
 
 export function placesOf(mapId: string): Place[] {
-  const { islands, crimson, canyon, alps, falls, airfield } = findMap(mapId)?.world ?? {}
-  const own = alps ? alpsPlaces() : falls ? fallsPlaces() : crimson ? crimsonPlaces() : islands ? islandPlaces() : canyon ? saltwindPlaces() : [place('centre', 'Map centre', 'กลางแผนที่', 0, 0, 0, 1200)]
+  const { island, crimson, canyon, alps, falls, airfield } = findMap(mapId)?.world ?? {}
+  const own = alps ? alpsPlaces() : falls ? fallsPlaces() : crimson ? crimsonPlaces() : island ? islandPlaces() : canyon ? saltwindPlaces() : [place('centre', 'Map centre', 'กลางแผนที่', 0, 0, 0, 1200)]
   if (!airfield) return own
-  const { x0, x1, z0, z1 } = airfield.runway, along = x1 - x0 > z1 - z0
-  const length = islands ? islandField.length : Math.max(x1 - x0, z1 - z0)
-  return [place('runway', 'Runway', 'รันเวย์', (x0 + x1) / 2, (z0 + z1) / 2, 0, length * .8, along ? 205 : 300, length * .22), ...own]
+  const { x0, x1, z0, z1, turn = 0 } = airfield.runway, along = x1 - x0 > z1 - z0, length = Math.max(x1 - x0, z1 - z0)
+  return [place('runway', 'Runway', 'รันเวย์', (x0 + x1) / 2, (z0 + z1) / 2, 0, length * .8, (along ? 205 : 300) + turn * 180 / Math.PI, length * .22), ...own]
 }
 
 /** Ground or water a camera stands over. `y`: seen from this height, so a roof above it does not count. */

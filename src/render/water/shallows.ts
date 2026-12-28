@@ -43,10 +43,8 @@ float bedDepth(float depth) {
   #ifdef CRIMSON
     // The shoreline blend also samples dry cliffs, where a negative depth would overflow exp().
     return max(0.,depth)/9.;
-  #elif defined(TROPICAL)
-    return 19.*sqrt(clamp(vZone.y,0.,1.));
   #elif defined(ALPS)
-    // The map holds the real depth of its lakes.
+    // The map holds the real depth of its water.
     return lakeMetres;
   #else
     return 19.*sqrt(clamp(depth/1200.,0.,1.));

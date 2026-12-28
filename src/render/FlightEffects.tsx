@@ -58,7 +58,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     if (underwater.coverage >= 1) return present(() => underwater.cross(gl, camera as PerspectiveCamera, atmosphere.transmission))
     const world = session.runtime?.snapshot(), state = world?.aircraft[0]
     // A map with water: have the sinking shot ready before it is needed.
-    if (state && (state.islands || state.canyon || state.crimson || state.alps || state.falls)) {
+    if (state && (state.island || state.canyon || state.crimson || state.alps || state.falls)) {
       underwater.setQuality(session.graphics.waterEffects, multisampled)
       underwater.warm(gl, camera as PerspectiveCamera, present)
     }

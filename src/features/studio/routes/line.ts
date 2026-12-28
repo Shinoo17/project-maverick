@@ -162,7 +162,7 @@ export function buildLine(waypoints: readonly Waypoint[], map: TerrainMap, clear
     }
     const y = points[i * 3 + 1] = follow * (1 - share) + (share > 0 ? altitude(leg, s) * share : 0)
     // Read again from the line's own height: in a tunnel it is the floor that counts, not the hill.
-    if (map.canyon || map.crimson || map.islands) ground[i] = Math.max(waterLevel(map, points[i * 3], points[i * 3 + 2]), surfaceBelow(map, points[i * 3], y, points[i * 3 + 2]))
+    if (map.canyon || map.crimson) ground[i] = Math.max(waterLevel(map, points[i * 3], points[i * 3 + 2]), surfaceBelow(map, points[i * 3], y, points[i * 3 + 2]))
   }
 
   const at = <T extends Vec3>(s: number, out: T) => {

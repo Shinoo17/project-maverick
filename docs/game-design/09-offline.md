@@ -2,7 +2,7 @@
 
 [สารบัญ](../README.md) · [การต่อสู้](07-weapons-and-damage.md) · [บอท](08-bots.md) · [การทำงานของแมตช์](23-match-loop.md)
 
-กด **M → 2** จาก Home เพื่อเปิด PVE Setup เลือก **Team Deathmatch** และสนาม Saltwind Range, Sea & Islands หรือ Crimson Canyon แล้วกด **เริ่ม (Start)** ถ้าเคยตั้งค่าไว้แล้ว กด Play ที่ Home เพื่อเข้าแมตช์ชุดเดิมได้เลย
+กด **M → 2** จาก Home เพื่อเปิด PVE Setup เลือก **Team Deathmatch** และสนาม Saltwind Range, Alpine Island หรือ Crimson Canyon แล้วกด **เริ่ม (Start)** ถ้าเคยตั้งค่าไว้แล้ว กด Play ที่ Home เพื่อเข้าแมตช์ชุดเดิมได้เลย
 
 | ตัวเลือก | ค่าที่ใช้ได้ | ค่าเริ่มต้น |
 |---|---|---|

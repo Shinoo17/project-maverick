@@ -1,9 +1,9 @@
 import { MathUtils, type Vector3 } from 'three'
 import { trainingMap } from '../../content/maps'
-import { islandElevation } from '../../content/maps/archipelago'
 import { alpsElevation, alpsHalfWidth } from '../../content/maps/alpsWorld'
 import { crimsonCeiling, crimsonElevation, crimsonHalfWidth } from '../../content/maps/crimson'
 import { fallsElevation, fallsHalfWidth } from '../../content/maps/fallsWorld'
+import { islandElevation } from '../../content/maps/islandWorld'
 import type { AircraftState } from '../state/WorldState'
 
 /** The solid ground a bot looks out for: its height, the square it keeps inside and its ceiling. */
@@ -17,8 +17,8 @@ export const crimsonTerrain: BotTerrain = {
   elevation: crimsonElevation, halfWidth: crimsonHalfWidth,
   ceiling: self => self.crimson === 'match' ? crimsonCeiling : openCeiling(self),
 }
-/** Sea & Islands: the ridges and karsts, and the fight kept over the islands (the bots' usual 5–6 km edge). */
-export const islandTerrain: BotTerrain = { elevation: (x, z) => islandElevation(x, z), halfWidth: 6000, ceiling: openCeiling }
+/** Alpine Island: its ridges, and the fight kept over the island. */
+export const islandTerrain: BotTerrain = { elevation: islandElevation, halfWidth: 9000, ceiling: openCeiling }
 export const alpsTerrain: BotTerrain = { elevation: alpsElevation, halfWidth: alpsHalfWidth, ceiling: openCeiling }
 export const fallsTerrain: BotTerrain = { elevation: fallsElevation, halfWidth: fallsHalfWidth, ceiling: openCeiling }
 

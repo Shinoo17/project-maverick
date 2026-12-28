@@ -17,8 +17,10 @@ import { neutralCommand, type PilotCommand } from '../src/game/runtime/commands'
 import type { GameEvent } from '../src/game/runtime/events'
 import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import type { WorldState } from '../src/game/state/WorldState'
+import { groundIsland } from './alpineIsland'
 
 beforeAll(async () => {
+  await groundIsland()
   await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
   await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
 })
@@ -123,9 +125,10 @@ describe('player status: immortal', () => {
     expect(player.position.y).toBeGreaterThan(high + 20)
   })
   it('still ends the flight after too long outside the zone', () => {
-    const runtime = start({ mapId: 'islands', flightCore: 'arcade', playerStatus: status({ immortal: true }) })
-    Object.assign(live(runtime).aircraft[0].position, { x: 9_990, y: 2_000, z: 0 })
-    live(runtime).aircraft[0].velocity = { x: 230, y: 0, z: 0 }
+    const runtime = start({ mapId: 'alpine-island', flightCore: 'arcade', playerStatus: status({ immortal: true }) })
+    Object.assign(live(runtime).aircraft[0].position, { x: 15_990, y: 2_000, z: 0 })
+    Object.assign(live(runtime).aircraft[0], { velocity: { x: 230, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } })
+    delete live(runtime).aircraft[0].arcadeFlight
     fly(runtime, 11)
     expect(runtime.snapshot().aircraft[0].stopReason).toBe('boundary')
   })

@@ -66,7 +66,8 @@ describe('day and time', () => {
   it('give each map its own light at its default day and time', () => {
     for (const { id } of flightMaps) {
       const own = new Vector3(...mapLight(id).sun).normalize(), preset = new Vector3(...sunAt(mapDayTime(id)).direction)
-      expect(MathUtils.radToDeg(own.angleTo(preset)), id).toBeLessThan(4)
+      // Alpine Island keeps its author's sun, lower and further round than the hour's.
+      expect(MathUtils.radToDeg(own.angleTo(preset)), id).toBeLessThan(id === 'alpine-island' ? 7 : 4)
     }
     expect(getMap('alps').daytime).toEqual({ day: 'winter', time: 'morning' })
   })
@@ -172,7 +173,9 @@ describe('clouds', () => {
     for (const { id } of flightMaps) for (const kind of weatherKinds) {
       const map = mapLight(id), base = map.cloudBase(weatherPresets[kind].base)
       expect(base).toBeGreaterThan(map.floor + 1000)
-      if (id !== 'alps' && id !== 'falls') expect(base).toBeLessThan(2000)
+      if (!['alps', 'falls', 'alpine-island'].includes(id)) expect(base).toBeLessThan(2000)
+      // Alpine Island's peaks stand up to 3,172 m: the clouds hang around them, never over the valleys' floor.
+      if (id === 'alpine-island') expect(base).toBeLessThan(3200)
     }
   })
 })

@@ -8,7 +8,7 @@ simulation never reads it.
 */
 import { BufferAttribute, BufferGeometry, LineBasicMaterial, LineSegments } from 'three'
 import type { AircraftState } from '../game/state/WorldState'
-import { landingConfigured, gearClearance, runwayAlongX } from '../game/arcadeCore/landing'
+import { landingConfigured, gearClearance, offRect, onRect, runwayAlongX } from '../game/arcadeCore/landing'
 
 export const GLIDE = {
   /** Path angle (deg) above the runway. */
@@ -20,11 +20,11 @@ export const GLIDE = {
   /** Frame size (m): the jet's span with room to spare, and its height. */
   width: 46, height: 26,
   /** The row stops before the first frame with ground above the field closer than this (m) under its bottom edge:
-   * a frame never leads into a hill (Sea & Islands' south approach meets a karst 4 km out, Saltwind's east one the canyon rim). */
+   * a frame never leads into a hill (both ends of Alpine Island's runway look at a ridge 2 km out, Saltwind's east one at the canyon rim). */
   terrainClearance: 25,
 }
 
-/** The map's ground height (m) at (x, z), for a frame at height y (Sea & Islands' arches: under or over). */
+/** The map's ground height (m) at (x, z), for a frame at height y (under or over an arch). */
 export type GroundHeight = (x: number, z: number, y: number) => number
 
 export function createGlidePath(ground: GroundHeight) {
@@ -49,12 +49,13 @@ export function createGlidePath(ground: GroundHeight) {
       mesh.visible = show
       if (!show || !field) return
       const { runway } = field
-      // Along the runway (`along`) and across it (`across`): X or Z, whichever is its length.
+      // Along the runway (`along`) and across it (`across`): its own X or Z, whichever is its length.
       // Approach the end the jet is on the side of.
       const alongX = runwayAlongX(runway)
       const [lo, hi] = alongX ? [runway.x0, runway.x1] : [runway.z0, runway.z1]
       const across = alongX ? (runway.z0 + runway.z1) / 2 : (runway.x0 + runway.x1) / 2
-      const fromLow = (alongX ? state.position.x : state.position.z) < (lo + hi) / 2
+      const own = onRect(runway, state.position.x, state.position.z)
+      const fromLow = (alongX ? own.x : own.z) < (lo + hi) / 2
       const key = `${state.aircraftId} ${alongX} ${fromLow}`
       if (placed === key) return
       placed = key
@@ -63,7 +64,7 @@ export function createGlidePath(ground: GroundHeight) {
       // The wheels on the path: the frame centres sit the wheel clearance higher, where the jet's centre flies.
       const base = field.height + gearClearance(state.aircraftId).wheels
       const tan = Math.tan(GLIDE.slopeDeg * Math.PI / 180), w = GLIDE.width / 2, h = GLIDE.height / 2
-      const at = (a: number, c: number) => alongX ? [a, c] as const : [c, a] as const
+      const at = (a: number, c: number) => { const p = alongX ? offRect(runway, a, c) : offRect(runway, c, a); return [p.x, p.z] as const }
       let i = 0, drawn = 0
       const put = (a: number, c: number, py: number) => { const [px, pz] = at(a, c); positions[i++] = px; positions[i++] = py; positions[i++] = pz }
       for (let gate = 0; gate < gates; gate++) {

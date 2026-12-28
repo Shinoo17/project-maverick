@@ -1,5 +1,6 @@
 import { hitsTerrain, terrainClearance, waterLevel, type TerrainMap } from './terrain'
 import { alpsWater, hitsAlps, onAlpsLake } from '../../content/maps/alpsWorld'
+import { hitsIsland, islandDepth, islandWater } from '../../content/maps/islandWorld'
 import { fallsDepth, fallsWater, hitsFalls } from '../../content/maps/fallsWorld'
 import { landscape, riverCentre, riverWidth } from '../../content/maps/saltwind'
 import { gearClearance } from '../arcadeCore/landing'
@@ -21,8 +22,12 @@ export function waterAt(map: WaterMap, x: number, z: number): Water | null {
     if (level === null || hitsFalls(x, level + terrainClearance + .001, z, terrainClearance)) return null
     return fallsDepth(x, z) > 9 ? 'sea' : 'shallow'
   }
+  if (map.island) {
+    const level = islandWater(x, z)
+    if (level === null || hitsIsland(x, level + terrainClearance + .001, z, terrainClearance)) return null
+    return islandDepth(x, z) > 9 ? 'sea' : 'shallow'
+  }
   if (hitsTerrain(map, x, terrainClearance + .001, z)) return null
-  if (map.islands) return 'sea'
   if (map.crimson) return 'shallow'
   if (!map.canyon) return null
   const shore = landscape(x, z).shore
@@ -43,7 +48,7 @@ export function hardImpact(q: Quat, verticalSpeed: number) {
  * simulation m/s. Preserve upward velocity so the pilot can pull away at once. */
 export function stepSurface(state: AircraftState, dt: number) {
   const p = state.position
-  if (!state.alive || (!state.alps && !state.falls && p.y > terrainClearance)) return
+  if (!state.alive || (!state.alps && !state.falls && !state.island && p.y > terrainClearance)) return
   const level = waterLevel(state, p.x, p.z)
   if (p.y > level + terrainClearance) return
   if (!waterAt(state, p.x, p.z)) {

@@ -10,7 +10,7 @@
 | เลือกเครื่อง ดูสมรรถนะและอาวุธ | [Hangar และ Armament](game-design/06-hangar.md) |
 | ฝึกบินผ่านวงแหวน ตั้งเป้าซ้อม หรือดูข้อมูลการบิน | [Playground และ Dev Lab](game-design/10-playground.md) |
 | บินขึ้นและลงจอด | [รันเวย์และเกณฑ์แตะพื้น](game-design/24-takeoff-landing.md) |
-| เลือกสนาม เปลี่ยนอากาศ ตรวจการชน | [แผนที่และสภาพแวดล้อม](game-design/22-environment-and-maps.md) · [เส้นทาง Sea & Islands](map-idea.md) |
+| เลือกสนาม เปลี่ยนอากาศ ตรวจการชน | [แผนที่และสภาพแวดล้อม](game-design/22-environment-and-maps.md) · [เครื่องมือสร้าง Alpine Island](../scripts/alpine-island/README.md) · [คู่มือและไฟล์ต้นฉบับของเกาะ](alpine-island/README.md) |
 | ตั้งทีมและดูวิธีนับคะแนน | [PVE](game-design/09-offline.md) · [วงจรแมตช์](game-design/23-match-loop.md) |
 | ฝึกล็อกเป้า ยิง และหลบอาวุธ | [การต่อสู้](game-design/07-weapons-and-damage.md) · [พฤติกรรมบอท](game-design/08-bots.md) |
 | เข้าเมนู เปลี่ยนภาษา ตรวจข้อมูลที่บันทึก | [หน้าจอและการตั้งค่า](game-design/20-game-shell.md) · [สถานะ Campaign](game-design/21-campaign.md) |

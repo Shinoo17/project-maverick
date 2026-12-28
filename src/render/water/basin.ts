@@ -2,9 +2,10 @@ import { coastline } from '../../content/maps/saltwind'
 
 // Long swell needs open sea to grow. Lakes and rivers keep the short, steep chop.
 export const basinShader = /* glsl */ `
+// Alpine Island's own shader knows its sea from its lake (maps/island/islandShaders.ts).
 float openWater(vec2 p) {
-  #ifdef TROPICAL
-    return 1.;
+  #ifdef ISLAND
+    return islOpen(p);
   #elif defined(CRIMSON) || defined(ALPS)
     return 0.;
   #else

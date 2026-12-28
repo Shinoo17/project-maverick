@@ -11,9 +11,8 @@ export const bedReach = cells * bedStep / 2
  * everything else down here (underwater.ts). Alpha is opacity, falling to 0 at the edge. */
 export function createSeabed(shared: Record<string, IUniform>) {
   const geometry = new PlaneGeometry(2 * bedReach, 2 * bedReach, cells, cells).rotateX(-Math.PI / 2)
-  const tropical = { value: 1 }
   const material = new ShaderMaterial({
-    uniforms: { ...shared, tropical },
+    uniforms: { ...shared },
     vertexShader: `
       varying vec3 p, n;
       varying vec2 local;
@@ -26,7 +25,6 @@ export function createSeabed(shared: Record<string, IUniform>) {
     fragmentShader: `
       varying vec3 p, n;
       varying vec2 local;
-      uniform float tropical;
       ${mediumShader}
       float grain(vec2 p) {
         vec3 a=fract(p.xyx*.1031); a+=dot(a,a.yzx+33.33);
@@ -50,12 +48,12 @@ export function createSeabed(shared: Record<string, IUniform>) {
         normal.xz-=vec2(.93,.37)*.2*cos(phase)*ribs*(.35+.65*broad);
         normal.xz+=(vec2(noise(q*3.1),noise(q*3.1+31.))-.5)*.22*(1.-smoothstep(.1,.6,fw));
         normal=normalize(normal);
-        vec3 sand=mix(vec3(.31,.30,.23),vec3(.56,.50,.37),tropical)*(.78+.34*broad+.2*(small-.5));
+        vec3 sand=vec3(.31,.30,.23)*(.78+.34*broad+.2*(small-.5));
         sand*=1.+(.26*noise(q*17.)-.13)*(1.-smoothstep(.02,.12,fw));
         // Rubble in the troughs, growth on the steeper and older ground.
         float rubble=smoothstep(.55,.8,.5*mid+.35*small+.25*noise(q*2.7)+.6*(1.-n.y));
         float growth=smoothstep(.5,.72,.62*broad+.38*mid+.12*(small-.5));
-        vec3 dark=mix(vec3(.10,.115,.075),vec3(.15,.17,.105),tropical)*(.6+.8*small);
+        vec3 dark=vec3(.10,.115,.075)*(.6+.8*small);
         vec3 c=mix(sand,sand*vec3(.55,.52,.5),.55*rubble);
         c=mix(c,dark,.72*growth);
         float sun=max(0.,dot(normal,uSunBelow));
@@ -73,7 +71,6 @@ export function createSeabed(shared: Record<string, IUniform>) {
     update(hit: WaterImpact) {
       if (last === hit) return
       last = hit
-      tropical.value = hit.terrain.islands ? 1 : 0
       // Snap to the same world grid that supports the wreck and camera.
       const x = Math.round(hit.end.x / bedStep) * bedStep, z = Math.round(hit.end.z / bedStep) * bedStep
       mesh.position.set(x - hit.end.x, 0, z - hit.end.z)

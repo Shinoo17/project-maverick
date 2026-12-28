@@ -59,8 +59,12 @@ export function slide(player: AircraftState, contact: Vec3 | null, wanted: Vec3,
       target.copy(at).add(rest)
       const next = traceTerrain(player, at, target, 'flight')
       if (!next) { at.copy(target); break }
+      const stuck = at.distanceToSquared(next) < 1e-6
       at.copy(next)
+      const before = face.clone()
       face.copy(surfaceNormal(player, next, plain(velocity)))
+      // In the crease of two slopes the estimate is their mean, and the way along it leads into one of them: go level.
+      if (stuck && face.dot(before) > 0.999) face.copy(UP)
       if (velocity.dot(face) < 0) flatten(velocity, face)
     }
     for (let i = 0; i < 400 && blocked(player, at); i++) at.y += 0.5

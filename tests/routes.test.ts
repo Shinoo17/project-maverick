@@ -12,8 +12,10 @@ import { buildLine, fitWaypoints, inspect, STEP, through, type Waypoint } from '
 import { createRide, createRoutePose, routePose, shotAlong } from '../src/features/studio/routes/ride'
 import { parseStore, parseWaypoints, saveStudio, studioStore } from '../src/features/studio/store'
 import { createStudioView } from '../src/render/studio/studioView'
+import { groundIsland } from './alpineIsland'
 
 beforeAll(async () => {
+  await groundIsland()
   await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
   await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
 })
@@ -155,11 +157,11 @@ describe('editing a route', () => {
     expect(desk.canRemove(0)).toBe(true)
   })
   it('draws, names and removes a route of its own, on a map without any', () => {
-    const desk = open('islands')
+    const desk = open('alpine-island')
     expect(desk.routes()).toEqual([]); expect(desk.line()).toBeNull()
     desk.setEdit('top'); expect(desk.edit).toBe('off')
-    desk.add('First', { x: 0, z: 0 }, { x: 5000, z: 1000 }); desk.rename('Reef run')
-    expect(desk.route()?.name).toBe('Reef run'); expect(desk.line()!.length).toBeGreaterThan(5000)
+    desk.add('First', { x: 0, z: 0 }, { x: 5000, z: 1000 }); desk.rename('Lake run')
+    expect(desk.route()?.name).toBe('Lake run'); expect(desk.line()!.length).toBeGreaterThan(5000)
     desk.removeRoute(); expect(desk.routes()).toEqual([])
     desk.undo(); expect(desk.routes()).toHaveLength(1)
   })

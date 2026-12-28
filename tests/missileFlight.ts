@@ -43,7 +43,7 @@ function move(entity: AircraftState, course: Course, dt: number) {
  * `prepare` may set up the two aircraft before launch; `onTick` may add flares and chaff to `decoys`, which fly like the runtime's. */
 export function flyMissile(weaponId: string, shooter: Course, target: Course, options: {
   seconds?: number; mount?: MissileMount; profile?: Partial<MissileProfile>
-  /** The map's terrain, as the runtime passes it on Sea & Islands. */
+  /** The map's terrain, as the runtime passes it on Alpine Island. */
   map?: SightMap
   prepare?: (shooter: AircraftState, target: AircraftState) => void
   onTick?: (missile: Missile, aircraft: AircraftState[], tick: number, decoys: Decoy[]) => void

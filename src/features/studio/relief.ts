@@ -23,7 +23,7 @@ export function* drawRelief(map: TerrainMap, window: MapWindow, size: number, in
     for (let col = 0; col < n; col++) {
       const z = west + (col + .5) * step, h = Math.max(waterLevel(map, x, z), surfaceBelow(map, x, Infinity, z))
       heights[row * n + col] = h
-      if (row < size && col < size) wet[row * size + col] = waterAt(map, x, z) || (map.islands && h <= .5) ? 1 : 0
+      if (row < size && col < size) wet[row * size + col] = waterAt(map, x, z) ? 1 : 0
       min = Math.min(min, h); max = Math.max(max, h)
     }
     if (row % 2) yield

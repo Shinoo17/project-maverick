@@ -68,6 +68,8 @@ export class FlightWeather {
   readonly uniforms = {
     ...this.waves.uniforms, ...this.ripples, ...this.transmission, uCaustics: { value: this.caustics },
     uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
+    /** Height of the snow line, metres (maps/mountainArt.ts). */
+    uSnow: { value: 0 },
     uSeconds: { value: 0 }, uCover: { value: 0 }, uCumulus: { value: 0 },
     uLight: { value: 1 }, uSunlight: { value: 1 }, uFlash: { value: 0 },
     zenith: { value: new Color() },
@@ -85,6 +87,8 @@ export class FlightWeather {
   }
   /** Day and time chosen for this flight; undefined = the light the map was made in. */
   when?: DayTime
+  /** Height the snow line goes to, metres; undefined = the map's own. */
+  snowLine?: number
   /** The moon is to cover the sun. It takes its own time (game/weather/eclipse.ts), whatever else changes. */
   eclipse = false
   /** Seconds the moon takes for one way; undefined = ECLIPSE_SECONDS. */
@@ -136,6 +140,7 @@ export class FlightWeather {
     // One object each: the layer loads the map's heights, and the ground shaders read them.
     Object.assign(this.uniforms, { heightTex: this.layer.uniforms.heightTex, heightSpan: this.layer.uniforms.heightSpan })
     this.uniforms.uDensity.value = this.fog.density = map.clearDensity
+    this.uniforms.uSnow.value = map.snowLine
     this.placeSun(0, false)
   }
 
@@ -305,6 +310,8 @@ export class FlightWeather {
     u.uFlash.value = flash
     u.uSunlight.value = sky.sunlight
     u.uSeconds.value = clock
+    // At once before take-off and while the flight stands still, for a slider; else it melts there.
+    u.uSnow.value += ((this.snowLine ?? map.snowLine) - u.uSnow.value) * (underWay && dt > 0 ? 1 - Math.exp(-5 * dt) : 1)
     if (look.refined) u.uRefine.value.set(look.backlight, look.landDepth).multiplyScalar(.01); else u.uRefine.value.set(0, 0)
 
     // example/rainny/js/World.js and main.js, driven by the flight clock.

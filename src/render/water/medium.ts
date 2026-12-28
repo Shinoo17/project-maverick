@@ -1,4 +1,5 @@
 import { MathUtils, Vector3, type IUniform } from 'three'
+import { onIslandLake } from '../../content/maps/islandWorld'
 import { coastline } from '../../content/maps/saltwind'
 import { SUN_POSITION } from '../weather/sun'
 import type { WaterMap } from '../../game/flight/water'
@@ -34,12 +35,13 @@ export function mediumUniforms() {
 }
 export function setMedium(u: ReturnType<typeof mediumUniforms>, map: WaterMap, at: { x: number; z: number }) {
   // Beyond the coastline of Saltwind the water is open sea (basin.ts).
-  const offshore = !map.crimson && !map.alps && !map.falls && Math.hypot((at.x - coastline.x) / coastline.rx, at.z / coastline.rz) > .95
-  const water = map.islands ? waters.sea : map.crimson || map.falls ? waters.river : offshore ? waters.coast : waters.lake
+  const sea = !!map.island && !onIslandLake(at.x, at.z)
+  const offshore = !map.crimson && !map.alps && !map.falls && !map.island && Math.hypot((at.x - coastline.x) / coastline.rx, at.z / coastline.rz) > .95
+  const water = sea ? waters.sea : map.crimson || map.falls ? waters.river : offshore ? waters.coast : waters.lake
   u.uBody.value.fromArray(water.body)
   u.uExtinction.value.fromArray(water.extinction)
   u.uDaylight.value.fromArray(water.daylight)
-  u.uSwell.value = map.islands || offshore ? 1 : .28
+  u.uSwell.value = sea || offshore ? 1 : .28
 }
 
 /** Brightness of the sky and the sun over the water, from the weather. */

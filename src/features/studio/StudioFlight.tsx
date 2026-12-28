@@ -72,6 +72,9 @@ export interface Studio {
   setGlass: (glass: GlassTuning) => void
   when: DayTime
   chooseWhen: (when: DayTime) => void
+  /** Height of the snow line, metres; undefined = the map's own. */
+  snowLine: number | undefined
+  setSnowLine: (metres: number | undefined) => void
   eclipse: boolean
   setEclipse: (on: boolean) => void
   gradual: boolean
@@ -137,7 +140,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   const mapKind = (id: string): WeatherKind => { const own = weatherForFlight({ mapId: id }); return typeof own === 'string' ? own : own.initial }
   const [kind, setKind] = useState<WeatherKind>(() => mapKind(mapId)), [tuning, setTuning] = useState<WeatherTuning>({})
   const [glass, setGlass] = useState<GlassTuning>(() => studioStore().glass ?? {})
-  const [when, setWhen] = useState<DayTime>(() => mapDayTime(mapId)), [gradual, setGradual] = useState(false), [eclipse, setEclipse] = useState(false)
+  const [when, setWhen] = useState<DayTime>(() => mapDayTime(mapId)), [gradual, setGradual] = useState(false), [eclipse, setEclipse] = useState(false), [snowLine, setSnowLine] = useState<number>()
   // The Studio is for looking at clouds: with them off in Settings it still draws them, unless they are switched off here.
   const [clouds, setClouds] = useState<CloudQuality>(saved.clouds === 'off' ? 'medium' : saved.clouds)
   // Changed in Settings while the Studio is open, though, it is meant, off included.
@@ -229,10 +232,10 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   }, [ready, view, mapId])
 
   const studio: Studio = {
-    session, view, mapId, kind, tuning, glass, when, eclipse, setEclipse, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, desk, ready,
+    session, view, mapId, kind, tuning, glass, when, snowLine, setSnowLine, eclipse, setEclipse, gradual, setGradual, clouds, setClouds, aircraftId, status, aircraftShown, way, setWay, plane, setPlane, flown, canResume, stop, run, place, desk, ready,
     lookFrom: (eye, at) => { desk.leave(); view.camera = 'free'; view.eye.set(eye.x, eye.y, eye.z); lookAtPlace(view, at) },
     fly: from => void fly(from),
-    chooseMap: id => { if (id === mapId) return; rebuild(); setMapId(id); setKind(mapKind(id)); setTuning(({ look }) => look ? { look } : {}); setWhen(mapDayTime(id)); setEclipse(false); saveStudio({ mapId: id }) },
+    chooseMap: id => { if (id === mapId) return; rebuild(); setMapId(id); setKind(mapKind(id)); setTuning(({ look }) => look ? { look } : {}); setWhen(mapDayTime(id)); setEclipse(false); setSnowLine(undefined); saveStudio({ mapId: id }) },
     chooseAircraft: id => { if (id === aircraftId) return; rebuild(); setAircraftId(id); saveStudio({ aircraftId: id }) },
     chooseKind: (next, patch) => { setKind(next); setTuning(last => patch ?? { ...last, weather: undefined }) },
     tune: setTuning,
@@ -266,7 +269,7 @@ export function StudioFlight({ system, bar }: { system: StudioSystem; bar: HTMLE
   return <div className="flight-root st-flight" data-piloting={piloting || undefined} data-flown={flown} data-grey={grey > 0 || undefined} data-edit={routing && desk.edit !== 'off' ? desk.edit : undefined} style={{ '--zone-grey': grey } as CSSProperties}>
     <div className="flight-scene" ref={surface} tabIndex={-1} aria-label={t(getMap(mapId).name)}>
       {webgl && !failed && <SceneBoundary key={`${aircraftId}-${retry}`} fallback={null} onError={onError}><Suspense fallback={null}>
-        <FlightScene weather={kind} when={isOwnLight(mapId, when) ? undefined : when} eclipse={eclipse} indicators={indicators} aircraftId={getAircraft(aircraftId).id as never} mapId={mapId} flightCore="arcade" session={session} running={flown !== 'still'} targetDrone={false} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={stop} />
+        <FlightScene weather={kind} when={isOwnLight(mapId, when) ? undefined : when} eclipse={eclipse} snowLine={snowLine} indicators={indicators} aircraftId={getAircraft(aircraftId).id as never} mapId={mapId} flightCore="arcade" session={session} running={flown !== 'still'} targetDrone={false} graphics={graphics} audio={audio} onReady={onReady} onTelemetry={onTelemetry} onDown={stop} />
       </Suspense></SceneBoundary>}
     </div>
     <canvas className="st-marks" ref={marks} aria-hidden="true" />

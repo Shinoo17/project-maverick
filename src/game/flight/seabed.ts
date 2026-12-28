@@ -1,9 +1,9 @@
-import { islandField } from '../../content/maps/archipelago'
 import { crimsonBed } from '../../content/maps/crimson'
 import { landscape, riverCentre, riverWidth } from '../../content/maps/saltwind'
 import { fbm, noise } from '../../content/maps/terrainNoise'
 import { alpsDepth } from '../../content/maps/alpsWorld'
 import { fallsDepth } from '../../content/maps/fallsWorld'
+import { islandDepth } from '../../content/maps/islandWorld'
 import type { WaterMap } from './water'
 
 const unit = (n: number) => Math.min(1, Math.max(0, n))
@@ -12,11 +12,11 @@ const unit = (n: number) => Math.min(1, Math.max(0, n))
  * shelf contours, so give them a shallow coastal profile and local relief. */
 export function waterDepth(map: WaterMap, x: number, z: number) {
   if (map.crimson) return Math.max(0, -crimsonBed(x, z))
-  // A lake or river bed is a 20 m grid: add the same small relief as elsewhere, fading out at the shore.
-  if (map.alps || map.falls) return (map.alps ? alpsDepth(x, z) : fallsDepth(x, z)) * (1 + .2 * (fbm(x / 36, z / 36) - .5) + .05 * (noise(x / 7, z / 7) - .5))
-  if (!map.islands && !map.canyon) return 0
-  const shelf = map.islands ? islandField(x, z, 'depth') : -landscape(x, z).shore / 1200
-  const channel = map.canyon ? 6 * unit((riverWidth(x) - Math.abs(z - riverCentre(x))) / 90) : 0
+  // These beds are a 12 or 20 m grid: add the same small relief as elsewhere, fading out at the shore.
+  if (map.alps || map.falls || map.island) return (map.alps ? alpsDepth(x, z) : map.falls ? fallsDepth(x, z) : islandDepth(x, z)) * (1 + .2 * (fbm(x / 36, z / 36) - .5) + .05 * (noise(x / 7, z / 7) - .5))
+  if (!map.canyon) return 0
+  const shelf = -landscape(x, z).shore / 1200
+  const channel = 6 * unit((riverWidth(x) - Math.abs(z - riverCentre(x))) / 90)
   const relief = 19 + 8 * (fbm(x / 36, z / 36) - .5) + 1.6 * (noise(x / 7, z / 7) - .5)
   return Math.max(channel, Math.sqrt(unit(shelf)) * relief)
 }

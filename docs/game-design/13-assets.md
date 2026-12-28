@@ -11,15 +11,13 @@
 | `public/assets/aircraft/` | `F22_compact.glb`, `SU57_compact.glb` | คัดลอกจาก `model/` ด้วยสคริปต์ |
 | `public/basis/` | `basis_transcoder.js`, `basis_transcoder.wasm` | สคริปต์คัดลอกจากแพ็กเกจ Three.js |
 | `public/assets/missile/` | `AIM9_compact.glb`, `AIM120_compact.glb` | วางไฟล์แยกในโฟลเดอร์นี้โดยตรง สคริปต์เตรียมเครื่องบินไม่ได้คัดลอกมิสไซล์ |
-| [public/andaman](../../public/andaman/) | โมเดลหินและเท็กซ์เจอร์ของ Sea & Islands | ใช้ไฟล์ใน Git รวมทั้ง GLB ผ่าน Git LFS และคงโครงสร้างโฟลเดอร์ไว้ |
+| [public/alpine-island](../../public/alpine-island/) | ความสูงพื้น มาสก์ และเท็กซ์เจอร์หินกับหิมะของ Alpine Island | ไฟล์อยู่ใน Git [scripts/alpine-island](../../scripts/alpine-island/README.md) อธิบายวิธีสร้างและแก้ |
 
 ## ติดตั้งใหม่
 
 1. เตรียม Node.js 22.12 ขึ้นไป วางไฟล์เครื่องบินสองลำใน `model/` ที่รากโปรเจกต์ และวางไฟล์มิสไซล์ตามตาราง ถ้ามีเพียงสำเนาเครื่องบินใน `public/assets/aircraft/` ให้คัดลอกสองไฟล์นั้นไปเป็นต้นทางใน `model/` ก่อนติดตั้ง
 2. รัน `npm ci` จากรากโปรเจกต์ ระบบเรียก [prepare-assets.mjs](../../scripts/prepare-assets.mjs) ใน postinstall ถ้าเจอ ENOENT ที่ `model/` ให้ตรวจชื่อและตัวพิมพ์ใหญ่เล็กของไฟล์ต้นทาง
 3. เปิดด้วย `npm run dev` เมื่อต้องเปลี่ยนเครื่องบินต้นทางให้รัน `npm run assets:prepare` อีกครั้ง ทดสอบการเปิด Hangar, Armament และเที่ยวบินทั้งสองลำ
-
-[prepare-andaman.mjs](../../scripts/prepare-andaman.mjs) ใช้เมื่อต้องนำเข้าชุด Andaman Deep Base ใหม่จากเครื่องผู้พัฒนาเท่านั้น สคริปต์สร้างข้อมูลชน [andaman.json](../../src/content/maps/andaman.json) จากหิน LOD1 ด้วย
 
 ## โมเดลระหว่างรัน
 

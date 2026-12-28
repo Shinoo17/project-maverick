@@ -7,7 +7,7 @@ import { FASTEST, lookDirection, SLOWEST } from '../../render/studio/studioView'
 import { CopyButton, Group, Pick, Segments, Slider, TabPanel, Toggle, useStudioText, useTicking } from './controls'
 import { mapBox, placesOf, terrainOf, visit, warp } from './places'
 import { RoutesTab } from './routes/RoutesTab'
-import { CloudQualityPick, FrameCost, WeatherGrid } from './SceneParts'
+import { CloudQualityPick, FrameCost, SnowLine, WeatherGrid } from './SceneParts'
 import { newId, saveStudio, studioStore, type Mark } from './store'
 import type { Studio } from './StudioFlight'
 
@@ -31,7 +31,7 @@ export function MapPanel({ studio }: { studio: Studio }) {
       <Group>
         <div className="st-rows" role="group" aria-label={t('Maps', 'แผนที่')}>{maps.map(entry => <button key={entry.id} type="button" disabled={!entry.flight} aria-pressed={entry.id === mapId} onClick={() => studio.chooseMap(entry.id)}>{t(entry.name)}{!entry.flight && <small>{t('not built', 'ยังไม่สร้าง')}</small>}</button>)}</div>
       </Group>
-      <Group title={t('Weather', 'สภาพอากาศ')}><WeatherGrid studio={studio} /><CloudQualityPick studio={studio} /></Group>
+      <Group title={t('Weather', 'สภาพอากาศ')}><WeatherGrid studio={studio} /><SnowLine studio={studio} /><CloudQualityPick studio={studio} /></Group>
     </> },
     { id: 'places', icon: <MapPin />, name: t('Places', 'สถานที่'), body: <>
       <Group><div className="st-rows is-two">{placesOf(mapId).map(place => <button key={place.id} type="button" disabled={!ready} onClick={() => visit(view, map, place)}>{t(place.name)}</button>)}</div></Group>

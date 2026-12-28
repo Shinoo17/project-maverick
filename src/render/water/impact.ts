@@ -55,7 +55,7 @@ export function waterImpact(map: WaterMap, pose: Pose, start: number, match: boo
   const clear = (d: Vector3, offset: number) => !!waterAt(map, end.x + d.x * offset, end.z + d.z * offset)
   const bank = !clear(side, 26) && clear(side, -26) ? -1 : 1
   side.multiplyScalar(bank)
-  const terrain: WaterMap = { islands: map.islands, crimson: map.crimson, canyon: map.canyon, ...(map.alps ? { alps: true as const } : {}), ...(map.falls ? { falls: true as const } : {}) }
+  const terrain: WaterMap = { ...(map.island ? { island: true as const } : {}), crimson: map.crimson, canyon: map.canyon, ...(map.alps ? { alps: true as const } : {}), ...(map.falls ? { falls: true as const } : {}) }
   const depth = -bedHeight(terrain, end.x, end.z)
   const deep = surface === 'sea' && depth >= 12 && [forward, side].every(d => clear(d, 30) && clear(d, -30))
   // A match counts from destruction, including any time in free fall.
@@ -170,7 +170,9 @@ export function frameImpact(camera: PerspectiveCamera, hit: WaterImpact, clock: 
     if (deep) {
       // Hold the lens to its own depth, not to the hull's: the wreck falls away from it.
       // Ease out above the bed instead of stopping on it.
-      const rest = floor + 3.2, height = rest + .7 * Math.log1p(Math.exp(Math.min(40, (lensHeight(under) - rest) / .7)))
+      const rest = floor + 3.2, above = (lensHeight(under) - rest) / .7
+      // Far above the bed the easing is the height itself; its exponential would overflow.
+      const height = rest + .7 * (above > 30 ? above : Math.log1p(Math.exp(above)))
       low = Math.asin(MathUtils.clamp((height - target.y) / Math.max(1, orbit.radius), -.6, .9))
       // Drift slightly towards the sunlit side. A wide swing on top of the descent is dizzying.
       const drift = reduced ? 0 : .3 * smooth(under, -.2, 6)

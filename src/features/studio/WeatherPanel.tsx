@@ -10,7 +10,7 @@ import { weatherKeys, weatherPresets, type WeatherKey } from '../../game/weather
 import { auroraPalettes, defaultLook, lookControls, weatherControls, type SkyLook } from '../../game/weather/tuning'
 import { CopyButton, Group, openTab, Pick, Segments, Slider, TabPanel, Toggle, useStudioText } from './controls'
 import { GlassTab } from './GlassTab'
-import { CloudDrawing, FrameCost, MapPick, WeatherGrid } from './SceneParts'
+import { CloudDrawing, FrameCost, MapPick, SnowLine, WeatherGrid } from './SceneParts'
 import { sunOf } from './sky'
 import { newId, saveStudio, studioStore } from './store'
 import type { Studio } from './StudioFlight'
@@ -65,7 +65,8 @@ export function WeatherPanel({ studio }: { studio: Studio }) {
   </>} tabs={[
     { id: 'weather', icon: <CloudSun />, name: t('Weather', 'อากาศ'), body: <>
       <Group><MapPick studio={studio} /><WeatherGrid studio={studio} />
-        <Toggle label={t('Change over 7 s, as in flight', 'ค่อย ๆ เปลี่ยน 7 วินาที เหมือนตอนบิน')} checked={studio.gradual} onChange={studio.setGradual} /></Group>
+        <Toggle label={t('Change over 7 s, as in flight', 'ค่อย ๆ เปลี่ยน 7 วินาที เหมือนตอนบิน')} checked={studio.gradual} onChange={studio.setGradual} />
+        <SnowLine studio={studio} /></Group>
       <Group title={t('Saved weather', 'ชุดที่บันทึก')}>
         {!saved.length && <p className="st-hint">{t('Change some values, then press Save.', 'ปรับค่าแล้วกดบันทึก ชุดค่าจะอยู่ตรงนี้')}</p>}
         {saved.map(entry => <div className="st-mark" key={entry.id}>

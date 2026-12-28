@@ -13,10 +13,11 @@ Ground coordinates are the game's: +x north, +z east, metres. A chart has either
 west at the top; `width` is the ground the mission needs from left to right, and the picture
 shows `surround` times as much.
 */
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { deflateSync } from 'node:zlib'
-import { islandElevation, station, airfield } from '../src/content/maps/archipelago'
-import { passageEast, strait } from '../src/content/maps/karsts'
+import { alpineIsland } from '../src/content/maps/alpineIsland'
+import { islandDish, islandGrid, islandLake, islandPeak, islandRunway } from '../src/content/maps/islandLayout'
+import { installIsland, islandElevation, islandWater } from '../src/content/maps/islandWorld'
 import { centreZ, bridges } from '../src/content/maps/canyon'
 import { crimsonBed, crimsonElevation, highCanyon, riverX, tributaries } from '../src/content/maps/crimson'
 import { landscape, rangeElevation, riverCentre, riverWidth, solar, turbines } from '../src/content/maps/saltwind'
@@ -27,10 +28,13 @@ const W = 1440, H = 810, surround = 1.5
 /** Height picture: every third pixel. */
 const every = 3
 
+await installIsland(new Uint8Array(readFileSync('public/alpine-island/height.png')))
+
 const wetRange = (x: number, z: number) => landscape(x, z).shore < 0 || Math.abs(z - riverCentre(x)) < riverWidth(x)
-/** Surface below `y` (arches and tunnel roofs count only from above); 0 is water. */
+/** Surface below `y` (arches and tunnel roofs count only from above); 0 is water, and so is what `lakes` says. */
 const fields: Record<string, Field> = {
-  islands: (x, z, y = Infinity) => islandElevation(x, z, y),
+  // The sea goes on past the edge of the height field.
+  island: (x, z) => Math.max(Math.abs(x), Math.abs(z)) < islandGrid.half - 20 ? Math.max(0, islandElevation(x, z)) : 0,
   // The map's rock ends 5.6 km out; past it a chart repeats the edge.
   crimson: (x, z, y = Infinity) => {
     const a = Math.max(-5500, Math.min(5500, x)), b = Math.max(-5500, Math.min(5500, z)), h = crimsonElevation(a, b, y)
@@ -38,10 +42,14 @@ const fields: Record<string, Field> = {
   },
   range: (x, z, y = Infinity) => Math.max(wetRange(x, z) ? 0 : 1, rangeElevation(x, y, z)),
 }
-/** Colours from 0 to 1: rock in shade and in light, growth on slopes, flat ground. `grow`: how much of the slopes is covered. `strata`: 0 streaks down the cliffs, 1 level bands. */
-interface Look { shade: number[]; light: number[]; growth: number[]; flat: number[]; grow: number; strata: number }
+/** Water above the sea. */
+const lakes: Record<string, ((x: number, z: number, height: number) => boolean) | undefined> = {
+  island: (x, z, height) => height > 0 && height < islandLake.level + 1 && islandWater(x, z) === islandLake.level,
+}
+/** Colours from 0 to 1: rock in shade and in light, growth on slopes, flat ground. `grow`: how much of the slopes is covered. `strata`: 0 streaks down the cliffs, 1 level bands. `snow`: metres above which it lies. */
+interface Look { shade: number[]; light: number[]; growth: number[]; flat: number[]; grow: number; strata: number; snow?: number }
 const looks: Record<string, Look> = {
-  islands: { shade: [.20, .24, .25], light: [.74, .78, .76], growth: [.15, .23, .13], flat: [.17, .24, .15], grow: 1, strata: 0 },
+  island: { shade: [.19, .20, .215], light: [.70, .69, .66], growth: [.13, .20, .10], flat: [.19, .27, .13], grow: 1, strata: .35, snow: alpineIsland.snow!.line },
   crimson: { shade: [.25, .13, .10], light: [.78, .50, .39], growth: [.34, .23, .17], flat: [.27, .17, .135], grow: .35, strata: 1 },
   range: { shade: [.26, .25, .22], light: [.76, .72, .62], growth: [.27, .28, .18], flat: [.21, .225, .155], grow: .9, strata: .35 },
 }
@@ -65,19 +73,6 @@ interface Stage {
 
 const range = (from: number, to: number, step: number) => Array.from({ length: Math.floor(Math.abs(to - from) / step) + 1 }, (_, i) => from + Math.sign(to - from) * i * step)
 
-/** Middle of the open water between the strait's two walls. */
-function straitLine(): P[] {
-  const f = fields.islands, line: P[] = []
-  let z = 4150
-  for (const x of range(-2150, -250, 50)) {
-    let a = z, b = z
-    while (f(x, a) <= 0 && z - a < 700) a -= 10
-    while (f(x, b) <= 0 && b - z < 700) b += 10
-    z = (a + b) / 2
-    line.push([x, z])
-  }
-  return line.filter((_, i) => i % 6 === 0)
-}
 const riverValley = (x: number): P => [x, -(3280 + 1340 * Math.sin(x / 2460) + 320 * Math.sin(x / 620))]
 const echo = tributaries[0], strip = turbines.map(t => t.x)
 const turbineSlalom = (x: number): P => [x, 3510 + 490 * Math.cos((x - 1300) / 490 * .64) + 170 * Math.cos(Math.PI * (x - 1300) / 490)]
@@ -85,39 +80,40 @@ const matchWaves = [{ from: 90, count: 2 }, { from: 200, count: 3 }, { from: 320
 
 const stages: Stage[] = [
   // Terrain Hugging
-  { id: 'sea-skimmer', field: 'islands', up: 'west', centre: [700, 2500], width: 9000, low: 15, route: range(-3000, 4400, 200).map(x => [x, passageEast(x)]) },
+  { id: 'dish-valley', field: 'island', up: 'west', centre: [-2500, 4300], width: 13500, low: 20,
+    route: [[-2930, 10200], [-2900, 9000], [-2710, 7920], [-2540, 7100], [-2540, 6190], [-2460, 5200], [-2610, 4400], [-2610, 3700], [-2950, 2900], [-3020, 1970], [-3100, 1100], [-3120, 240], [-3080, -340], [-2770, -760]] },
   { id: 'wind-farm-run', field: 'range', up: 'west', centre: [3700, 3500], width: 8600, low: 25, dots: turbines.map(t => [t.x, t.z]),
     route: [[-200, 3300], ...range(strip[0], strip[10], 122.5).map(turbineSlalom), [7500, 3700]] },
   { id: 'canyon-floor', field: 'crimson', up: 'north', centre: [0, 0], width: 9800, low: 20, route: range(-4500, 4500, 150).map(z => [riverX(z), z]) },
   // Precision Flight
-  { id: 'moon-gate', field: 'islands', up: 'west', centre: [-600, 3900], width: 7600,
-    route: [[-4100, 4070], [strait.x, strait.z], ...straitLine(), [250, 4070], [678, 4070], [1250, 4030], [1862, 4012], [2600, 3950]],
-    points: [{ at: [strait.x, strait.z], alt: 105, bank: 0 }, { at: [-1500, 3880], alt: 90, bank: 60 }, { at: [-600, 4230], alt: 90, bank: -60 }, { at: [678, 4070], alt: 285, bank: 0 }, { at: [1862, 4012], alt: 200, bank: 90 }] },
+  { id: 'island-circuit', field: 'island', up: 'west', centre: [1300, 3100], width: 12600,
+    route: [[-2600, 5950], [-600, 5660], [islandRunway.x, islandRunway.z], [4300, 4950], [5450, 4150], [5300, 2900], [4500, 1700], [3300, 900], [1700, 600], [400, 1000], [-600, 1700], [-1450, 2050], [-2300, 1950], [-3000, 2500], [-2700, 3700], [-2500, 5000]],
+    points: [{ at: [islandRunway.x, islandRunway.z], alt: 100, bank: 0 }, { at: [5450, 4150], alt: 420, bank: -75 }, { at: [3300, 900], alt: 380, bank: 0 }, { at: [-1450, 2050], alt: 900, bank: -90 }, { at: [-2700, 3700], alt: 420, bank: 60 }] },
   { id: 'bridge-rush', steep: true, field: 'range', up: 'west', centre: [5600, 0], width: 9000, route: range(1700, 9500, 200).map(x => [x, centreZ(x)]),
     points: [{ at: [bridges[0].x, centreZ(bridges[0].x)], alt: 120, bank: 0 }, { at: [5040, centreZ(5040)], alt: 90, bank: -90 }, { at: [bridges[1].x, centreZ(bridges[1].x)], alt: 70, bank: 0 }, { at: [7600, centreZ(7600)], alt: 80, bank: 0 }, { at: [9200, centreZ(9200)], alt: 160, bank: 75 }] },
   { id: 'tunnel-run', steep: true, field: 'crimson', up: 'north', centre: [1000, -1300], width: 10600,
     route: [[riverX(-4300), -4300], [riverX(-3700), -3700], [riverX(-3100), -3100], [riverX(-2700), -2700], ...range(700, 2150, 145).map((x): P => [x, echo.z(x)]), [2330, -1250], [2300, -900], [2600, -500], [2680, 80], [2350, 380], [1900, 300], [1350, 0], [600, 0], [0, 250]],
     points: [{ at: [riverX(-3700), -3700], alt: 60, bank: 0 }, { at: [700, echo.z(700)], alt: 90, bank: 70 }, { at: [1450, echo.z(1450)], alt: 100, bank: 0 }, { at: [2680, 80], alt: 220, bank: -80 }, { at: [1350, 0], alt: 250, bank: 0 }] },
   // Silent Strike
-  { id: 'hidden-strait', field: 'islands', up: 'west', centre: [300, 3350], width: 9800, low: 60, pop: [.55, .7], radar: { at: [1550, 2750], range: 8000 },
-    route: [[-4100, 4070], [strait.x, strait.z], ...straitLine(), [250, 4070], [678, 4050], [1150, 3500], [1550, 2800], [2050, 2250], [2900, 2100], [3700, 2350], [4700, 2500]] },
+  { id: 'dish-strike', field: 'island', up: 'west', centre: [-3200, 3300], width: 16500, low: 60, pop: [.62, .74], radar: { at: [islandDish.x, islandDish.z], range: 9000 },
+    route: [[-11200, 1300], [-10700, 3000], [-9500, 3700], [-8500, 4700], [-7500, 5700], [-6400, 6700], [-5200, 7300], [-4000, 7600], [-3000, 7300], [-2540, 6400], [-2430, 5400], [-2420, 4400], [-2350, 3500], [islandDish.x, islandDish.z], [-1300, 2100], [-200, 1500], [1100, 800], [2850, 350], [4700, 200]] },
   { id: 'river-valley', field: 'range', up: 'west', centre: [-9900, -2250], width: 16400, low: 70, pop: [.72, .86], radar: { at: [-6300, -600], range: 11000 },
     route: [...range(-17200, -8200, 300).map(riverValley), [-7500, -2500], [-6700, -1250], [-6000, -300], [-5000, 100], [-3600, 250], [-2300, 400]] },
   { id: 'red-valley', field: 'crimson', up: 'north', centre: [-1600, -500], width: 12400, low: 70, pop: [.62, .76], radar: { at: [-3600, 300], range: 8000 },
     route: [[riverX(-4600), -4600], [riverX(-3700), -3700], [riverX(-2700), -2700], [380, -1500], [150, -500], [-300, -50], [-1350, 0], [-1950, -380], [-2500, -470], [-3100, 0], [-3600, 500], [-3600, 1500], [-3560, 2600], [-3150, 3150], [-2300, 2850], [-1100, 3060]] },
   // Missile Gauntlet
-  { id: 'high-eye', field: 'islands', up: 'west', centre: [300, 2900], width: 9400, zone: { at: [600, 3000], radius: 1500 }, sites: [[-3290, 2460], [-1490, 1320], [3390, 1200], [3490, 3490]] },
+  { id: 'lake-cauldron', field: 'island', up: 'west', centre: [2850, 200], width: 13000, zone: { at: [islandLake.x, islandLake.z], radius: 1500 }, sites: [[-700, -500], [3200, -3300], [6900, -1000], [5900, 2700]] },
   { id: 'open-lake', field: 'range', up: 'west', centre: [100, -2950], width: 12000, zone: { at: [0, -3300], radius: 1700 }, sites: [[solar.x, solar.z], [-3100, -4300], [3500, -4300], [-2700, -1500]] },
   { id: 'echo-arch', field: 'crimson', up: 'north', centre: [0, -2100], width: 9400, zone: { at: [100, -2000], radius: 1350 }, sites: [[1500, -4500], [-1450, -4300], [1500, 500], [-1500, 350]] },
   // Interception: the route is the targets' way in
-  { id: 'coastal-airbase', field: 'islands', up: 'north', centre: [-400, 3300], width: 15000, zone: { at: [airfield.x, airfield.z], radius: 900 }, start: [airfield.x, -3100],
-    route: [[-2300, 10200], [-2300, 7500], [-1500, 4600], [-1700, 2200], [airfield.x, airfield.z]] },
+  { id: 'island-airbase', field: 'island', up: 'west', centre: [1600, 1800], width: 18500, zone: { at: [islandRunway.x, islandRunway.z], radius: 1300 }, start: [-2500, 7600],
+    route: [[6500, -9000], [6300, -6400], [6900, -3500], [7000, -600], [6000, 2300], [4300, 4300], [islandRunway.x, islandRunway.z]] },
   { id: 'solar-tower', field: 'range', up: 'west', centre: [7600, -1500], width: 17600, zone: { at: [solar.x, solar.z], radius: 900 }, start: [-300, 300],
     route: [[15800, -4600], [12500, -3100], [9000, -3000], [5200, -2600], [solar.x, solar.z]] },
   { id: 'canyon-interception', field: 'crimson', up: 'north', centre: [1000, 0], width: 11800, zone: { at: [0, -2650], radius: 850 }, start: [-250, -4300],
     route: [[0, 4900], [0, 3700], [500, 2850], ...highCanyon.slice(1, -1).reverse(), [600, -2850], [0, -2650]] },
   // Survival
-  { id: 'karst-sea', field: 'islands', up: 'west', centre: [500, 2300], width: 9800, zone: { at: [500, 2300], radius: 1500 }, waves: matchWaves },
+  { id: 'summit-ridge', field: 'island', up: 'west', centre: [-900, -2900], width: 13500, zone: { at: [islandPeak.x + 500, islandPeak.z + 300], radius: 1700 }, waves: matchWaves },
   { id: 'last-runway', field: 'range', up: 'west', centre: [600, 0], width: 11000, zone: { at: [600, 0], radius: 1650 }, waves: matchWaves },
   { id: 'red-basin', field: 'crimson', up: 'north', centre: [0, 2300], width: 9400, zone: { at: [0, 2500], radius: 1400 }, waves: matchWaves },
 ]
@@ -200,6 +196,7 @@ for (const stage of stages.filter((_, i) => i % shares === share)) {
 
   const height = new Float32Array(W * H)
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) height[j * W + i] = field(...toGround(i + .5, j + .5))
+  const lake = lakes[stage.field], wet = height.map((v, k) => v <= 0 || lake?.(...toGround(k % W + .5, Math.floor(k / W) + .5), v) ? 1 : 0)
   const h = (i: number, j: number) => height[Math.max(0, Math.min(H - 1, j)) * W + Math.max(0, Math.min(W - 1, i))]
 
   // Can the radar see an aircraft `y` high over a spot? March across the picture's own heights.
@@ -221,13 +218,13 @@ for (const stage of stages.filter((_, i) => i % shares === share)) {
   for (let j = Math.round(H * .18); j < H * .82; j++) for (let i = Math.round(W * .18); i < W * .82; i++) top = Math.max(top, h(i, j))
   const lift = Math.min(2.6, 1.2 / (top * units)), peak = height.reduce((a, b) => Math.max(a, b), 1)
 
-  const look = looks[stage.field], hollow = blur(height, 14), coast = blur(height.map(v => v > 0 ? 1 : 0), 10)
+  const look = looks[stage.field], hollow = blur(height, 14), coast = blur(wet.map(v => 1 - v), 10)
   const rgba = new Uint8Array(W * H * 4)
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const k = j * W + i, v = height[k], x = i * pixel, y = v * units * lift, z = j * pixel
     const grain = fbm(x * 9, z * 9)
     let c: number[]
-    if (v <= 0) {
+    if (wet[k]) {
       const shallow = smoothstep(.02, .62, coast[k]), tone = .85 + .35 * grain, glint = Math.max(0, fbm(x * 9, z * 34) - .56) * .55
       c = [mix(.024, .085, shallow), mix(.10, .275, shallow), mix(.135, .31, shallow)].map((q, n) => q * tone + glint * [.5, .8, .9][n])
     } else {
@@ -237,9 +234,10 @@ for (const stage of stages.filter((_, i) => i % shares === share)) {
       const covered = smoothstep(.42, .8, up + (fine - .5) * .42) * mix(look.grow, 1, smoothstep(.93, .99, up)), level = smoothstep(.9, 1, up)
       const key = Math.max(0, (nx * -.659 + .659 + nz * .361) / n), rim = Math.max(0, (nx * .802 + .267 - nz * .535) / n)
       const open = clamp(1 - (hollow[k] - v) * units * lift * 1.5, .38, 1.12)
+      const over = look.snow === undefined ? -1000 : v - look.snow + (grain - .5) * 700, snow = smoothstep(-80, 220, over) * smoothstep(.22, .42, up + (fine - .5) * .3), bare = 1 - smoothstep(-500, 100, over)
       c = look.shade.map((shade, q) => {
         const rock = mix(shade, look.light[q], clamp(face * 1.5 - .22)), cover = mix(look.growth[q], look.flat[q], level) * (.62 + .85 * fine)
-        return mix(rock, cover, covered) * ([.22, .27, .31][q] + key * [1.1, 1.08, 1.02][q] + rim * [.1, .14, .17][q]) * open
+        return mix(mix(rock, cover, covered * bare), [.82, .86, .92][q], snow) * ([.22, .27, .31][q] + key * [1.1, 1.08, 1.02][q] + rim * [.1, .14, .17][q]) * open
       })
     }
     if (antenna && seen(i, j, Math.max(0, v) + 120)) c = [c[0] * .8 + .2, c[1] * .7 + .03, c[2] * .7 + .03]

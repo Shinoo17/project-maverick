@@ -9,18 +9,16 @@ import { Box3, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group,
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { aircraft, modelUrl } from '../../content/aircraft'
 import type { AircraftDefinition, LocalizedText } from '../../content/schemas'
-import karstShapes from '../../content/maps/andaman.json'
 import { loadAlps } from '../../content/maps/alpsWorld'
+import { atBase, islandHarbour, islandStations, islandVillage } from '../../content/maps/islandLayout'
+import { DISH } from '../../content/maps/islandStructures'
+import { loadIsland } from '../../content/maps/islandWorld'
 import { bridgeSolids, CANYON, spireSolids } from '../../content/maps/canyon'
 import { tributaries, vaults } from '../../content/maps/crimson'
 import { weaponModelUrl, weapons } from '../../content/weapons'
 import { AnimationStages, prepareAnimations } from '../aircraft/animationStages'
 import { buildFlightModel } from '../aircraft/flightModel'
 import { createLandingGear } from '../aircraft/landingGear'
-import controlTowerUrl from '../islands/assets/Control-Tower.glb?url'
-import hangarUrl from '../islands/assets/Hangar-01.glb?url'
-import dishUrl from '../islands/assets/Satellite-Dish.glb?url'
-import { palmGeometry, treeGeometry } from '../islands/vegetation'
 import { archesAndTunnels } from '../maps/CrimsonCanyon'
 import { buildRoof, buildStacks, buildStructures, rockMaterial } from '../range/Canyon'
 import { airfield, farm, mirrorFacets, mirrorFrame, pedestal, rotor, solarField, windFarm } from '../range/Landmarks'
@@ -37,10 +35,10 @@ export interface LoadedModel {
   animate?: (dt: number, on: Record<string, boolean>) => boolean
   dispose: () => void
 }
-export type ModelGroup = 'aircraft' | 'weapons' | 'saltwind' | 'islands' | 'crimson' | 'alps' | 'plants'
+export type ModelGroup = 'aircraft' | 'weapons' | 'saltwind' | 'island' | 'crimson' | 'alps'
 export const modelGroups: Record<ModelGroup, LocalizedText> = {
-  aircraft: { en: 'Aircraft', th: 'เครื่องบิน' }, weapons: { en: 'Weapons', th: 'อาวุธ' }, saltwind: { en: 'Saltwind Range', th: 'Saltwind Range' }, islands: { en: 'Sea and Islands', th: 'ทะเลและหมู่เกาะ' },
-  crimson: { en: 'Crimson Canyon', th: 'หุบผาโลหิต' }, alps: { en: 'Alps Valley', th: 'หุบเขาแอลป์' }, plants: { en: 'Plants', th: 'ต้นไม้' },
+  aircraft: { en: 'Aircraft', th: 'เครื่องบิน' }, weapons: { en: 'Weapons', th: 'อาวุธ' }, saltwind: { en: 'Saltwind Range', th: 'Saltwind Range' }, island: { en: 'Alpine Island', th: 'เกาะแอลป์' },
+  crimson: { en: 'Crimson Canyon', th: 'หุบผาโลหิต' }, alps: { en: 'Alps Valley', th: 'หุบเขาแอลป์' },
 }
 export interface CatalogEntry { id: string; group: ModelGroup; name: LocalizedText; /** Where it comes from, for whoever edits it. */ source: string; load: (loader: GLTFLoader) => Promise<LoadedModel> }
 
@@ -84,8 +82,6 @@ function grounded(...parts: Object3D[]): LoadedModel {
 }
 const piece = (id: string, group: ModelGroup, en: string, th: string, source: string, make: () => Object3D | Object3D[]): CatalogEntry =>
   ({ id, group, name: { en, th }, source, load: async () => grounded(...[make()].flat()) })
-const file = (id: string, group: ModelGroup, en: string, th: string, source: string, url: string): CatalogEntry =>
-  ({ id, group, name: { en, th }, source, load: async loader => grounded((await loader.loadAsync(url)).scene) })
 
 function aircraftEntry(definition: AircraftDefinition): CatalogEntry {
   return {
@@ -139,7 +135,29 @@ function alpsPiece(id: string): CatalogEntry {
   }
 }
 
-const andaman = `${import.meta.env.BASE_URL}andaman/`
+/** Alpine Island's buildings are one mesh too. Each triangle belongs to the nearest place. */
+const islandPlaces: Record<string, { name: [string, string]; at: { x: number; z: number } }> = {
+  'air-base': { name: ['Air base', 'ฐานทัพอากาศ'], at: atBase(0, -500) }, harbour: { name: ['Harbour', 'ท่าเรือ'], at: islandHarbour }, village: { name: ['Village', 'หมู่บ้าน'], at: islandVillage },
+  ...Object.fromEntries(islandStations.map((at, i) => [`radar-station-${i + 1}`, { name: [`Radar station ${i + 1}`, `สถานีเรดาร์ ${i + 1}`], at }])),
+}
+function islandPiece(id: string): CatalogEntry {
+  const { name: [en, th], at } = islandPlaces[id]
+  return {
+    id: `island-${id}`, group: 'island', name: { en, th }, source: 'src/content/maps/islandStructures.js buildBase()',
+    async load() {
+      const whole = (await loadIsland()).base.geometry(), position = whole.getAttribute('position'), picked: number[] = []
+      for (let i = 0; i < position.count; i += 3) {
+        const away = (place: { x: number; z: number }) => Math.hypot(position.getX(i) - place.x, position.getZ(i) - place.z), own = away(at)
+        if (Object.values(islandPlaces).every(place => place.at === at || away(place.at) > own)) picked.push(i * 3)
+      }
+      const geometry = new BufferGeometry()
+      for (const key of ['position', 'normal', 'color']) { const from = whole.getAttribute(key).array; geometry.setAttribute(key, new Float32BufferAttribute(picked.flatMap(i => [...from.slice(i, i + 9)]), 3)) }
+      whole.dispose()
+      return grounded(new Mesh(geometry, painted({ side: DoubleSide })))
+    },
+  }
+}
+
 export const catalog: readonly CatalogEntry[] = [
   ...aircraft.map(aircraftEntry),
   ...weapons.filter(weapon => weapon.model).map((weapon): CatalogEntry => ({
@@ -168,20 +186,20 @@ export const catalog: readonly CatalogEntry[] = [
   ...bridgeSolids.map((solid, i) => piece(`canyon-bridge-${i + 1}`, 'saltwind', `Canyon bridge ${i + 1}`, `สะพานหุบเขา ${i + 1}`, 'src/render/range/Canyon.tsx buildStructures()', () => buildStructures([solid], []).meshes.filter(mesh => mesh.count > 0))),
   ...CANYON.tunnels.map((tunnel, i) => piece(`canyon-roof-${i + 1}`, 'saltwind', `Canyon tunnel ${i + 1}`, `อุโมงค์หุบเขา ${i + 1}`, 'src/render/range/Canyon.tsx buildRoof()', () => new Mesh(buildRoof(tunnel), rock()))),
   ...spireSolids.map((spire, i) => piece(`spire-${i + 1}`, 'saltwind', `Rock stack ${i + 1}`, `เสาหิน ${i + 1}`, 'src/render/range/Canyon.tsx buildStacks()', () => new Mesh(buildStacks([spire]), rock()))),
-  file('hangar', 'islands', 'Hangar', 'โรงเก็บเครื่องบิน', 'src/render/islands/assets/Hangar-01.glb', hangarUrl),
-  file('control-tower', 'islands', 'Control tower', 'หอบังคับการ', 'src/render/islands/assets/Control-Tower.glb', controlTowerUrl),
-  file('dish', 'islands', 'Radar dish', 'จานเรดาร์', 'src/render/islands/assets/Satellite-Dish.glb', dishUrl),
-  ...Object.values(karstShapes).map(({ name }) => file(`karst-${name}`, 'islands', `Karst ${name.replaceAll('_', ' ')}`, `เขาหินปูน ${name.replaceAll('_', ' ')}`, `public/andaman/lod1/${name}.glb`, `${andaman}lod1/${name}.glb`)),
+  ...Object.keys(islandPlaces).map(islandPiece),
+  {
+    id: 'giant-dish', group: 'island', name: { en: 'Giant dish', th: 'จานยักษ์' }, source: 'src/content/maps/islandStructures.js buildDish()',
+    async load() {
+      const { dish } = await loadIsland(), [ground, alidade, reflector] = [dish.ground, dish.alidade, dish.reflector].map(part => new Mesh(part.geometry(), painted({ side: DoubleSide })))
+      // As the map hangs it, looking halfway up.
+      reflector.position.y = DISH.axis; reflector.rotation.x = Math.PI / 4; alidade.add(reflector)
+      const whole = new Group(); whole.add(ground, alidade); whole.scale.setScalar(DISH.scale)
+      return grounded(whole)
+    },
+  },
   ...vaults.map((vault, i) => piece(`crimson-arch-${i + 1}`, 'crimson', `Great arch ${i + 1}`, `ซุ้มหินยักษ์ ${i + 1}`, 'src/render/maps/CrimsonCanyon.tsx archesAndTunnels()', () => crimsonRock(archesAndTunnels([vault], [])))),
   ...tributaries.map((creek, i) => piece(`crimson-tunnel-${i + 1}`, 'crimson', `${creek.name} tunnel`, `อุโมงค์ ${creek.name}`, 'src/render/maps/CrimsonCanyon.tsx archesAndTunnels()', () => crimsonRock(archesAndTunnels([], [creek])))),
   ...Object.keys(gateNames).map(alpsPiece),
-  piece('palm', 'plants', 'Palm', 'ต้นปาล์ม', 'src/render/islands/vegetation.ts palmGeometry()', () => { const palm = new Mesh(palmGeometry(), painted({ side: DoubleSide })); palm.scale.setScalar(16); return palm }),
-  piece('palm-far', 'plants', 'Palm, far', 'ต้นปาล์ม ระยะไกล', 'src/render/islands/vegetation.ts palmGeometry(true)', () => { const palm = new Mesh(palmGeometry(true), painted({ side: DoubleSide })); palm.scale.setScalar(16); return palm }),
-  piece('tree', 'plants', 'Inland tree', 'ต้นไม้ในแผ่นดิน', 'src/render/islands/vegetation.ts treeGeometry()', () => {
-    const { tree, canopy } = treeGeometry(); canopy.dispose()
-    const mesh = new Mesh(tree, new MeshStandardMaterial({ color: new Color(.05, .15, .035), flatShading: true, roughness: .9 })); mesh.scale.setScalar(20)
-    return mesh
-  }),
 ]
 
 export interface ModelFacts { size: [number, number, number]; meshes: number; draws: number; triangles: number; vertices: number; materials: number; textures: number; texturePixels: number }

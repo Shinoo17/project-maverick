@@ -7,7 +7,7 @@ import { readFlight, type BurnerStatus } from '../../game/flight/readout'
 import { Quaternion, Vector3 } from 'three'
 import type { AircraftState } from '../../game/state/WorldState'
 import { flightEdge } from '../../game/flight/flightEdge'
-import { islandElevation } from '../../content/maps/archipelago'
+import { islandElevation } from '../../content/maps/islandWorld'
 import { gearWarning, landingConfigured } from '../../game/arcadeCore/landing'
 
 const degrees = 180 / Math.PI
@@ -23,7 +23,7 @@ export function flightWarning(state: AircraftState | null) {
   if (gearWarning(state)) return 'gearWarning'
   if (landingConfigured(state)) return null
   const { x, y, z } = state.position
-  const terrain = state.crimson ? crimsonElevation(x,z,y) : state.islands ? islandElevation(x,z,y) : state.alps ? alpsElevation(x,z) : state.falls ? fallsElevation(x,z) : 0
+  const terrain = state.crimson ? crimsonElevation(x,z,y) : state.island ? islandElevation(x,z) : state.alps ? alpsElevation(x,z) : state.falls ? fallsElevation(x,z) : 0
   // A level skim is intentional. Bring the warning back on a dive or before a bank.
   const v = state.velocity
   if (y - waterLevel(state, x, z) < 10 && v.y >= -waterLimits.softSink && Math.hypot(v.x, v.z) >= waterLimits.minSpeed &&

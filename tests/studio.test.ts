@@ -21,8 +21,10 @@ import { GameRuntime } from '../src/game/runtime/GameRuntime'
 import { catalog, disposeObject, modelFacts, modelGroups, shownBox } from '../src/render/studio/modelCatalog'
 import { gridCell } from '../src/render/studio/ModelViewer'
 import { attitudeInFlow, createStudioView, EYE_CEILING, EYE_CLEARANCE, lookAtPlace, lookDirection, orbitShot, placeStudioCamera, setOrbitPlane, skyClock, tunnelFlight, tunnelFlow, tunnelOrientation } from '../src/render/studio/studioView'
+import { groundIsland } from './alpineIsland'
 
 beforeAll(async () => {
+  await groundIsland()
   await installAlps(new Uint8Array(await readFile('public/alps/terrain.bin')))
   await installFalls(new Uint8Array(await readFile('public/falls/terrain.bin')))
 })

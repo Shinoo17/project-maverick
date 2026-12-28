@@ -77,8 +77,8 @@ export interface AircraftState {
   boundless?: boolean
   /** Altitude ceiling of a Playground flight, metres. Absent = trainingMap.radius, or the lower one of a Crimson match. */
   ceiling?: number
-  /** Coastal terrain and square flight area. */
-  islands?: true
+  /** Alpine Island: mountains, a lake, a base and a square flight area (content/maps/islandWorld.ts). */
+  island?: true
   /** Saltwind shoreline and river. */
   canyon?: true
   crimson?: 'free' | 'match'

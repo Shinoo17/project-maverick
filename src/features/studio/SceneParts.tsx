@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cloud, CloudDrizzle, CloudFog, CloudHail, CloudLightning, CloudRain, CloudRainWind, CloudSnow, CloudSun, Cloudy, Rainbow, Sun, Wind } from 'lucide-react'
-import { maps } from '../../content/maps'
+import { findMap, maps } from '../../content/maps'
 import { cloudQualities, qualityPresets, type CloudQuality } from '../../render/graphicsSettings'
 import { cloudDrawing, cloudShare } from '../../render/weather/clouds/WeatherLayer'
 import { weatherKinds, type WeatherKind } from '../../game/weather/presets'
@@ -26,6 +26,12 @@ export function WeatherGrid({ studio }: { studio: Studio }) {
   return <div className="st-kinds" role="group" aria-label={t('Weather', 'สภาพอากาศ')}>
     {weatherKinds.map(kind => <button key={kind} type="button" aria-pressed={kind === studio.kind} onClick={() => studio.chooseKind(kind)}>{weatherIcons[kind]}<span>{game(`weather_${kind}`)}</span></button>)}
   </div>
+}
+
+/** On maps with snow: how high it starts. */
+export function SnowLine({ studio: { mapId, snowLine, setSnowLine } }: { studio: Studio }) {
+  const t = useStudioText(), snow = findMap(mapId)?.snow
+  return snow && <Slider label={t('Snow line', 'แนวหิมะ')} unit="m" min={snow.min} max={snow.max} step={snow.step} base={snow.line} value={snowLine ?? snow.line} onChange={next => setSnowLine(next === snow.line ? undefined : next)} />
 }
 
 type ByHand = globalThis.Pick<SkyLook, 'cloudScale' | 'cloudSteps' | 'cloudLightSteps'>

@@ -46,10 +46,9 @@ Arcade เป็นโหมดท้าทายทักษะนักบิ�
 
 ไอเดียด่าน
 
-- **Sea Skimmer** — บินเฉียดผิวน้ำ เห็น Water Wake และ Wingtip Spray
+- **Dish Valley** — เข้าจากทะเลแล้วบินตามก้นหุบเขาใต้จานยักษ์
 - **Wind Farm Run** — บินต่ำผ่านฟาร์มกังหันลม
 - **Canyon Floor** — บินเลียบแม่น้ำในหุบเขา
-- **Island Slalom** — บินต่ำสลับหลบเกาะ
 
 ### Precision Flight — บินผาดโผนเข้า Point
 
@@ -77,17 +76,17 @@ Arcade เป็นโหมดท้าทายทักษะนักบิ�
 
 ให้คะแนนจากการไม่ถูกตรวจพบ ความแม่นยำ เวลา และการหนีรอด
 
-เกมมี [Terrain Masking](../src/game/combat/sight.ts) สำหรับ Sea & Islands อยู่แล้ว การนำโหมดนี้ไปใช้กับหุบเขาในแผนที่อื่นต้องขยายระบบดังกล่าวและเพิ่มเป้าหมายภาคพื้นสำหรับภารกิจ
+เกมมี [Terrain Masking](../src/game/combat/sight.ts) สำหรับ Alpine Island อยู่แล้ว การนำโหมดนี้ไปใช้กับหุบเขาในแผนที่อื่นต้องขยายระบบดังกล่าวและเพิ่มเป้าหมายภาคพื้นสำหรับภารกิจ
 
 ## ไอเดียด่านจากแผนที่ปัจจุบัน
 
 | แผนที่ | ด่านแนะนำ |
 |---|---|
 | **Saltwind Range** | Low Altitude Run, Bridge Rush, Air Racing |
-| **Sea & Islands** | Sea Skimmer, Island Slalom, Silent Strike, Missile Gauntlet |
+| **Alpine Island** | Dish Valley, Island Circuit, Dish Strike, Lake Cauldron, Island Airbase, Summit Ridge |
 | **Crimson Canyon** | Canyon Floor, Tunnel Run, Canyon Interception |
 
-ใช้แผนที่เดิมสร้างหลายด่านได้ด้วยการเปลี่ยนเส้นทาง จุดเริ่มต้น สภาพอากาศ และเงื่อนไขภารกิจ ดูเพิ่มเติมใน [Map Idea](map-idea.md)
+ใช้แผนที่เดิมสร้างหลายด่านได้ด้วยการเปลี่ยนเส้นทาง จุดเริ่มต้น สภาพอากาศ และเงื่อนไขภารกิจ รายการด่านจริงอยู่ใน [modes.ts](../src/content/arcade/modes.ts)
 
 ## ระบบคะแนนและสถิติร่วม
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
 import { BufferAttribute, DepthTexture, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Quaternion, Vector2, Vector3, type WebGLRenderer } from 'three'
 import { flightCoreIds, type FlightCoreId } from '../src/game/flight/core'
 import { bedHeight, waterDepth } from '../src/game/flight/seabed'
@@ -21,12 +21,15 @@ import { transmissionUniforms } from '../src/render/water/transmission'
 import { createSurface } from '../src/render/water/surface'
 import { createParticleLayer } from '../src/render/vfx/particles'
 import { advanceWreck, createWreck } from '../src/render/vfx/wreck'
+import { groundIsland } from './alpineIsland'
+
+beforeAll(groundIsland)
 
 function flight(core: FlightCoreId = 'arcade', id = 'f22') {
-  const game = new GameRuntime({ mode: 'playground', mapId: 'islands', aircraftIds: [id], flightCore: core })
+  const game = new GameRuntime({ mode: 'playground', mapId: 'alpine-island', aircraftIds: [id], flightCore: core })
   game.start()
   const jet = (game as unknown as { world: WorldState }).world.aircraft[0]
-  jet.position = { x: -8000, y: 2, z: 0 }
+  jet.position = { x: -14000, y: 2, z: 0 }
   jet.velocity = { x: 185, y: -2, z: 0 }
   jet.orientation = { x: 0, y: 0, z: 0, w: 1 }
   return { game, jet }
@@ -37,7 +40,9 @@ describe('Water contact', () => {
     expect(waterAt({ canyon: true }, 0, 0)).toBeNull()
     expect(waterAt({ canyon: true }, -30000, 0)).toBe('sea')
     expect(waterAt({ canyon: true }, 10000, riverCentre(10000))).toBe('shallow')
-    expect(waterAt({ islands: true }, -720, -1400)).toBeNull()
+    expect(waterAt({ island: true }, 2300, 5250)).toBeNull()
+    expect(waterAt({ island: true }, 14000, 0)).toBe('sea')
+    expect(waterAt({ island: true }, 2850, 350)).toBe('sea')
     expect(waterAt({ crimson: 'free' }, 0, 0)).toBe('shallow')
     expect(waterAt({}, 0, 0)).toBeNull()
   })
@@ -46,11 +51,11 @@ describe('Water contact', () => {
     expect(waterDepth({ crimson: 'free' }, 0, 0)).toBeCloseTo(15)
     expect(waterDepth({ canyon: true }, 10000, riverCentre(10000))).toBeCloseTo(6)
     expect(waterDepth({ canyon: true }, 0, 0)).toBe(0)
-    const sea = { islands: true } as const
-    expect(waterDepth(sea, -720, -1400)).toBe(0)
-    expect(waterDepth(sea, -950, -1400)).toBeLessThan(6)
-    expect(waterDepth(sea, 7000, 0)).toBeGreaterThan(15)
-    expect(waterDepth(sea, 7000, 0)).not.toBe(waterDepth(sea, 7040, 0))
+    const sea = { island: true } as const
+    expect(waterDepth(sea, 2300, 5250)).toBe(0)
+    expect(waterDepth(sea, -2800, -7450)).toBeLessThan(6)
+    expect(waterDepth(sea, 14000, 0)).toBeGreaterThan(15)
+    expect(waterDepth(sea, 14000, 0)).not.toBe(waterDepth(sea, 14040, 0))
   })
 
   it.each(flightCoreIds)('skims and can pull away again on %s', core => {
@@ -58,7 +63,7 @@ describe('Water contact', () => {
     for (let i = 0; i < 60; i++) game.advance(1/60)
     expect(jet.alive).toBe(true)
     expect(jet.position.y).toBeGreaterThanOrEqual(2)
-    expect(jet.position.x).toBeGreaterThan(-7900)
+    expect(jet.position.x).toBeGreaterThan(-13900)
     for (let i = 0; i < 60; i++) game.advance(1/60, (tick, id) => ({ ...neutralCommand(tick, id), pitch: .8 }))
     expect(jet.position.y).toBeGreaterThan(4)
     expect(game.drainEvents().some(e => e.type === 'aircraft-destroyed')).toBe(false)
@@ -94,10 +99,10 @@ describe('Water contact', () => {
     const layer = createParticleLayer({ capacity: 128, additive: false, order: 1 })
     const uniforms = rippleUniforms()
     const surface = createSurface({ smoke: layer, glow: layer }, uniforms)
-    const p = new Vector3(-8000, 5, 0)
+    const p = new Vector3(-14000, 5, 0)
     jet.orientation = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), .8)
     surface.flyby(jet, p, 0)
-    surface.flyby(jet, p.setX(-7997), .02)
+    surface.flyby(jet, p.setX(-13997), .02)
     surface.update(.02)
     const geo = surface.mesh.geometry
     // Two V arms, one wing, two independently projected nozzle footprints.
@@ -131,11 +136,11 @@ describe('Water contact', () => {
 
 describe('Water cameras', () => {
   const weather = new FlightWeather()
-  const pose = { position: new Vector3(7000, 2, 0), velocity: new Vector3(42,-1,0), orientation: new Quaternion() }
+  const pose = { position: new Vector3(14000, 2, 0), velocity: new Vector3(42,-1,0), orientation: new Quaternion() }
   it('preserves the starting azimuth while easing from a high view to the waterline', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const camera = new PerspectiveCamera(69)
-    camera.position.set(6976, 6, 12)
+    camera.position.set(13976, 6, 12)
     camera.lookAt(pose.position)
     const entry = impactEntry(camera, hit)
     frameImpact(camera, hit, .97, false, entry)
@@ -159,9 +164,9 @@ describe('Water cameras', () => {
     expect(still.z / still.x).toBeCloseTo(-.5)
   })
   it('takes over the current view with the mouse and holds the chosen angle without C', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const camera = new PerspectiveCamera(69)
-    camera.position.set(6976, 6, 0)
+    camera.position.set(13976, 6, 0)
     const entry = impactEntry(camera, hit)
     const input = new FlightInput()
     input.waterLook = entry.turn
@@ -182,11 +187,11 @@ describe('Water cameras', () => {
     expect(entry.orbit.pitch).toBeCloseTo(before.pitch)
   })
   it.each([
-    { hard: false, x: 7000, z: 0 },
-    { hard: true, x: 7000, z: 0 },
-    { hard: false, x: -985, z: -1400 },
+    { hard: false, x: 14000, z: 0 },
+    { hard: true, x: 14000, z: 0 },
+    { hard: false, x: -2800, z: -7450 },
   ])('lets the mouse cross the surface both ways on contact (hard=$hard, x=$x)', ({ hard, x, z }) => {
-    const hit = waterImpact({ islands: true }, { ...pose, position: new Vector3(x, 2, z) }, 10, false, hard)!
+    const hit = waterImpact({ island: true }, { ...pose, position: new Vector3(x, 2, z) }, 10, false, hard)!
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     camera.position.set(x - 24, 6, z)
     camera.lookAt(hit.origin)
@@ -213,9 +218,9 @@ describe('Water cameras', () => {
     view.dispose()
   })
   it.each([false, true])('keeps the entry pose and descends continuously (hard=%s)', hard => {
-    const hit = waterImpact({ islands: true }, pose, 10, false, hard)!
+    const hit = waterImpact({ island: true }, pose, 10, false, hard)!
     const camera = new PerspectiveCamera(69)
-    camera.position.set(6976, 6, -3)
+    camera.position.set(13976, 6, -3)
     camera.lookAt(pose.position)
     const entry = impactEntry(camera, hit)
     const start = camera.position.clone()
@@ -244,10 +249,10 @@ describe('Water cameras', () => {
     expect(camera.position).toEqual(frozen)
   })
   it('keeps a slide visible and carries a shot-down aircraft under quickly even at a flat angle', () => {
-    const slide = waterImpact({ islands: true }, pose, 0, false)!
-    const wreck = waterImpact({ islands: true }, pose, 0, false, true)!
+    const slide = waterImpact({ island: true }, pose, 0, false)!
+    const wreck = waterImpact({ island: true }, pose, 0, false, true)!
     expect(sampleImpact(slide, 1).position.y).toBeGreaterThan(0)
-    expect(sampleImpact(slide, 2).position.x).toBeGreaterThan(7010)
+    expect(sampleImpact(slide, 2).position.x).toBeGreaterThan(14010)
     expect(sampleImpact(slide, 5).position.y).toBeLessThan(sampleImpact(slide, 4).position.y)
     expect(sampleImpact(wreck, .5).position.y).toBeLessThan(0)
     expect(sampleImpact(wreck, 2).position.y).toBeGreaterThan(-2)
@@ -255,7 +260,7 @@ describe('Water cameras', () => {
     expect(sampleImpact(wreck, .5).position.x).toBeLessThan(sampleImpact(slide, .5).position.x)
   })
   it('settles after one small rebound, then loses buoyancy nose first', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const height = (s: number) => sampleImpact(hit, s).position.y
     expect(height(.5)).toBeLessThan(height(1))
     expect(height(1) - height(.5)).toBeLessThan(.35)
@@ -273,7 +278,7 @@ describe('Water cameras', () => {
     for (const sign of [-1, 1]) {
       const heading = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), .65)
       const orientation = heading.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), .2 * sign))
-      const hit = waterImpact({ islands: true }, { ...pose, orientation }, 0, false)!
+      const hit = waterImpact({ island: true }, { ...pose, orientation }, 0, false)!
       const sample = sampleImpact(hit, 3)
       expect(new Vector3(0, 0, sign).applyQuaternion(sample.orientation).y).toBeLessThan(0)
       const nose = new Vector3(1, 0, 0).applyQuaternion(sample.orientation).setY(0).normalize()
@@ -281,7 +286,7 @@ describe('Water cameras', () => {
     }
   })
   it('plunges farther with greater entry speed and keeps the same motion on a short match clock', () => {
-    const plunge = (vy: number, fallSeconds: number) => waterImpact({ islands: true },
+    const plunge = (vy: number, fallSeconds: number) => waterImpact({ island: true },
       { ...pose, velocity: new Vector3(160, vy, 0) }, 0, true, true, fallSeconds)!
     const slow = plunge(-16, 0), fast = plunge(-65, 0), short = plunge(-65, 2)
     expect(sampleImpact(fast, .5).position.y).toBeLessThan(sampleImpact(slow, .5).position.y - 1)
@@ -306,12 +311,12 @@ describe('Water cameras', () => {
     expect(lensCoverage(lens)).toBeGreaterThan(0)
   })
   it('blends both views only during a deep crossing, including on a short match clock', () => {
-    const hit = waterImpact({ islands: true }, pose, 12, true, true, 2)!
+    const hit = waterImpact({ island: true }, pose, 12, true, true, 2)!
     expect(hit.duration).toBe(4)
     const model = new Group()
     const view = createUnderwater(new Group(), weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
-    camera.position.set(6976, .85, 1)
+    camera.position.set(13976, .85, 1)
     const entry = impactEntry(camera, hit)
     let split = 0
     for (let i = 0; i < 60 * hit.duration; i++) {
@@ -328,7 +333,7 @@ describe('Water cameras', () => {
     view.dispose()
   })
   it('clips only submerged copies at sea level as the camera orbits a partially sunken aircraft', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const aircraft = new Group(), copy = new Group()
     const paint = new MeshStandardMaterial(), glass = new MeshBasicMaterial()
     const hull = new Mesh(undefined, paint), parts = new Mesh(undefined, [paint, glass])
@@ -376,7 +381,7 @@ describe('Water cameras', () => {
     view.dispose()
   })
   it('provides hull color and depth above the waterline only during the water pass', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const view = createUnderwater(new Group(), weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     camera.position.y = 6
@@ -405,7 +410,7 @@ describe('Water cameras', () => {
     view.dispose()
   })
   it('reuses a bed aligned with the collision grid until the next splash', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const bed = createSeabed(weather.uniforms)
     bed.update(hit)
     const p = bed.mesh.geometry.getAttribute('position')
@@ -437,7 +442,7 @@ describe('Water cameras', () => {
     }
   })
   it('stops sampling the underwater shot when it ends, and starts it dry again', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const view = createUnderwater(new Group(), weather.uniforms)
     const camera = new PerspectiveCamera(50, 1.6, .5, 14000)
     camera.position.set(hit.end.x - 20, -3, hit.end.z)
@@ -452,7 +457,7 @@ describe('Water cameras', () => {
     expect(sunBelow.length()).toBeCloseTo(1)
     expect(sunBelow.y).toBeGreaterThan(600 / Math.hypot(100, 600, 300))
     const u = mediumUniforms()
-    setMedium(u, { islands: true }, { x: 7000, z: 0 })
+    setMedium(u, { island: true }, { x: 14000, z: 0 })
     const sea = u.uExtinction.value.y
     setMedium(u, { canyon: true }, { x: -20000, z: -15000 })
     expect(u.uSwell.value).toBe(1)
@@ -461,7 +466,7 @@ describe('Water cameras', () => {
     expect(u.uSwell.value).toBeLessThan(1)
   })
   it('dresses the bed the same way for the same splash, standing on the ground and below the surface', () => {
-    const hit = waterImpact({ islands: true }, pose, 0, false)!
+    const hit = waterImpact({ island: true }, pose, 0, false)!
     const [a, b] = [createReef({ value: 0 }), createReef({ value: 0 })]
     a.update(hit, 1); b.update(hit, 1)
     const at = new Vector3(), m = new Matrix4()
@@ -469,7 +474,6 @@ describe('Water cameras', () => {
     a.group.children.forEach((child, i) => {
       const mesh = child as InstancedMesh, twin = b.group.children[i] as InstancedMesh
       expect(mesh.count).toBe(twin.count)
-      if (i === a.group.children.length - 1) return // the shoal swims
       for (let n = 0; n < mesh.count; n++) {
         mesh.getMatrixAt(n, m)
         at.setFromMatrixPosition(m)
@@ -482,7 +486,7 @@ describe('Water cameras', () => {
     a.dispose(); b.dispose()
   })
   it('stops the belly at the shallow island shelf and keeps the camera out of the bed', () => {
-    const hit = waterImpact({ islands: true }, { ...pose, position: new Vector3(-985, 2, -1400) }, 0, false)!
+    const hit = waterImpact({ island: true }, { ...pose, position: new Vector3(-2800, 2, -7450) }, 0, false)!
     expect(hit.deep).toBe(false)
     const { position, orientation } = sampleImpact(hit, 6)
     const belly = new Vector3(0, -1.7, 0).applyQuaternion(orientation).add(position)
@@ -490,8 +494,8 @@ describe('Water cameras', () => {
     expect(gap).toBeGreaterThan(0)
     expect(gap).toBeLessThan(.25)
     const camera = new PerspectiveCamera()
-    camera.position.set(6976, 6, 0)
-    const open = waterImpact({ islands: true }, pose, 0, false)!
+    camera.position.set(13976, 6, 0)
+    const open = waterImpact({ island: true }, pose, 0, false)!
     const entry = impactEntry(camera, open)
     entry.turn(1, -2)
     frameImpact(camera, open, 6, false, entry)
@@ -504,12 +508,12 @@ describe('Water cameras', () => {
     expect(sampleImpact(hit, 3).submerged).toBe(false)
   })
   it('classifies an airborne wreck at its landing point', () => {
-    const wreck = createWreck({ ...pose, position: new Vector3(7000, 40, 0) }, 0, 7)
+    const wreck = createWreck({ ...pose, position: new Vector3(14000, 40, 0) }, 0, 7)
     expect(advanceWreck(wreck, 3)).toBe(true)
-    const hit = waterImpact({ islands: true }, wreck, 3, false)!
+    const hit = waterImpact({ island: true }, wreck, 3, false)!
     expect(hit.hard).toBe(true)
     expect(sampleImpact(hit, 4).submerged).toBe(true)
-    expect(waterImpact({ islands: true }, { ...wreck, position: new Vector3(-720, 3, -1400) }, 3, false)).toBeNull()
+    expect(waterImpact({ island: true }, { ...wreck, position: new Vector3(2300, 3, 5250) }, 3, false)).toBeNull()
   })
 })
 
@@ -520,12 +524,12 @@ describe('Water disturbance tuning', () => {
     const surface = createSurface({ smoke: layer, glow: layer })
     const sample = (quality: 'off' | 'low' | 'high', fps: number) => {
       surface.reset()
-      const p = new Vector3(-8000, 3, 0)
+      const p = new Vector3(-14000, 3, 0)
       let feedback = 0
       for (let frame = 0; frame <= fps; frame++) {
         const now = frame / fps
         surface.begin(quality, 1)
-        feedback = surface.flyby(jet, p.setX(-8000 + now * jet.velocity.x), now)
+        feedback = surface.flyby(jet, p.setX(-14000 + now * jet.velocity.x), now)
         surface.update(now)
       }
       return { foam: surface.mesh.geometry.instanceCount, spray: surface.sprayMesh.geometry.instanceCount, feedback }

@@ -16,3 +16,6 @@ node_modules
 # sources (SOUND-SOURCES.md, originals.json, written and read by scripts/build-audio.mjs).
 /sound-source/*
 !/sound-source/select_sound/
+
+# Left by the Python scripts.
+__pycache__/

@@ -14,4 +14,4 @@
 - [gunSolution.ts](../../src/game/combat/gunSolution.ts) คำนวณแนวยิง [gun.ts](../../src/game/combat/gun.ts) จัดจังหวะและความร้อน [projectiles.ts](../../src/game/combat/projectiles.ts) ขยับกระสุนและตรวจการชน
 - [missiles.ts](../../src/game/combat/missiles.ts) คุมการปล่อย การนำวิถี เป้าลวง และการระเบิด ปริมาณและค่าจูนแยกตาม [ทะเบียนอาวุธ](../../src/content/weapons/index.ts)
 - [damage.ts](../../src/game/combat/damage.ts) ให้ทุกลำ 100 HP รวมผลปืนและมิสไซล์ใน tick เดียว จึงยิงกันตกพร้อมกันได้ การระเบิดจากการชนพื้นหรือน้ำไม่ลด HP เครื่องรอบข้าง
-- [การบังเซนเซอร์](../../src/game/combat/sight.ts) ใช้ภูมิประเทศของ Sea & Islands ส่วนการชนสิ่งปลูกสร้าง พื้น และน้ำตรวจแยกจากการมองเห็น ดู [แผนที่](22-environment-and-maps.md)
+- [การบังเซนเซอร์](../../src/game/combat/sight.ts) ใช้ภูมิประเทศของ Alpine Island ส่วนการชนสิ่งปลูกสร้าง พื้น และน้ำตรวจแยกจากการมองเห็น ดู [แผนที่](22-environment-and-maps.md)

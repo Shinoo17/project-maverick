@@ -1,3 +1,4 @@
+import { alpineIsland } from './alpineIsland'
 import { alps } from './alps'
 import { crimson } from './crimson'
 import { falls } from './falls'
@@ -5,7 +6,6 @@ import type { DayTime } from '../../game/weather/daytime'
 import type { WeatherConfig, WeatherKind } from '../../game/weather/WeatherSystem'
 import type { PveModeId } from '../pve/modes'
 import { flatRange } from './flatRange'
-import { islands } from './islands'
 import { mountains } from './mountains'
 import type { MapDefinition } from './types'
 
@@ -27,7 +27,7 @@ export const defaultWeather: WeatherKind = 'partly-cloudy'
 
 export const maps: readonly MapDefinition[] = [
   // PVE maps (docs/game-design/20-game-shell.md, mockup 3b).
-  flatRange, mountains, islands, crimson,
+  flatRange, mountains, alpineIsland, crimson,
   // Playground only: the Arcade terrain runs will use it.
   alps, falls,
   // Campaign theatre maps (docs/game-design/21-campaign.md). Names are placeholders.

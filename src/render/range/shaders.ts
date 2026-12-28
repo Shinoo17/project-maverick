@@ -6,10 +6,6 @@ import { shallowsShader } from '../water/shallows'
 import { cloudLightShader } from '../weather/cloudLight'
 
 export const groundVertex = /* glsl */ `
-#ifdef TROPICAL
-attribute float exposure;
-varying float vExposure;
-#endif
 attribute vec4 zone;
 attribute vec2 slope;
 varying vec3 vWorld;
@@ -19,9 +15,6 @@ varying float vDepth;
 void main() {
   vWorld = position;
   vZone = zone;
-#ifdef TROPICAL
-  vExposure = exposure;
-#endif
   vSlope = slope;
   vec4 eye = viewMatrix * vec4(position, 1.);
   vDepth = -eye.z;
@@ -35,14 +28,9 @@ ${transmissionShader}
 ${waveShader}
 ${cloudLightShader}
 ${reflectionShader}
-#ifdef TROPICAL
-  #define SHALLOW_SAND vec3(.93,.88,.69)
-  #define SHALLOW_WEED vec3(.10,.21,.13)
-#else
-  // Inland and northern water: darker silt and stones.
-  #define SHALLOW_SAND vec3(.50,.47,.35)
-  #define SHALLOW_WEED vec3(.10,.15,.08)
-#endif
+// Inland and northern water: dark silt and stones.
+#define SHALLOW_SAND vec3(.50,.47,.35)
+#define SHALLOW_WEED vec3(.10,.15,.08)
 ${shallowsShader}
 vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   #if defined(CRIMSON) && !defined(WAVE_GRID)
@@ -79,14 +67,8 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   float facing = clamp(dot(V,N),0.,1.);
   float fresnel = .035 + (.90-.7*sqrt(roughness))*pow(1.-facing,5.);
   vec3 sky = reflectedSky(p,R,lod,roughness);
-  #ifdef TROPICAL
-  float shoal = vZone.y;
-  float coral = textureLod(uSurface,p/725.,lod).b + .26*(grain-.5);
-  float reef = smoothstep(.47,.72,coral)*smoothstep(.015,.09,shoal)*(1.-smoothstep(.27,.53,shoal));
-  vec3 sand = mix(vec3(.45,.84,.65),vec3(.025,.52,.49),smoothstep(.0,.10,shoal));
-  vec3 lagoon = mix(sand,vec3(.004,.24,.29),smoothstep(.09,.46,shoal));
-  vec3 body = mix(lagoon,vec3(.004,.059,.15),smoothstep(.24,.98,shoal+.12*(grain-.5)));
-  body = mix(body,vec3(.012,.156,.127),.73*reef);
+  #ifdef ISLAND
+  vec3 body = islandBody(p,lakeMetres,grain);
   #else
   float optical = max(0.,depth*(.9+.42*grain)) / (.72+.28*facing);
   vec3 lagoon = mix(vec3(.17,.47,.38),vec3(.016,.244,.225),smoothstep(0.,145.,optical));
@@ -94,7 +76,7 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 body = mix(lagoon,deep,smoothstep(80.,590.,optical));
   #endif
   float murk = 0.;
-  #if !defined(TROPICAL) && !defined(CRIMSON)
+  #if !defined(ISLAND) && !defined(CRIMSON)
     // Silt greys the lakes and rivers. Keep them bluer than the green of the HUD.
     murk = 1.-openWater(p);
     body = mix(body,dot(body,vec3(.2,.6,.2))*vec3(.36,.92,1.02),.42*murk);
@@ -117,10 +99,6 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   spec *= 1.+.65*wash;
   float pulse = sin(depth*.61+grain*6.-uWaveTime*1.7);
   float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
-  #ifdef TROPICAL
-  float breakers = sin(.22*depth + 5.*grain - 1.4*uWaveTime);
-  lace += smoothstep(.70,1.,breakers)*(1.-smoothstep(5.,35.,depth))*.44*grain;
-  #endif
   vec3 surface = throughWater(mix(body,sky,fresnel) + spec*cloud,tilt,facing,wash);
   return mix(surface,vec3(.84,.94,.92)*uAirTint,max(lace,.83*whitecaps));
 }

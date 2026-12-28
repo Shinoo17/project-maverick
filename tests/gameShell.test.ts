@@ -115,7 +115,7 @@ describe('arcade', () => {
     const saved = parseSettings(JSON.stringify({ version: 1, selectedMode: 'arcade', arcadeSetup: { modeId: 'survival', stageId: 'last-runway' } }))
     expect(saved.selectedMode).toBe('arcade')
     expect(saved.arcadeSetup).toEqual({ modeId: 'survival', stageId: 'last-runway' })
-    expect(parseArcadeSetup({ modeId: 'survival', stageId: 'sea-skimmer' })).toEqual({ modeId: 'survival', stageId: 'karst-sea' })
+    expect(parseArcadeSetup({ modeId: 'survival', stageId: 'dish-valley' })).toEqual({ modeId: 'survival', stageId: 'summit-ridge' })
     expect(parseArcadeSetup({ modeId: 'racing' })).toEqual(defaultArcadeSetup)
     expect(parentRoute.arcade).toBe('mode')
     expect(parentRoute.arcadeMap).toBe('arcade')
@@ -123,13 +123,13 @@ describe('arcade', () => {
 })
 
 describe('PVE maps', () => {
-  it('allows TDM at Saltwind and Sea & Islands', () => {
-    expect(pveMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'islands', 'crimson-canyon'])
+  it('allows TDM at Saltwind and Alpine Island', () => {
+    expect(pveMaps.map(map => map.id)).toEqual(['flat-range', 'mountains', 'alpine-island', 'crimson-canyon'])
     expect(canPlayPve(getMap('flat-range'), 'tdm')).toBe(true)
     expect(canPlayPve(getMap('flat-range'), 'control-point')).toBe(false)
     expect(canPlayPve(getMap('mountains'), 'tdm')).toBe(false)
-    expect(canPlayPve(getMap('islands'), 'tdm')).toBe(true)
-    expect(canPlayPve(getMap('islands'), 'control-point')).toBe(false)
+    expect(canPlayPve(getMap('alpine-island'), 'tdm')).toBe(true)
+    expect(canPlayPve(getMap('alpine-island'), 'control-point')).toBe(false)
   })
 })
 

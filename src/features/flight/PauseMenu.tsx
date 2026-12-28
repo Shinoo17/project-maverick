@@ -35,7 +35,8 @@ import { weatherKinds, type WeatherKind } from '../../game/weather/WeatherSystem
 import { courseLevels, courses, type CourseLevel } from '../../game/playground/course'
 import { regenKinds, regenRules, type PlayerStatus, type RegenKind } from '../../game/playground/playerStatus'
 import { MenuTile } from '../menu/parts'
-import { BriefingActions, BriefingChoice, BriefingToggles, type ChoiceOption } from './BriefingControls'
+import { altitudeIn, altitudeLabels } from '../../platform/units'
+import { BriefingActions, BriefingChoice, BriefingRange, BriefingToggles, type ChoiceOption } from './BriefingControls'
 
 export type DroneChoice = 'off' | 'circle' | 'flares'
 export type BotChoice = 'off' | BotDifficulty
@@ -66,6 +67,9 @@ interface Props {
   onWeather: (value: WeatherChoice) => void
   when: DayTime
   onWhen: (value: DayTime) => void
+  /** Height of the snow line, metres; on maps that have one. */
+  snowLine: number
+  onSnowLine: (metres: number) => void
   eclipse: boolean
   onEclipse: (value: boolean) => void
   /** The ring course (null for none); offered only where the map has courses. */
@@ -95,7 +99,7 @@ interface Props {
 
 export function PauseMenu(props: Props) {
   const { t } = useTranslation()
-  const { locale } = useSessionSettings()
+  const { locale, display: { altitudeUnit } } = useSessionSettings()
   const { state, ready, launch } = props
   const [panel, setPanel] = useState<PanelId | null>(null)
   const toggle = (id: PanelId) => setPanel(open => open === id ? null : id)
@@ -150,6 +154,8 @@ export function PauseMenu(props: Props) {
         {panel === 'map' && <CardGrid label={titles.map} value={props.mapId} onChange={id => { props.onMap(id); setPanel(null) }}
           options={flightMaps.map(entry => ({ value: entry.id, title: entry.name[locale], subtitle: entry.info[locale], swatch: mapSwatch(entry), tag: entry.flight?.scene === 'dev-grid' ? 'DEV GRID' : undefined, search: `${entry.name.en} ${entry.name.th} ${entry.id}` }))} />}
         {panel === 'weather' && <>
+          {map.snow && <BriefingRange label={t('snowLine')} hint={t('snowLineHint')} value={props.snowLine} min={map.snow.min} max={map.snow.max} step={map.snow.step} base={map.snow.line} baseLabel={t('snowLineOwn')}
+            format={metres => `${(Math.round(altitudeIn(altitudeUnit, metres) / 25) * 25).toLocaleString('en-US')} ${altitudeLabels[altitudeUnit]}`} onChange={props.onSnowLine} />}
           <BriefingChoice label={t('dayOfYear')} value={props.when.day} onChange={day => props.onWhen({ ...props.when, day })}
             options={dayPresets.map(day => ({ value: day, name: t(`day_${day}`), detail: t('dayLength', { hours: (2 * halfDay(day)).toFixed(1) }) }))} />
           <BriefingChoice label={t('timeOfDay')} columns={4} value={props.when.time} onChange={time => props.onWhen({ ...props.when, time })}
@@ -263,7 +269,7 @@ function mapSwatch(map: MapDefinition) {
   if (map.flight?.scene === 'crimson') return 'linear-gradient(138deg, #4d2020, #c0502b 32%, #ffba79 44%, #186569 46%, #56bbb6 51%, #bc542c 54%, #6c2b28 74%, #eb9a55)'
   if (map.flight?.scene === 'falls') return 'linear-gradient(168deg, #b9d3e2, #5f8a5a 24%, #2f7f76 38%, #eef6f7 44%, #cfe2e4 66%, #2c5f55 74%, #1f3a24)'
   if (map.flight?.scene === 'alps') return 'linear-gradient(142deg, #e9f0f6, #a9b7c6 18%, #6d7175 34%, #4d6236 52%, #263d25 68%, #2b7f86 71%, #14566a)'
-  if (map.flight?.scene === 'islands') return 'linear-gradient(136deg, #0a4670, #1aafbc 33%, #ebdcac 38%, #427047 45%, #193d36 60%, #f3e5bc 63%, #24b6bd 66%, #0a4670)'
+  if (map.flight?.scene === 'island') return 'linear-gradient(150deg, #eef3f8, #b9c4d0 20%, #6b6e72 38%, #55703a 52%, #2c4427 64%, #cdb98d 70%, #2d8f98 74%, #0a3557)'
   if (map.flight?.scene !== 'dev-grid') return `linear-gradient(128deg, #24647b, #52aba6 32%, #e4d8b2 35%, #78895b 43%, #a99a72 66%, #984e37 76%, #d28958)`
   const [low, mid, high, peak] = map.flight.palette.bands
   return `${gridLines}, linear-gradient(120deg, ${low} 0 46%, ${mid} 46% 60%, ${high} 60% 84%, ${peak} 84%)`

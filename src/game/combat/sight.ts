@@ -11,17 +11,17 @@ what the HUD shows, what can be locked and what a missile's seeker tracks always
   missile's datalink needs its launcher's radar to paint the target;
 - the combat bot (botPilot.ts) only perceives what it or a teammate can see.
 
-Only Sea & Islands has terrain to hide behind so far (content/maps/islandSight.ts). Every other
+Only Alpine Island has terrain to hide behind so far (content/maps/islandWorld.ts). Every other
 map answers clear, as before.
 */
-import { islandSightClear } from '../../content/maps/islandSight'
+import { islandSightClear } from '../../content/maps/islandWorld'
 import type { AircraftState, Vec3 } from '../state/WorldState'
 
 /** The map flags that decide what solid ground there is (they ride on every aircraft). */
-export type SightMap = Pick<AircraftState, 'islands'>
+export type SightMap = Pick<AircraftState, 'island'>
 
 /** True when terrain does not block the line from `a` to `b` on `map`. */
 export function clearSight(map: SightMap | undefined, a: Vec3, b: Vec3) {
-  if (map?.islands) return islandSightClear(a.x, a.y, a.z, b.x, b.y, b.z)
+  if (map?.island) return islandSightClear(a.x, a.y, a.z, b.x, b.y, b.z)
   return true
 }

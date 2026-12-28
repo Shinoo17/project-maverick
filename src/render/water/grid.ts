@@ -36,7 +36,7 @@ export interface WaveDomain {
   step: number
 }
 
-// Copy the existing terrain lattice once. Reuse its shoreline, reef colour,
+// Copy the existing terrain lattice once. Reuse its shoreline,
 // river channel and canyon lighting without probing terrain on every frame.
 export function waveField(tiles: BufferGeometry[], domain: WaveDomain) {
   const { west, north, east, south, step } = domain
@@ -107,8 +107,6 @@ float waveMargin(vec2 p, vec4 zone) {
   #ifdef CRIMSON
     // The outer canyon skirt no longer follows the regular bed lattice.
     return min(-zone.x * 9. - 10., uWaveEdge - max(abs(p.x),abs(p.y)));
-  #elif defined(TROPICAL)
-    return -zone.x - 17.;
   #elif defined(ALPS)
     return -zone.x - 14.;
   #else
@@ -197,7 +195,9 @@ export function createWaveGrid(terrain: ShaderMaterial, map: { tiles: BufferGeom
       ...('tiles' in map ? { uWaveField: { value: field }, uWaveDomain: { value: new Vector3(map.domain.west, map.domain.north, map.domain.step) } } : {}),
       uGridStep: { value: 2 * Math.PI / angular },
     },
-    polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+    // The same offset as the water around it (Alps Valley and Worldsend Falls lift theirs off the bed).
+    // Seen at a flat angle, a different one is a step in depth, and it showed as a dark ring at the edge.
+    polygonOffset: true, polygonOffsetFactor: terrain.polygonOffset ? terrain.polygonOffsetFactor : 1, polygonOffsetUnits: terrain.polygonOffset ? terrain.polygonOffsetUnits : 1,
   })
   const mesh = new Mesh(buildWaveGrid(angular), material)
   mesh.frustumCulled = false

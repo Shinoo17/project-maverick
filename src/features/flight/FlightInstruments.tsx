@@ -17,7 +17,7 @@ import { Quaternion, Vector3, type Camera } from 'three'
 import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import { readFlight } from '../../game/flight/readout'
 import { rangeElevation } from '../../content/maps/saltwind'
-import { islandElevation } from '../../content/maps/archipelago'
+import { islandElevation } from '../../content/maps/islandWorld'
 import { gearClearance } from '../../game/arcadeCore/landing'
 import { flightEdge } from '../../game/flight/flightEdge'
 import { machNumber } from '../../render/vapor/atmosphere'
@@ -62,7 +62,7 @@ export function glassState({ saltwind, camera, state, position, orientation, vel
   wing.set(0, 0, 1).applyQuaternion(attitudeQuaternion)
   const altitude = position.y
   const terrain = state.crimson ? crimsonElevation(position.x, position.z, altitude)
-    : state.islands ? islandElevation(position.x, position.z, altitude)
+    : state.island ? islandElevation(position.x, position.z)
     : state.alps ? alpsElevation(position.x, position.z)
     : state.falls ? fallsElevation(position.x, position.z)
     : saltwind ? rangeElevation(position.x, altitude, position.z) : 0
