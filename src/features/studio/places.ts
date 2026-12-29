@@ -14,7 +14,7 @@ import { findMap, trainingMap } from '../../content/maps'
 import { coastline, solar, turbines } from '../../content/maps/saltwind'
 import type { LocalizedText } from '../../content/schemas'
 import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
-import { EYE_CEILING, EYE_CLEARANCE, lookAtPlace, type StudioView } from '../../render/studio/studioView'
+import { EYE_CEILING, EYE_CLEARANCE, eyeFloor, lookAtPlace, type StudioView } from '../../render/studio/studioView'
 
 export interface MapBox { x0: number; x1: number; z0: number; z1: number }
 export interface Place {
@@ -31,6 +31,8 @@ export interface Place {
   rise: number
   /** Looked at from inside a passage: `above` is measured under any roof lower than this height. */
   under?: number
+  /** Looked at from under water: metres of the camera below the surface. */
+  depth?: number
 }
 
 /** The part of the simulation's map flags that terrain queries read. */
@@ -69,6 +71,8 @@ function saltwindPlaces(): Place[] {
     place('turbines', 'Wind farm', 'ฟาร์มกังหันลม', turbines[5].x, turbines[5].z, turbines[5].height, 1700, 250, 200),
     ...bridges.map((bridge, i) => inGorge(`bridge-${i + 1}`, `Canyon bridge ${i + 1}`, `สะพานหุบเขา ${i + 1}`, bridge.x, bridge.deck - 30, 620, 60)),
     ...CANYON.tunnels.map(([from], i) => inGorge(`tunnel-${i + 1}`, `Canyon tunnel ${i + 1}`, `อุโมงค์หุบเขา ${i + 1}`, from, 90, 520, 40)),
+    place('buoys', 'River channel buoys', 'ทุ่นร่องน้ำปากแม่น้ำ', 25800, -420, 3, 34, 30, 5),
+    { ...place('dive', 'Coast sea bed (dive)', 'พื้นทะเลชายฝั่ง (ดำน้ำ)', 25800, -600, 0, 26, 40, 0), depth: 8 },
     place('delta', 'River delta', 'ปากแม่น้ำ', 23200, -310, 0, 2600, 250),
   ]
 }
@@ -81,6 +85,8 @@ function islandPlaces(): Place[] {
     place('peak', 'Summit', 'ยอดเขาสูงสุด', islandPeak.x, islandPeak.z, 0, 3600, 60, 500),
     place('lake', 'Mountain lake', 'ทะเลสาบบนเขา', islandLake.x, islandLake.z, 0, 2600, 95, 420),
     place('village', 'Lake village', 'หมู่บ้านริมทะเลสาบ', islandVillage.x, islandVillage.z, 0, 520, 230, 170),
+    { ...place('reef', 'Shallow sea bed (dive)', 'พื้นทะเลน้ำตื้น (ดำน้ำ)', -10720, -1040, 0, 26, 40, 0), depth: 4 },
+    place('buoys', 'Harbour channel buoys', 'ทุ่นร่องน้ำท่าเรือ', 2705, 10060, 3, 34, 60, 5),
     place('harbour', 'Harbour', 'ท่าเรือ', islandHarbour.x, islandHarbour.z, 10, 800, 60, 230),
     ...islandStations.map(({ x, z }, i) => place(`station-${i + 1}`, `Radar station ${i + 1}`, `สถานีเรดาร์ ${i + 1}`, x, z, 0, 700, 100)),
   ]
@@ -145,9 +151,15 @@ export function warp(view: StudioView, map: TerrainMap, x: number, z: number) {
 }
 
 /** Stands the free camera before a place, looking at it. */
-export function visit(view: StudioView, map: TerrainMap, { x, z, above, distance, from, rise, under }: Place) {
+export function visit(view: StudioView, map: TerrainMap, { x, z, above, distance, from, rise, under, depth }: Place) {
   const y = groundAt(map, x, z, under) + above, bearing = from * Math.PI / 180
   view.eye.set(x + Math.cos(bearing) * distance, y + rise, z + Math.sin(bearing) * distance)
+  if (depth) {
+    // Under water: at that depth, or just over a bed that is higher, looking a little down.
+    const { x: ex, z: ez } = view.eye, level = waterLevel(map, x, z)
+    view.eye.y = Math.max(level - depth, eyeFloor(map, ex, level, ez))
+    return lookAtPlace(view, { x, y: view.eye.y - 2.5, z })
+  }
   clampEye(view, map)
   lookAtPlace(view, { x, y, z })
 }

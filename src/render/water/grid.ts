@@ -3,6 +3,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, FloatType, Mesh, RGBAFormat, ShaderMaterial, Vector3 } from 'three'
 import { oceanSize } from './OceanSim'
 import { basinShader } from './basin'
+import { surfHeightShader } from './surf'
 
 const radius = 620
 const maxAltitude = 300
@@ -135,34 +136,49 @@ ${boundsShader}
 #endif
 `
 
+/** How far the drawn water follows the waves at a place, before the shore counts. What floats on it (buoys.ts) asks
+ * the same, so it never leaves the surface. */
+export const waveReachShader = /* glsl */ `
+uniform vec3 uWaveAircraft;
+uniform vec4 uBelow;
+float waveReach(vec2 p, float r, float eyeHeight) {
+  float blend = (1.-smoothstep(310.,560.,r)) * (1.-smoothstep(160.,${maxAltitude.toFixed(1)},eyeHeight));
+  // Keep a dry pocket around a low lens. Where the lens may go under, it meets a level sea.
+  // As the lens settles towards the surface, calm a wider patch around it.
+  float low = uBelow.w > 0. ? 1.-smoothstep(1.2,5.5,abs(eyeHeight)) : 0.;
+  blend *= mix(smoothstep(1., 13., r), smoothstep(2., 46., r), low);
+  // Contact and spray use the level surface. Soften the water directly underneath
+  // the skimming aircraft, independently of the wake graphics setting.
+  return blend * max(smoothstep(2.,9.,uWaveAircraft.y),
+               smoothstep(11.,29.,distance(p,uWaveAircraft.xz)));
+}
+`
+
 export const gridVertex = /* glsl */ `
 ${fieldShader}
 ${boundsShader}
 uniform sampler2D uDisp0, uDisp1, uDisp2;
 uniform vec3 uWaveLength;
-uniform vec3 uWaveAircraft;
 uniform float uGridStep;
+// The other maps have no surf, and some declare these with their own shore.
+#if defined(ISLAND) || (!defined(CRIMSON) && !defined(ALPS))
+uniform sampler2D uSurface;
+uniform float uWaveTime, uWaveHeight;
+#endif
 #ifndef ALPS
 uniform float uWaterLevel;
 #endif
-uniform vec4 uHullView;
+${waveReachShader}
+${surfHeightShader}
 varying vec3 vWorld, vWaveCoord;
 varying float vDepth;
 void main() {
   vec2 p = cameraPosition.xz + position.xz;
   float r = length(position.xz);
-  float margin = waveMargin(p, waveZone(p));
-  float eyeHeight = cameraPosition.y - uWaterLevel;
-  float blend = smoothstep(5.,55.,margin) * (1.-smoothstep(310.,560.,r))
-              * (1.-smoothstep(160.,${maxAltitude.toFixed(1)},eyeHeight));
-  // Keep a dry pocket around a low lens. In the sinking shot the lens meets a level sea.
-  // As the lens settles towards the surface, calm a wider patch around it.
-  float low = uHullView.x > 0. ? 1.-smoothstep(1.2,5.5,eyeHeight) : 0.;
-  blend *= mix(smoothstep(1., 13., r), smoothstep(2., 46., r), low);
-  // Contact and spray use the level surface. Soften the water directly underneath
-  // the skimming aircraft, independently of the wake graphics setting.
-  blend *= max(smoothstep(2.,9.,uWaveAircraft.y),
-               smoothstep(11.,29.,distance(p,uWaveAircraft.xz)));
+  vec4 zone = waveZone(p);
+  float margin = waveMargin(p, zone);
+  float reach = waveReach(p,r,cameraPosition.y - uWaterLevel);
+  float blend = smoothstep(5.,55.,margin) * reach;
   vec3 d = vec3(0.);
   if(blend > 0.) {
     float cell = max(.14, r * uGridStep);
@@ -174,6 +190,15 @@ void main() {
   }
   vWaveCoord = vec3(p, blend);
   vWorld = vec3(p.x, uWaterLevel, p.y) + d * blend;
+  // Breakers stand up where the open waves have died down, and lie flat again at the edge of the mesh.
+  #ifdef SURF
+    #ifdef ISLAND
+      float shore = margin > 0. && r < 300. ? surfShore(p).x : 999.;
+    #else
+      float shore = -zone.x;
+    #endif
+    if(margin > 0.) vWorld.y += surfHeight(p,shore) * openWater(p) * reach * smoothstep(0.,9.,margin) * (1.-smoothstep(170.,300.,r));
+  #endif
   vec4 eye = viewMatrix * vec4(vWorld, 1.);
   vDepth = -eye.z;
   gl_Position = projectionMatrix * eye;

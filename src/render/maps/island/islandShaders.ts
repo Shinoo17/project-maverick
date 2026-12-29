@@ -249,8 +249,8 @@ void main(){
   sunShare=hillLight(at)*cloudLight(at);
   float shelf=lakeMetres/19., cloud=.30+.70*sunShare;
   vec3 c=water(p,fw,min(2400.,max(min(shore,40.)+3.,1200.*shelf*shelf)),mid.b,cloud);
-  /* Surf: a ragged white edge that comes and goes, strong on the sea. */
-  float foam=(1.-smoothstep(.2,2.6,lakeMetres+(texture(tFoam,p/43.+uSeconds*.012).b-.5)*4.5+sin(uSeconds*.7+lakeMetres*1.6)*.35))*(lake?.12:.85);
+  /* A thin ragged edge on the lake. The sea has breakers (water/surf.ts). */
+  float foam=(1.-smoothstep(.2,2.6,lakeMetres+(texture(tFoam,p/43.+uSeconds*.012).b-.5)*4.5+sin(uSeconds*.7+lakeMetres*1.6)*.35))*(lake?.12:0.);
   c=mix(c,vec3(.75)*uAirTint*cloud,foam);
   o=vec4(max(c*uLight*.92,vec3(0.)),wet); }
 `

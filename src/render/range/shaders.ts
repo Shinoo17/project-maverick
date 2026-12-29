@@ -1,8 +1,9 @@
 import { waveShader } from '../water/waves'
-import { transmissionShader } from '../water/transmission'
+import { throughShader, transmissionShader } from '../water/transmission'
 import { rippleShader } from '../water/ripples'
 import { reflectionShader } from '../water/reflection'
 import { shallowsShader } from '../water/shallows'
+import { surfShader } from '../water/surf'
 import { cloudLightShader } from '../weather/cloudLight'
 
 export const groundVertex = /* glsl */ `
@@ -32,13 +33,17 @@ ${reflectionShader}
 #define SHALLOW_SAND vec3(.50,.47,.35)
 #define SHALLOW_WEED vec3(.10,.15,.08)
 ${shallowsShader}
+${throughShader}
+${surfShader}
 vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   #if defined(CRIMSON) && !defined(WAVE_GRID)
     // The canyon mesh carries the bed in vWorld.y but is drawn at sea level. Look at the drawn surface.
-    vec3 V = normalize(cameraPosition - vec3(vWorld.x,vElevation,vWorld.z));
+    vec3 V = cameraPosition - vec3(vWorld.x,vElevation,vWorld.z);
   #else
-    vec3 V = normalize(cameraPosition - vWorld);
+    vec3 V = cameraPosition - vWorld;
   #endif
+  float away = length(V);
+  V /= away;
   vec2 drift = -uWind.xy * uWaveTime;
   float gust = gustAt(p,fw);
   float lod = max(0.,log2(fw*1.3));
@@ -52,10 +57,11 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   float whitecaps = oceanWaves(p,fw,depth,V,gust,tilt,waveHeight,roughness);
   // At lens height a few centimetres of surface can cover most of the
   // screen. Resolve the small ripples there instead of stretching the swell.
-  if(uHullView.x>0. && vDepth<4.){
+  if(uBelow.w>0. && vDepth<4.){
     vec2 ripple=textureLod(uSurface,(p+drift*.13)/5.,2.).rg-.5;
     tilt+=ripple*.26*(1.-smoothstep(.5,4.,vDepth));
   }
+  vec2 surf = breakers(p,fw,depth,tilt);
   #ifndef LOW_DETAIL
     tilt += rainRings(p,fw);
   #endif
@@ -85,7 +91,11 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   vec3 day = uAirTint*cloud;
   body *= (.83+.3*grain+tilt.x*.84) * day * (1.09-.18*gust);
   body = shallows(body,p,fw,bedDepth(depth),murk,V,tilt,day);
-  body += vec3(.005,.038,.045)*max(0.,waveHeight)*day;
+  body = throughWater(body,p,V,tilt,facing,max(wash,surf.x),murk,sunShare,away);
+  // Light through the crests. The low, long swell of dry weather would only stain the sea with pale patches,
+  // so there it keeps one colour; the crests glow in rain and storm, and in the breakers.
+  float crest = max(0.,waveHeight)*smoothstep(.2,.26,uWaveHeight);
+  body += vec3(.005,.038,.045)*(crest+1.6*surf.y)*day;
   body = weatheredWater(body);
   float glint = max(0.,dot(R,uDisc));
   // Waves too small to resolve spread the sun into a wider, dimmer path. A facet's slope
@@ -99,8 +109,13 @@ vec3 water(vec2 p, float fw, float depth, float grain, float cloud) {
   spec *= 1.+.65*wash;
   float pulse = sin(depth*.61+grain*6.-uWaveTime*1.7);
   float lace = rangeFill(depth-3.5-2.*pulse,fw+1.3) * (.41+.53*grain);
-  vec3 surface = throughWater(mix(body,sky,fresnel) + spec*cloud,tilt,facing,wash);
-  return mix(surface,vec3(.84,.94,.92)*uAirTint,max(lace,.83*whitecaps));
+  #ifdef SURF
+    // The wash of the breakers takes its place on the open sea.
+    lace *= 1.-.7*openWater(p);
+  #endif
+  vec3 surface = mix(body,sky,fresnel*(1.-.7*surf.x)) + spec*cloud*(1.-surf.x);
+  surface = mix(surface,vec3(.84,.94,.92)*uAirTint,max(lace,.83*whitecaps));
+  return mix(surface,vec3(.86,.93,.92)*uAirTint*(.42+.58*cloud),surf.x);
 }
 `
 

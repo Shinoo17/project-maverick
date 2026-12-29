@@ -24,6 +24,8 @@ export function createBubbles(shared: Record<string, IUniform>, centre: Vector3)
   const uniforms = {
     ...shared,
     wreck: { value: centre }, wreckFall: { value: 0 }, wreckNose: { value: new Vector3(1, 0, 0) },
+    /** 1 with a wreck in the water: its plume and the air leaking from it. */
+    wrecked: { value: 1 },
     entry: { value: new Vector3() }, depthOfEntry: { value: 4 },
     /** Where the lens went under, and how long ago in seconds (negative while dry). */
     dunkAt: { value: new Vector3() }, dunk: { value: -1 },
@@ -33,7 +35,7 @@ export function createBubbles(shared: Record<string, IUniform>, centre: Vector3)
     transparent: true, depthWrite: false, depthTest: false, uniforms,
     vertexShader: `
       attribute vec2 kind;
-      uniform float clock, dunk, wreckFall, depthOfEntry, share;
+      uniform float clock, dunk, wreckFall, depthOfEntry, share, wrecked;
       uniform vec3 wreck, wreckNose, entry, dunkAt, origin;
       uniform vec2 screenSize;
       varying float alpha, away, solid, spin;
@@ -80,6 +82,7 @@ export function createBubbles(shared: Record<string, IUniform>, centre: Vector3)
           solid=1.;
           alpha=.34;
         }
+        if(kind.x<1.5) alpha*=wrecked;
         if(s.y*.37+pick*.63>share) alpha=0.;
         vec4 view=viewMatrix*vec4(p+origin,1.);
         away=length(view.xyz);

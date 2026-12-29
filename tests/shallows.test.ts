@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { causticTexture } from '../src/render/water/shallows'
+import { bedTexture } from '../src/render/water/shallows'
 
 describe('caustic tile', () => {
-  const { data, width: n } = causticTexture().image as { data: Uint8Array; width: number }
+  const { data: packed, width: n } = bedTexture().image as { data: Uint8Array; width: number }
+  // The light is the red channel; green and blue are the reefs and the meadows.
+  const data = packed.filter((_, i) => i % 4 === 0)
 
   it('repeats without a seam', () => {
     // A step across the tile edge is no larger than the steps inside it.

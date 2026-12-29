@@ -1,6 +1,5 @@
 import { MathUtils, Vector3, type IUniform } from 'three'
-import { onIslandLake } from '../../content/maps/islandWorld'
-import { coastline } from '../../content/maps/saltwind'
+import { openSea } from '../../game/flight/seabed'
 import { SUN_POSITION } from '../weather/sun'
 import type { WaterMap } from '../../game/flight/water'
 import { oceanSize } from './OceanSim'
@@ -16,7 +15,7 @@ sinkSun(new Vector3(...SUN_POSITION).normalize())
 
 const waters = {
   // Colour scattered back by the water, loss per metre along a view ray, loss of daylight per metre of depth.
-  sea: { body: [.004, .088, .165], extinction: [.090, .031, .024], daylight: [.080, .024, .016] },
+  sea: { body: [.004, .088, .165], extinction: [.074, .027, .021], daylight: [.056, .020, .014] },
   // The grey-green open sea off the Saltwind coast.
   coast: { body: [.007, .084, .128], extinction: [.098, .038, .035], daylight: [.088, .030, .026] },
   lake: { body: [.014, .082, .092], extinction: [.115, .050, .055], daylight: [.105, .038, .043] },
@@ -31,17 +30,20 @@ export function mediumUniforms() {
     uSunBelow: { value: sunBelow },
     /** Share of the long swell, as in basin.ts. */
     uSwell: { value: 1 },
+    /** 1 in the sea: reefs and pale sand. 0 in lakes and rivers. */
+    uSea: { value: 1 },
+    /** Metres from the surface to the bed under the eye, for its reflection in the surface. */
+    uBedBelow: { value: 40 },
   }
 }
 export function setMedium(u: ReturnType<typeof mediumUniforms>, map: WaterMap, at: { x: number; z: number }) {
-  // Beyond the coastline of Saltwind the water is open sea (basin.ts).
-  const sea = !!map.island && !onIslandLake(at.x, at.z)
-  const offshore = !map.crimson && !map.alps && !map.falls && !map.island && Math.hypot((at.x - coastline.x) / coastline.rx, at.z / coastline.rz) > .95
-  const water = sea ? waters.sea : map.crimson || map.falls ? waters.river : offshore ? waters.coast : waters.lake
+  const open = openSea(map, at.x, at.z)
+  const water = open ? map.island ? waters.sea : waters.coast : map.crimson || map.falls ? waters.river : waters.lake
   u.uBody.value.fromArray(water.body)
   u.uExtinction.value.fromArray(water.extinction)
   u.uDaylight.value.fromArray(water.daylight)
-  u.uSwell.value = sea || offshore ? 1 : .28
+  u.uSwell.value = open ? 1 : .28
+  u.uSea.value = open ? 1 : 0
 }
 
 /** Brightness of the sky and the sun over the water, from the weather. */
@@ -53,7 +55,7 @@ export function daylight(weather: Record<string, IUniform>) {
 
 export const mediumShader = /* glsl */ `
 uniform vec3 uBody, uExtinction, uDaylight, uSunBelow;
-uniform float uLight, uSunlight, uFlash, uCover, uDay;
+uniform float uSea, uLight, uSunlight, uFlash, uCover, uDay;
 // Eyes and cameras open up in the dark, so a storm keeps more light down here than its share.
 float skyLevel() { return uDay*pow(uLight,.42)*mix(.78,1.,uSunlight) + .5*uFlash; }
 vec3 bodyColor() {
@@ -68,7 +70,8 @@ vec3 scattered(float depth, vec3 dir, float range) {
   k = mix(k,vec3(.0005),lessThan(abs(k),vec3(.0005)));
   // Water throws sunlight mostly forwards, so it glows towards the sun and dims away from it.
   float mu = max(0.,dot(dir,uSunBelow));
-  float phase = mix(1.,.62+2.3*mu*mu*mu*mu,.85*uSunlight);
+  float glow = mu*mu; glow *= glow;
+  float phase = mix(1.,.68+1.15*glow+.6*glow*glow*glow,.85*uSunlight);
   return bodyColor()*phase*exp(-uDaylight*depth)*uExtinction*(1.-exp(-k*range))/k;
 }
 `
@@ -90,7 +93,7 @@ float lapping(vec2 q, float t) {
 /** The surface from below: the sky squeezed into Snell's window, and the deep mirrored outside it. */
 export const undersideShader = /* glsl */ `
 uniform bool uWaveReady;
-uniform float uWaveTime, uWaveHeight, uSwell;
+uniform float uWaveTime, uWaveHeight, uSwell, uBedBelow;
 uniform vec3 uWaveLength, uHaze, zenith, uSun;
 uniform sampler2D uSlope0, uSlope1, uSlope2;
 uniform vec4 uSplash;
@@ -111,7 +114,7 @@ vec3 skyAbove(vec3 T, float rough) {
   vec3 sky = mix(uHaze,zenith,1.-exp(-e*4.6));
   sky = mix(sky,vec3(.52,.6,.68)*(.3+.7*uLight)*uDay,.55*uCover);
   float mu = max(0.,dot(T,uSun));
-  return sky + uDay*uSunlight*vec3(1.,.93,.78)*(9.*pow(mu,mix(900.,120.,rough))+.9*pow(mu,14.));
+  return sky + uDay*uSunlight*vec3(1.,.93,.78)*(5.*pow(mu,mix(900.,120.,rough))+.5*pow(mu,14.));
 }
 vec3 underside(vec3 eye, vec3 dir, float range, float pixel) {
   vec2 p = eye.xz + dir.xz*range;
@@ -128,7 +131,10 @@ vec3 underside(vec3 eye, vec3 dir, float range, float pixel) {
   float s2 = 1.777*(1.-c*c);
   vec3 mirror = reflect(dir,n);
   mirror.y = min(mirror.y,-.02);
-  vec3 deep = scattered(0.,mirror,90.);
+  // The mirror shows the bed again, pale over a sandy shallow, and the open deep where there is none.
+  float down = min(150.,uBedBelow/-mirror.y);
+  vec3 floor_ = mix(vec3(.30,.27,.19),vec3(.42,.39,.28),uSea)*(skyLevel()*.3+uDay*uSunlight*uLight*.3)*exp(-uDaylight*uBedBelow-uExtinction*down);
+  vec3 deep = scattered(0.,mirror,down) + floor_;
   float ct = sqrt(max(0.,1.-s2));
   vec3 T = 1.333*dir + (ct-1.333*c)*n;
   T.y = max(T.y,.01);

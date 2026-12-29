@@ -1,15 +1,17 @@
 import { crimsonElevation } from '../content/maps/crimson'
 import type { FlightCoreId } from '../game/flight/core'
 import { waterLevel } from '../game/flight/terrain'
+import type { WaterMap } from '../game/flight/water'
 import { alpsLakeNear } from '../content/maps/alpsWorld'
 import { fallsMist, fallsWaterNear } from '../content/maps/fallsWorld'
 import { memo, Suspense, use, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
+import { MathUtils, Box3, Group, PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { AssetLoaderProvider, useAircraftAsset } from './aircraft/assetLoader'
 import { buildFlightModel } from './aircraft/flightModel'
 import { frameImpact, impactEntry } from './water/impact'
 import { createUnderwater } from './water/underwater'
+import { createBuoys } from './water/buoys'
 import { buildMergedFlightModel, mergeStaticParts } from './aircraft/mergedFlightModel'
 import type { VaporAircraft } from './vapor/BotVaporPass'
 import { flightVaporConditions } from './vapor/conditions'
@@ -130,6 +132,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   const model = useMemo(() => buildFlightModel(asset, definition), [asset, definition])
   const underwater = useMemo(() => createUnderwater(buildMergedFlightModel(asset, definition), atmosphere.uniforms), [asset, definition, atmosphere])
   useEffect(() => () => underwater.dispose(), [underwater])
+  const buoys = useMemo(() => createBuoys(findMap(mapId)?.world as WaterMap ?? {}, atmosphere.uniforms, underwater.medium), [mapId, atmosphere, underwater])
+  useEffect(() => { underwater.scene.add(buoys.below); return () => { buoys.below.removeFromParent(); buoys.dispose() } }, [underwater, buoys])
   const diagnosticBounds = useMemo(() => new Box3().setFromObject(model), [model])
   const updateRig = useMemo(() => createFlightRig(model, aircraftId), [model, aircraftId])
   // Every part that neither the rig nor a bay door moves, merged by material (mergedFlightModel.ts):
@@ -337,6 +341,9 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     } else { releaseGunLock(gunLock); session.input.aimHeld = false }
     // Keep a skidding airframe visible even after it comes to rest.
     const hit = wreck?.water
+    // Corals come out only once the own aircraft lies in the water, under the splash, wherever the camera is.
+    const reef = atmosphere.uniforms.uReef
+    reef.value = hit ? MathUtils.smoothstep(simClock - hit.start, .1, 1.3) : state.stopReason === 'water' ? reef.value : 0
     group.current.visible = (!wreck?.landed || wreck.skid || !!hit) && (studio?.showAircraft ?? true)
     rig.baseFov = session.cameraFov; rig.snapFov = !session.running
     rig.gunZoom = session.running && firing.current && state.alive ? zoomOn(camera, world.current, state.targeting.targetId) : 0
@@ -353,14 +360,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     // Ease the camera back along its own axis to show the spray without turning the aim.
     if (rigReset || !state.alive) waterPullback.current = 0
     else waterPullback.current += (10 * spray - waterPullback.current) * (1 - Math.exp(-5 * rigDt))
-    let submerged = false
+    let submerged = false, dives = false
     if (studio && studio.camera !== studioCamera.current) { studioCamera.current = studio.camera; rig.reset() }
     if (studio && studio.camera !== 'game') {
       session.input.waterLook = undefined
       impactView.current = null
       waterPullback.current = 0
-      underwater.clear()
       placeStudioCamera(studio, camera as PerspectiveCamera, group.current, state, Math.min(dt, .1))
+      dives = studio.camera === 'free' || studio.camera === 'orbit'
     } else if (hit) {
       const lens = camera as PerspectiveCamera, jet = group.current.position
       // The shot counts heights from its own water, which a lake holds above sea level.
@@ -379,7 +386,6 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     } else {
       session.input.waterLook = undefined
       impactView.current = null
-      underwater.clear()
       // Watch a falling wreck horizon-locked until it reaches the water.
       rig.update(camera as PerspectiveCamera, pose, wreck ? FALL_VIEW : session.camera, Math.min(dt, 0.1), session.reducedMotion, diagnosticBounds)
       camera.translateZ(waterPullback.current)
@@ -415,6 +421,14 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     studio?.onPlaced?.(view)
     const waves = atmosphere.uniforms
     waves.uWaterLevel.value = hit ? hit.base : state.alps ? alpsLakeNear(camera.position.x, camera.position.z) : state.falls ? fallsWaterNear(camera.position.x, camera.position.z) : state.island ? islandWaterNear(camera.position.x, camera.position.z) : 0
+    buoys.update(camera.position, waves.uWaterLevel.value)
+    // What lies in the water, for every view but the shot of a sinking wreck, which has set its own above.
+    // The Studio's own camera leaves that shot too.
+    if (dives || !hit && !(state.stopReason === 'water' && !wreck)) {
+      underwater.setQuality(water, session.graphics.antialias === 'msaa')
+      underwater.look(state, view, waves.uWaterLevel.value, waves.uSeconds.value, session.reducedMotion, dives)
+      submerged = underwater.coverage > .5
+    }
     atmosphere.when = when
     atmosphere.eclipse = eclipse
     atmosphere.eclipseSeconds = eclipseSeconds
@@ -432,7 +446,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     if (studio?.summons) { atmosphere.layer.lightning.summon(studio.summons); studio.summons = null }
     atmosphere.update(weather, studio ? skyClock(studio, simClock, Math.min(dt, .1), session.running, cut) : Math.max(0, simClock), studio ? cut : rigReset, camera as PerspectiveCamera, studio && studio.camera !== 'game' ? studio.velocity : pose.velocity, session.graphics, session.reducedMotion,
       water === 'off' ? 0 : hit ? (submerged ? 0 : Math.max(0, 1 - (simClock - hit.start))) : Math.max(spray * .32, state.falls ? .8 * fallsMist(camera.position.x, camera.position.y, camera.position.z) : 0),
-      hit && water !== 'off' ? underwater.coverage : undefined)
+      (hit || dives && underwater.active) && water !== 'off' ? underwater.coverage : undefined)
     gl.toneMappingExposure = atmosphere.exposure
     if (studio) studio.glass = { ...atmosphere.wetting, wetness: atmosphere.glass.wetness, drops: atmosphere.glass.drops }
     if (studio) studio.clouds = atmosphere.layer.active ? atmosphere.layer.drawn : null
@@ -571,6 +585,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     }
   })
   return <><group ref={group}><primitive object={model} dispose={null} />{ownShield && <primitive object={ownShield.mesh} dispose={null} />}{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
+    <primitive object={buoys.above} dispose={null} />
     <primitive object={tracers.mesh} />
     <primitive object={glidePath.mesh} />
     <primitive object={effects.mesh} />

@@ -92,7 +92,7 @@ export function FlightEffects({ underwater, atmosphere, session, aircraft, aircr
     const tunnel = studio?.tunnel
     const conditions = { ...flightExhaustConditions(state, tunnel ? tunnelFlight(state, tunnel).flight : undefined), nozzles }
     const vaporDt = lab ? lab.paused ? 0 : Math.min(delta, .1) * lab.rate : dt
-    const vapor = lab ? labConditions(lab.inputs) : underwater.active ? stillAir(atmosphere.air) : flightVaporConditions(state, atmosphere.air)
+    const vapor = lab ? labConditions(lab.inputs) : underwater.sinking ? stillAir(atmosphere.air) : flightVaporConditions(state, atmosphere.air)
     volume.current.update(vapor, vaporDt, session.reducedMotion, state.aircraftId, !!lab?.paused, lab, look)
     // Graphics › Vapor on other aircraft (and Vapor itself on): an empty list turns theirs off.
     volume.current.updateOthers(!lab && graphics.botVapor && graphics.vapor !== 'off' ? others?.current ?? [] : [], dt, session.reducedMotion, camera)

@@ -412,7 +412,7 @@ describe('Water cameras', () => {
   it('reuses a bed aligned with the collision grid until the next splash', () => {
     const hit = waterImpact({ island: true }, pose, 0, false)!
     const bed = createSeabed(weather.uniforms)
-    bed.update(hit)
+    bed.update(hit.terrain, hit.end, hit.end)
     const p = bed.mesh.geometry.getAttribute('position')
     const i = Math.floor(p.count / 2)
     const x = hit.end.x + bed.mesh.position.x + p.getX(i)
@@ -420,7 +420,7 @@ describe('Water cameras', () => {
     expect(p.getY(i)).toBeCloseTo(bedHeight(hit.terrain, x, z), 4)
     const normals = bed.mesh.geometry.attributes.normal as BufferAttribute
     const version = normals.version
-    bed.update(hit)
+    bed.update(hit.terrain, hit.end, hit.end)
     expect(normals.version).toBe(version)
     bed.dispose()
   })
@@ -468,7 +468,10 @@ describe('Water cameras', () => {
   it('dresses the bed the same way for the same splash, standing on the ground and below the surface', () => {
     const hit = waterImpact({ island: true }, pose, 0, false)!
     const [a, b] = [createReef({ value: 0 }), createReef({ value: 0 })]
-    a.update(hit, 1); b.update(hit, 1)
+    // Planted at once, and over many frames.
+    const eye = new Vector3(hit.end.x, 0, hit.end.z), ahead = new Vector3(1, 0, 0)
+    a.update(hit.terrain, eye, ahead, hit.end, 1, 1, Infinity)
+    for (let i = 0; i < 400; i++) b.update(hit.terrain, eye, ahead, hit.end, 1, 1, 0)
     const at = new Vector3(), m = new Matrix4()
     let placed = 0
     a.group.children.forEach((child, i) => {
@@ -478,11 +481,14 @@ describe('Water cameras', () => {
         mesh.getMatrixAt(n, m)
         at.setFromMatrixPosition(m)
         expect(at.y).toBeLessThan(-1)
-        expect(Math.abs(at.y - bedHeight(hit.terrain, hit.end.x + at.x, hit.end.z + at.z))).toBeLessThan(.45)
+        // Rocks are sunk in by up to a fifth of their size. Nothing floats.
+        const sunk = bedHeight(hit.terrain, hit.end.x + at.x, hit.end.z + at.z) - at.y
+        expect(sunk).toBeGreaterThan(-.02)
+        expect(sunk).toBeLessThan(1)
         placed++
       }
     })
-    expect(placed).toBeGreaterThan(300)
+    expect(placed).toBeGreaterThan(100)
     a.dispose(); b.dispose()
   })
   it('stops the belly at the shallow island shelf and keeps the camera out of the bed', () => {

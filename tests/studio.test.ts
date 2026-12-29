@@ -13,7 +13,8 @@ import { groundAt, mapBox, overview, placesOf, terrainOf, visit, warp } from '..
 import { dayStrip, isOwnLight } from '../src/features/studio/sky'
 import { parseStore } from '../src/features/studio/store'
 import { readFlight } from '../src/game/flight/readout'
-import { hitsTerrain, surfaceBelow } from '../src/game/flight/terrain'
+import { hitsTerrain, surfaceBelow, waterLevel } from '../src/game/flight/terrain'
+import { DIVE_CLEARANCE, diveFloor } from '../src/game/flight/seabed'
 import { dayPresets, hourOf, sunAt, timeNear, timePresets } from '../src/game/weather/daytime'
 import { weatherPresets } from '../src/game/weather/presets'
 import { defaultLook } from '../src/game/weather/tuning'
@@ -63,6 +64,14 @@ describe('studio places', () => {
       expect(place.z, place.id).toBeGreaterThanOrEqual(box.z0); expect(place.z, place.id).toBeLessThanOrEqual(box.z1)
       const view = createStudioView()
       visit(view, map, place)
+      if (place.depth) {
+        // A dive: under water, and clear of the bed.
+        const { x, y, z } = view.eye, floor = diveFloor(map, x, z)
+        expect(floor, place.id).not.toBeNull()
+        expect(y, place.id).toBeLessThan(waterLevel(map, x, z) - 1)
+        expect(y, place.id).toBeGreaterThanOrEqual(floor! + DIVE_CLEARANCE - .01)
+        continue
+      }
       expect(view.eye.y, place.id).toBeGreaterThanOrEqual(surfaceBelow(map, view.eye.x, view.eye.y, view.eye.z) + EYE_CLEARANCE - .01)
       expect(hitsTerrain(map, view.eye.x, view.eye.y, view.eye.z, 0), place.id).toBe(false)
     }

@@ -18,6 +18,7 @@ import type { AircraftState, Vec3 } from '../../game/state/WorldState'
 import type { PilotCommand } from '../../game/runtime/commands'
 import { getFlightProfile } from '../../game/flight/profile'
 import { readFlight, type FlightReadout } from '../../game/flight/readout'
+import { DIVE_CLEARANCE, diveFloor, openWaterBelow } from '../../game/flight/seabed'
 import { surfaceBelow, waterLevel, type TerrainMap } from '../../game/flight/terrain'
 import type { ExhaustStyle } from '../exhaust/style'
 import type { VaporAtmosphere } from '../vapor/atmosphere'
@@ -116,6 +117,8 @@ export const EYE_CLEARANCE = 2
 /** The free camera's ceiling: above every cloud, and inside every map's view distance. */
 export const EYE_CEILING = 30_000
 const FAST = 6
+/** Under water the free camera swims: at most this fast, metres per second, before the fast key. */
+export const SWIM = 9
 /** What the free camera's speed can be set to, metres per second. */
 export const SLOWEST = 5, FASTEST = 5000
 /** The orbit stops just short of straight above and below, where left and right swap. */
@@ -173,6 +176,14 @@ export function orbitShot({ orbit, attitude }: StudioView, shot: { yaw: number; 
   orbit.yaw -= Math.atan2(arm.z, arm.x)
 }
 
+/** The lowest the free camera goes at a place: over the ground, or down to the bed where the water is deep enough
+ * to dive in and nothing bridges it. `y`: seen from this height, so a roof above it does not count. */
+export function eyeFloor(map: TerrainMap, x: number, y: number, z: number) {
+  const level = waterLevel(map, x, z), under = diveFloor(map, x, z)
+  if (under !== null && openWaterBelow(map, x, Math.max(y, level + 1), z)) return under + DIVE_CLEARANCE
+  return Math.max(level, surfaceBelow(map, x, y, z)) + EYE_CLEARANCE
+}
+
 const ahead = new Vector3(), before = new Vector3(), target = new Vector3()
 
 /** Draws the free or orbit camera; in the game's camera, takes its place instead, so leaving the jet starts from there. */
@@ -190,12 +201,13 @@ export function placeStudioCamera(view: StudioView, camera: PerspectiveCamera, a
     const { move, eye } = view
     before.copy(eye)
     lookDirection(view, ahead)
-    const h = degToRad(view.heading), step = view.speed * (move.fast ? FAST : 1) * dt
+    const h = degToRad(view.heading), sunk = eye.y < waterLevel(map, eye.x, eye.z) && diveFloor(map, eye.x, eye.z) !== null
+    const step = Math.min(view.speed, sunk ? SWIM : Infinity) * (move.fast ? sunk ? 3 : FAST : 1) * dt
     eye.addScaledVector(ahead, move.ahead * step)
     eye.x -= Math.sin(h) * move.right * step
     eye.z += Math.cos(h) * move.right * step
     eye.y += move.up * step
-    const floor = Math.max(waterLevel(map, eye.x, eye.z), surfaceBelow(map, eye.x, Math.max(eye.y, before.y), eye.z)) + EYE_CLEARANCE
+    const floor = eyeFloor(map, eye.x, Math.max(eye.y, before.y), eye.z)
     eye.y = clamp(eye.y, floor, Math.max(floor, EYE_CEILING))
     if (dt > 0) view.velocity.copy(eye).sub(before).divideScalar(dt)
     camera.position.copy(eye)

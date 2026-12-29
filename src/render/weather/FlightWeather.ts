@@ -3,8 +3,8 @@ import { WeatherWaves } from '../water/waves'
 import { rippleUniforms } from '../water/ripples'
 import { SUN_POSITION } from './sun'
 import { sinkSun } from '../water/medium'
-import { causticTexture } from '../water/shallows'
-import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector2, Vector3, Vector4, type PerspectiveCamera, type WebGLRenderer, type WebGLRenderTarget } from 'three'
+import { bedTexture } from '../water/shallows'
+import { Color, DataTexture, DirectionalLight, FogExp2, HemisphereLight, MathUtils, RedFormat, Vector2, Vector3, Vector4, type PerspectiveCamera, type Texture, type WebGLRenderer, type WebGLRenderTarget } from 'three'
 import { precipitation, WeatherSystem, type WeatherConfig, type WeatherState } from '../../game/weather/WeatherSystem'
 import { sunAt, type DayTime } from '../../game/weather/daytime'
 import { CHANGE_SECONDS, changeWeather, sunBetween } from '../../game/weather/transition'
@@ -63,10 +63,10 @@ export class FlightWeather {
   readonly sky = new SkyLight()
   /** Clouds, fog, snow, lightning, aurora: everything drawn as a volume. */
   readonly layer: WeatherLayer
-  private readonly caustics = causticTexture()
+  private readonly bed = bedTexture()
   private readonly noShade = new DataTexture(new Uint8Array([255]), 1, 1, RedFormat)
   readonly uniforms = {
-    ...this.waves.uniforms, ...this.ripples, ...this.transmission, uCaustics: { value: this.caustics },
+    ...this.waves.uniforms, ...this.ripples, ...this.transmission, uCaustics: { value: this.bed as Texture },
     uHaze: { value: this.fog.color }, uDensity: { value: this.fog.density },
     /** Height of the snow line, metres (maps/mountainArt.ts). */
     uSnow: { value: 0 },
@@ -418,7 +418,7 @@ export class FlightWeather {
     this.layer.dispose()
     this.noShade.dispose()
     this.waves.dispose()
-    this.caustics.dispose()
+    this.bed.dispose()
     this.glass.dispose()
     this.rain.geometry.dispose()
     this.rain.material.dispose()
