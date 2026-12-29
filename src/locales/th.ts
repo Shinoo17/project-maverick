@@ -496,6 +496,8 @@ export const th: Translation = {
   settingsDeadzone: "ระยะไม่ตอบสนองของสติ๊ก", settingsCurve: "เส้นการตอบสนอง", settingsPadPitch: "ความไวแกนเชิดหัว", settingsPadRoll: "ความไวแกนเอียง",
   settingsVibration: "การสั่น", settingsPadLayout: "ตั้งปุ่ม", settingsPrompts: "ไอคอนปุ่ม",
   settingsFov: "มุมมองภาพ (แนวตั้ง)",
+  settingsSpeedSense: "ความรู้สึกเร็ว",
+  settingsSpeedSenseDetail: "เมื่อบินเร็ว ภาพจะกว้างขึ้น กล้องขยับเข้าใกล้ และมีเส้นลมวิ่งผ่านขอบจอ แต่ละเครื่องให้ความรู้สึกต่างกัน ลดลงได้ถ้าเวียนหัว ถ้าเปิดลดการเคลื่อนไหว ส่วนนี้จะปิด",
   settingsFovDetail: "มุมพื้นฐานของกล้องตามหลัง ความเร็ว สันดาปท้าย และท่า post-stall จะขยายเพิ่มจากนี้อีกเล็กน้อย ถ้าเปิดลดการเคลื่อนไหว จะคงไว้กว้างกว่านี้ 5° แทน",
   settingsQualityPreset: "คุณภาพกราฟิก",
   settingsQualityPresetDetail: "ตั้งทุกค่าด้านล่างในครั้งเดียว ถ้าเปลี่ยนค่าใดค่าหนึ่งจะแสดงเป็นกำหนดเอง",

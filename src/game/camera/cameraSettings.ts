@@ -34,6 +34,8 @@ export interface CameraSettings {
   horizonStyle: HorizonStyle
   /** Optional so older literals (tests, the Flight Lab) read as `swing`; `parseCameraSettings` always fills it. */
   lookBack?: LookBackStyle
+  /** How much of the feel of speed shows, percent (speedFeel.ts). Optional like `lookBack`. */
+  speedSense?: number
 }
 
 export const cameraModes: readonly CameraMode[] = ['aircraft', 'horizon', 'aim']
@@ -42,7 +44,15 @@ export const horizonStyles: readonly HorizonStyle[] = ['balanced', 'dynamic']
 export const lookBackStyles: readonly LookBackStyle[] = ['swing', 'cut']
 export const defaultLookBack: LookBackStyle = 'swing'
 
-export const defaultCameraSettings: Readonly<CameraSettings> = { mode: 'aim', roll: 'horizon', horizonStyle: 'balanced', lookBack: defaultLookBack }
+/** Sense of speed, percent: the wider lens, the closer camera and the streaks of air at speed. 0 = none of them. */
+export const speedSenseRange = { min: 0, max: 100, step: 10, default: 100 } as const
+
+export function parseSpeedSense(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return speedSenseRange.default
+  return Math.min(speedSenseRange.max, Math.max(speedSenseRange.min, Math.round(value)))
+}
+
+export const defaultCameraSettings: Readonly<CameraSettings> = { mode: 'aim', roll: 'horizon', horizonStyle: 'balanced', lookBack: defaultLookBack, speedSense: speedSenseRange.default }
 
 export function isCameraMode(value: unknown): value is CameraMode {
   return typeof value === 'string' && (cameraModes as readonly string[]).includes(value)
@@ -67,6 +77,7 @@ export function parseCameraSettings(value: unknown): CameraSettings {
   return {
     mode, roll: rollOf(mode), horizonStyle: isHorizonStyle(data.horizonStyle) ? data.horizonStyle : defaultCameraSettings.horizonStyle,
     lookBack: isLookBackStyle(data.lookBack) ? data.lookBack : defaultLookBack,
+    speedSense: parseSpeedSense(data.speedSense),
   }
 }
 

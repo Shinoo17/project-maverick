@@ -1,11 +1,15 @@
 import { MathUtils, Quaternion, Vector3, type Box3, type PerspectiveCamera } from 'three'
 import type { AircraftState } from '../game/state/WorldState'
 import { readFlight } from '../game/flight/readout'
-import { cameraFovRange, type CameraSettings } from '../game/camera/cameraSettings'
+import { cameraFovRange, speedSenseRange, type CameraSettings } from '../game/camera/cameraSettings'
+import { RUSH_FROM, speedRush, streakShare } from '../game/camera/speedFeel'
+import { getAircraft } from '../content/aircraft'
+import { FLIGHT } from '../game/arcadeCore/config'
 import { toExampleFrame } from '../game/control/controlAircraft'
 import { alpsElevation } from '../content/maps/alpsWorld'
 import { fallsElevation } from '../content/maps/fallsWorld'
 import { ArcadeChase, CHASE_JET_LENGTH } from './arcade/ArcadeChase'
+import { heightOver } from './vfx/landWake'
 import { visibility } from './targetVisibility'
 import type { CameraTrace } from './cameraTrace'
 import { CameraMotionMeter } from './arcade/cameraMotion'
@@ -26,6 +30,9 @@ shake. This class only adapts it to the flight scene's CameraRig:
 - Settings › Camera › Field of view scales the example's FOV curve: at the setting's default
   the FOV is the example's own, and the gun zoom narrows it as the other rigs do.
 - The chase offsets are scaled to the airframe's length from the model's bounds.
+- The feel of speed (game/camera/speedFeel.ts) is this project's: each aircraft's own speed range
+  opens the lens further and draws the camera closer, and sets how much of the air is seen to
+  rush past (`streaks`, drawn by speedStreaks.ts). Settings › Camera › Sense of speed scales it.
 - The wreck view is the example's crash view, taken whenever the jet is no longer alive.
 - With a trace attached (Flight Lab), each frame records the picture's motion (camera plan C0).
 
@@ -48,6 +55,8 @@ export class ArcadeCamera implements CameraRig {
   aimRides = false
   /** The PSM key is held. Stands in for the FCS mode on cores without the example's FCS. */
   psm = false
+  /** How much the streaks of air show (render/speedStreaks.ts), 0–1. */
+  streaks = 0
   readonly chase = new Quaternion()
   readonly chasePosition = new Vector3()
   private readonly rig = new ArcadeChase(1)
@@ -66,7 +75,7 @@ export class ArcadeCamera implements CameraRig {
   /** The example camera itself, for tests and the debug overlay. */
   get arcade() { return this.rig }
 
-  reset() { this.rig.snap(); this.burner = 0; this.zoom = 0; this.meter.reset() }
+  reset() { this.rig.snap(); this.burner = 0; this.zoom = 0; this.streaks = 0; this.meter.reset() }
 
   update(camera: PerspectiveCamera, state: AircraftState, view: CameraSettings, dt: number, reducedMotion = false, bounds?: Box3) {
     const rig = this.rig
@@ -92,6 +101,7 @@ export class ArcadeCamera implements CameraRig {
     if (arcade) this.burner = arcade.afterburner
     else this.burner += ((flight.burner.active ? 1 : 0) - this.burner) * (1 - Math.exp(-3.5 * dt))
     const fcsMode = arcade?.fcs.mode ?? (this.psm ? 'PSM' : 'NORMAL')
+    const feel = getAircraft(state.aircraftId).speedFeel, sense = reducedMotion || !state.alive ? 0 : (view.speedSense ?? speedSenseRange.default) / 100
     // The screen boxes of the camera's composer are in the picture as drawn: the base FOV setting and the gun zoom (last frame's).
     rig.fovScale = this.baseFov / cameraFovRange.default * (1 - visibility.zoom * this.zoom)
     rig.update({
@@ -108,7 +118,15 @@ export class ArcadeCamera implements CameraRig {
       crashed: !state.alive,
       gunLock: this.gunLock && state.alive,
       aimRides: this.aimRides,
+      rush: sense * speedRush(feel, speed),
+      punch: 1 + sense * (feel.punch - 1),
+      // Not while the gun zoom holds the target: it would push the lens the other way.
+      kick: sense * feel.punch * (1 - this.zoom),
+      // By the square root: a jet three times as fast opens its lens over a range not quite twice as wide.
+      fovStretch: Math.sqrt(Math.max(1, (feel.topSpeedMps - RUSH_FROM) / (FLIGHT.afterburnerSpeed - RUSH_FROM))),
     }, dt)
+
+    this.streaks = sense * streakShare(sense > 0 ? rig.rushShown / sense : 0, speed, flight.g, this.burner, heightOver(state))
 
     camera.position.copy(rig.camera.position)
     camera.quaternion.copy(rig.camera.quaternion)

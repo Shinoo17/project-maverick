@@ -495,6 +495,8 @@ export const en = {
   settingsDeadzone: "Stick deadzone", settingsCurve: "Response curve", settingsPadPitch: "Pitch sensitivity", settingsPadRoll: "Roll sensitivity",
   settingsVibration: "Vibration", settingsPadLayout: "Button layout", settingsPrompts: "Button prompts",
   settingsFov: "Field of view (vertical)",
+  settingsSpeedSense: "Sense of speed",
+  settingsSpeedSenseDetail: "At high speed the lens opens wider, the camera closes in and streaks of air pass at the edges of the picture. Each aircraft has its own feel. Lower it if you get motion sick. Reduced motion turns it off.",
   settingsFovDetail: "The chase camera's base angle. Speed, afterburner and post-stall moves widen it a little on top. Reduced motion holds it 5° wider instead.",
   settingsQualityPreset: "Quality preset",
   settingsQualityPresetDetail: "Sets every option below at once. Changing any of them shows Custom.",

@@ -154,6 +154,27 @@ export const CAMERA = {
   /** FOV added while the afterburner key is held, whatever the speed does (was 6; the kick replaces it). */
   fovAfterburnerGain: 0,
   fovRate: 4,
+  /**
+   * This project's: the kick of the afterburner lighting, on top of `fovKick`, which answers to the
+   * speed itself and comes later. The lens swells `deg` wider (× `ChaseTarget.kick`, the aircraft's
+   * own punch) in `attack` s and eases back over `release` s. It goes off as the burner comes up
+   * through `lit`, and again only once the last one is over and the burner has been under `out`, so
+   * tapping the key never pumps the picture. None post-stall or on a gun lock.
+   * Small and slow on purpose: 5° in 0.16 s was a jerk (owner, 2026-12-30). As it fades `fovKick`
+   * and `fovSpeed` have taken over, so the lens opens in one move and does not swing back.
+   */
+  burnerKick: { deg: 2, attack: 0.9, release: 3.2, lit: 0.15, out: 0.05 },
+  /**
+   * This project's (not in the example): the feel of speed, by `ChaseTarget.rush` (0..1, from the
+   * aircraft's own speed range, game/camera/speedFeel.ts). `fovSpeed` stops at 470 m/s; past it,
+   * and by how fast the jet at hand can go:
+   *   - the lens opens by up to `fov` more deg, and the camera closes in by up to `closer` of its
+   *     distance and height. Together they keep the jet from shrinking away while everything
+   *     round it runs past faster. The camera moves along its own line: the view never turns;
+   *   - `rate` (1/s) is slow, so it is felt as speed building and never as a lurch;
+   *   - `maxFov` (deg): the drawn FOV the rush never opens past, whatever the player's own setting.
+   */
+  rush: { fov: 14, closer: 0.24, rate: 1.6, maxFov: 92 },
   near: 0.5,
   far: 26000,
   /** Chase offset in aircraft lengths is not used: these are metres. */

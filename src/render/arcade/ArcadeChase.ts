@@ -47,6 +47,14 @@ export interface ChaseTarget {
    * pull, dragging the view up after it, and swung it back down on release (owner 2026-12-10).
    */
   aimRides?: boolean;
+  /** This project's (not in the example): the feel of speed, 0..1 (`CAMERA.rush`). None = 0. */
+  rush?: number;
+  /** This project's: scales how far speeding up and slowing down move the camera and the FOV. None = 1. */
+  punch?: number;
+  /** This project's: strength of the afterburner's kick on the lens (`CAMERA.burnerKick`). None = 0. */
+  kick?: number;
+  /** This project's: stretches `CAMERA.fovSpeed` for a jet with a higher top speed, so its lens is still opening where a fighter's is done. None = 1. */
+  fovStretch?: number;
 }
 
 /**
@@ -136,6 +144,11 @@ export class ArcadeChase {
   /** FOV from speed (deg) and the kick from acceleration on top of it. */
   private speedFov = CAMERA.fovBase;
   private fovKick = 0;
+  /** The afterburner's kick (`CAMERA.burnerKick`): seconds since it went off (Infinity = over), and whether the next may. */
+  private kickAge = Infinity;
+  private kickReady = false;
+  /** `ChaseTarget.rush` as shown: eased at `CAMERA.rush.rate`. */
+  private rush = 0;
   private time = 0;
   /** Speed at the last update, to take its change from. */
   private lastSpeed = 0;
@@ -317,6 +330,12 @@ export class ArcadeChase {
     return { lagDeg: deg(this.rig.angleTo(this.lastTarget)), offCentreDeg: deg(this.rig.angleTo(this.boom)), psmShare: this.shown, lockShare: this.lockShare };
   }
 
+  /** The feel of speed as shown, 0..1 (`CAMERA.rush`). */
+  get rushShown(): number { return this.rush; }
+
+  /** Share of the chase distance and height in use: under 1 as the camera closes in with speed. */
+  private get reachIn(): number { return 1 - CAMERA.rush.closer * this.rush; }
+
   /** True while the view is turned off the chase shot, including while it eases back. */
   get lookingAway(): boolean {
     return this.orbitYaw.x !== 0 || this.orbitPitch.x !== 0;
@@ -340,6 +359,9 @@ export class ArcadeChase {
     if (this.aimShown > 0.999) this.aimShown = 1;
     this.trackPath(t, dt);
     this.feel(t, dt);
+    const rush = this.reducedMotion || t.crashed ? 0 : t.rush ?? 0;
+    this.rush = this.needsSnap ? rush : this.rush + (rush - this.rush) * (1 - Math.exp(-CAMERA.rush.rate * dt));
+    if (this.rush < 1e-4) this.rush = 0;
     let target: THREE.Quaternion;
     let rate: number;
     let limitTurn: boolean;
@@ -365,7 +387,7 @@ export class ArcadeChase {
       }
     }
     // With the spring the distance answers to acceleration (`surge`), not to the keys.
-    let wantDist = CAMERA.distance * this.sizeScale;
+    let wantDist = CAMERA.distance * this.reachIn * this.sizeScale;
     if (!CAMERA.accelSpring.enabled) {
       wantDist += (CAMERA.afterburnerPullback * t.afterburner + CAMERA.airbrakePullback * t.airbrake) * this.sizeScale;
     }
@@ -379,7 +401,7 @@ export class ArcadeChase {
       this.rig.copy(target);
       this.boom.copy(target);
       this.distance = wantDist;
-      this.offset.set(0, CAMERA.height * this.sizeScale, -wantDist).applyQuaternion(this.rig);
+      this.offset.set(0, CAMERA.height * this.reachIn * this.sizeScale, -wantDist).applyQuaternion(this.rig);
       this.needsSnap = false;
       this.spin.set(0, 0, 0);
       this.edgeSpin.yaw = this.edgeSpin.pitch = 0;
@@ -436,14 +458,15 @@ export class ArcadeChase {
     // down the picture, at the FOV its speed gives.
     const F = CAMERA.psmFrame;
     const w = this.frame.x;
+    const height = CAMERA.height * this.reachIn;
     const stand =
       F.tail > 0
         ? F.tail * Math.tan(THREE.MathUtils.degToRad(this.speedFov) / 2) * (CAMERA.distance + F.back) - CHASE_JET_LENGTH / 2
-        : CAMERA.height;
+        : height;
     const desired = this._v
       .set(
         0,
-        (CAMERA.height + (stand - CAMERA.height) * w + this.heave.x + this.dip.x) * this.sizeScale,
+        (height + (stand - height) * w + this.heave.x + this.dip.x) * this.sizeScale,
         -this.distance - (this.surge.x + F.back * w) * this.sizeScale,
       )
       .applyQuaternion(this.boom);
@@ -495,10 +518,10 @@ export class ArcadeChase {
     // Dynamic FOV: wider with speed, plus a kick while the speed is changing.
     const K = CAMERA.fovKick;
     const kf = 1 - Math.exp(-CAMERA.fovRate * dt);
-    const wantSpeedFov = this.reducedMotion ? CAMERA.fovBase : tableValue(CAMERA.fovSpeed, t.speed) + CAMERA.fovAfterburnerGain * t.afterburner;
+    const wantSpeedFov = this.reducedMotion ? CAMERA.fovBase : this.fovAt(t.speed, t.fovStretch ?? 1) + CAMERA.fovAfterburnerGain * t.afterburner;
     this.speedFov += (wantSpeedFov - this.speedFov) * kf;
-    this.fovKick += ((this.reducedMotion ? 0 : softLimit(K.gain * this.along, K.narrow, K.widen)) - this.fovKick) * kf;
-    const fov = this.speedFov + this.fovKick;
+    this.fovKick += ((this.reducedMotion ? 0 : softLimit(K.gain * (t.punch ?? 1) * this.along, K.narrow, K.widen)) - this.fovKick) * kf;
+    const fov = this.speedFov + this.fovKick + this.burnerKick(t, dt);
     if (Math.abs(cam.fov - fov) > 0.01) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
@@ -510,6 +533,33 @@ export class ArcadeChase {
     steady.projectionMatrix.copy(cam.projectionMatrix);
     steady.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
     steady.updateMatrixWorld();
+  }
+
+  /** The afterburner's kick on the lens now (deg), see `CAMERA.burnerKick`. */
+  private burnerKick(t: ChaseTarget, dt: number): number {
+    const K = CAMERA.burnerKick;
+    const sm = THREE.MathUtils.smoothstep;
+    this.kickAge += dt;
+    if (this.kickAge > K.attack + K.release) this.kickAge = Infinity;
+    if (t.crashed) { this.kickAge = Infinity; this.kickReady = false; }
+    else if (t.afterburner < K.out) this.kickReady = true;
+    else if (t.afterburner > K.lit && this.kickReady && this.kickAge === Infinity) { this.kickAge = 0; this.kickReady = false; }
+    if (this.kickAge === Infinity || this.reducedMotion) return 0;
+    const shape = sm(this.kickAge, 0, K.attack) * (1 - sm(this.kickAge, K.attack, K.attack + K.release));
+    // Less of it where the lens is nearly as wide as it may be.
+    const room = THREE.MathUtils.clamp((CAMERA.rush.maxFov + 6 - this.speedFov * Math.max(1, this.fovScale)) / 8, 0, 1);
+    return K.deg * (t.kick ?? 0) * shape * room * (1 - this.shown) * (1 - this.lockShare);
+  }
+
+  /**
+   * FOV (deg) from speed alone. Up to cruise the table is the same for every jet; past it `stretch`
+   * spreads the table over a faster jet's range. The rush then opens it further, up to `maxFov` as drawn.
+   */
+  private fovAt(speed: number, stretch: number): number {
+    const at = speed <= CRUISE_SPEED ? speed : CRUISE_SPEED + (speed - CRUISE_SPEED) / Math.max(1, stretch);
+    const base = tableValue(CAMERA.fovSpeed, at);
+    const room = Math.max(0, CAMERA.rush.maxFov / Math.max(1, this.fovScale) - base);
+    return base + Math.min(CAMERA.rush.fov * this.rush, room);
   }
 
   /**
@@ -534,6 +584,8 @@ export class ArcadeChase {
       this.alpha = this.alphaRate = this.deep = 0;
       this.shakeDeg = 0;
       this.fovKick = 0;
+      this.kickAge = Infinity;
+      this.kickReady = false;
       this.lastSpeed = t.speed;
       return;
     }
@@ -592,7 +644,7 @@ export class ArcadeChase {
     settle(this.frame);
 
     const on = S.enabled && flying && !this.reducedMotion;
-    springStep(this.surge, on ? softLimit(S.surgeGain * this.along, S.surgeIn, S.surgeBack) : 0, S.omega, dt);
+    springStep(this.surge, on ? softLimit(S.surgeGain * (t.punch ?? 1) * this.along, S.surgeIn, S.surgeBack) : 0, S.omega, dt);
     // There the load is not the wing's any more: the place in the frame is the framing's, not the pull's.
     springStep(this.heave, on ? softLimit(S.heaveGain * (this.gLoad - 1), S.heaveDown, S.heaveUp) * (1 - this.frame.to) : 0, S.omega, dt);
 
@@ -723,7 +775,7 @@ export class ArcadeChase {
       }
     }
     // Camera to jet: the boom offset reversed, at its place without the springs.
-    this.keepOnScreen(this._kd.set(0, -CAMERA.height * this.sizeScale, this.distance).applyQuaternion(this.boom), C.jetBox, out, hard);
+    this.keepOnScreen(this._kd.set(0, -CAMERA.height * this.reachIn * this.sizeScale, this.distance).applyQuaternion(this.boom), C.jetBox, out, hard);
     return out;
   }
 

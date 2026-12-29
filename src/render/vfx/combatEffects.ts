@@ -16,6 +16,7 @@ latest world snapshot, and changes nothing in the simulation.
   throw debris or a column of spray. A dud (struck before it armed) only sparks where it broke up.
 - A flare is a round orange ball trailing thick white smoke; each shrinks and dims on its own
   as it burns out (flareHeat). Chaff scatters faint specks where it bursts, over a thin haze.
+- A jet skimming the land lifts dust (landWake.ts), as one over water lifts spray.
 - Up to WRECK_SLOTS wrecks fall at once. Another death then blows up the oldest in the air.
   Each slot draws a scorched model of the aircraft type that died (wreckModels, by type).
 - In a match the player flies again while the old wreck is still falling: releaseOwn() hands
@@ -43,6 +44,7 @@ import { getWeapon } from '../../content/weapons'
 import { WORLD_STEP } from '../../game/runtime/clock'
 import { motorBurning, motorLit } from '../../game/combat/missiles'
 import { flareHeat } from '../../game/combat/countermeasures'
+import { createLandWake } from './landWake'
 import { createParticleLayer } from './particles'
 import { advanceWreck, createWreck, wreckFall, type Wreck } from './wreck'
 
@@ -95,6 +97,8 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
   const mesh = new Group().add(layers.smoke.mesh, layers.glow.mesh, surface.mesh, surface.sprayMesh)
   let match = false
   const random = randomStream(7)
+  // Its own stream: a low pass must not change the shapes of the explosions after it.
+  const land = createLandWake(layers, randomStream(11))
   type Falling = Wreck & { water?: WaterImpact; dustAt?: number; gear?: number }
   type Slot = { wreck: Falling; trail: ReturnType<typeof createTrail>; started: number; aircraftId: string }
   const slots: (Slot | null)[] = Array(WRECK_SLOTS).fill(null)
@@ -188,6 +192,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
     const { clock, world } = frame
     match = !!world?.match
     eye.copy(frame.camera.position)
+    for (const jet of world?.aircraft ?? []) if (jet.control !== 'pilot') land.pass(jet, jet.position, clock, eye.distanceTo(jet.position))
     for (const jet of world?.aircraft ?? []) {
       if (water === 'off' || jet.control === 'pilot' || !jet.alive || jet.position.y - waterLevel(jet, jet.position.x, jet.position.z) >= 40) continue
       const distance = eye.distanceTo(jet.position)
@@ -318,7 +323,7 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
   }
 
   function reset() {
-    surface.reset(); match = false
+    surface.reset(); land.reset(); match = false
     layers.smoke.clear(); layers.glow.clear()
     slots.fill(null); own = null
     trails.clear(); flares.clear(); bloomed.clear()
@@ -337,5 +342,5 @@ export function createCombatEffects({ sprites = 'classic', ripples }: { sprites?
   return {
     /** Colour of the light on smoke and dust; flames keep their own. */
     daylight: layers.smoke.daylight,
-    mesh, update, beginWater, flyby: surface.flyby, ownWreck, releaseOwn, reset, dispose, useSprites, get sprites() { return wanted } }
+    mesh, update, beginWater, flyby: surface.flyby, lowPass: land.pass, ownWreck, releaseOwn, reset, dispose, useSprites, get sprites() { return wanted } }
 }

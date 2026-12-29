@@ -12,7 +12,7 @@ import {
   selectAudio, selectCallsign, selectCamera, selectCameraFov, selectControls, selectDisplay, selectGraphics, selectKeyboard, selectLocale,
 } from '../../app/sessionStore'
 import { defaultAudioSettings, volumeRange, type VolumeChannel } from '../../render/audio/audioSettings'
-import { cameraFovRange, cameraModeOption, cameraModeOptions, defaultCameraSettings, defaultLookBack, lookBackOption, lookBackOptions } from '../../game/camera/cameraSettings'
+import { cameraFovRange, cameraModeOption, cameraModeOptions, defaultCameraSettings, defaultLookBack, lookBackOption, lookBackOptions, speedSenseRange } from '../../game/camera/cameraSettings'
 import { defaultKeyboardSettings, sameBindings, type KeyboardSettings } from '../../game/input/keyBindings'
 import { aimLimits, aimModes, assistModels, defaultMouseSettings, type AimLimit, type AimMode, type AssistModel } from '../../game/control/mouseSettings'
 import { aimAssistLevels, type AimAssistLevel } from '../../game/combat/aimAssist'
@@ -163,6 +163,9 @@ export function buildSettingsTabs(s: Settings, t: TFunction): SettingsTab[] {
           { kind: 'slider', id: 'fov', label: t('settingsFov'), detail: t('settingsFovDetail'), disabled: noReason,
             value: s.cameraFov, min: cameraFovRange.min, max: cameraFovRange.max, step: cameraFovRange.step, format: value => `${value}°`,
             modified: s.cameraFov !== cameraFovRange.default, set: selectCameraFov, reset: () => selectCameraFov(cameraFovRange.default) },
+          { kind: 'slider', id: 'speedSense', label: t('settingsSpeedSense'), detail: t('settingsSpeedSenseDetail'), disabled: noReason,
+            value: s.camera.speedSense ?? speedSenseRange.default, min: speedSenseRange.min, max: speedSenseRange.max, step: speedSenseRange.step, format: value => `${value}%`,
+            modified: (s.camera.speedSense ?? speedSenseRange.default) !== speedSenseRange.default, set: speedSense => selectCamera({ speedSense }), reset: () => selectCamera({ speedSense: speedSenseRange.default }) },
         ] },
       ],
     },

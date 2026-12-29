@@ -10,6 +10,8 @@ export const aircraft: readonly AircraftDefinition[] = [
     radar: { coneDeg: 60, rangeM: 10000 },
     // Gameplay tuning (provisional, user value 2026-10-25: five bursts). Dispensers under the aft fuselage, left and right.
     countermeasures: { bursts: 5, points: [[-4.5, -0.9, -1.6], [-4.5, -0.9, 1.6]] },
+    // An energy fighter: speed itself is what is felt. Top speed as the arcade core flies it (FLIGHT.afterburnerSpeed).
+    speedFeel: { topSpeedMps: 640, rush: 1.15, punch: 1 },
     designation: 'F-22', name: 'Raptor', modelFile: 'F22_compact.glb',
     role: { th: 'เครื่องบินขับไล่ครองอากาศ · ตรวจจับยาก + ซูเปอร์ครูซ', en: 'Air superiority fighter · Stealth and supercruise' },
     rotation: [0, 0, 0], removeNodes: ['MLG_Bay_Fitting_01', 'MLG_Bay_Fitting_02'],
@@ -26,6 +28,8 @@ export const aircraft: readonly AircraftDefinition[] = [
     // Gameplay tuning (provisional): a wider cone for its cheek-mounted side arrays, less reach.
     radar: { coneDeg: 70, rangeM: 9000 },
     countermeasures: { bursts: 5, points: [[-5, -0.6, -1.5], [-5, -0.6, 1.5]] },
+    // An agility fighter: less rush flat out, a harder kick when it speeds up or slows down.
+    speedFeel: { topSpeedMps: 640, rush: 0.9, punch: 1.35 },
     designation: 'Su-57', name: 'Felon', modelFile: 'SU57_compact.glb',
     role: { th: 'เครื่องบินขับไล่อเนกประสงค์ · คล่องตัวสูง + เวกเตอร์แรงขับ', en: 'Multirole fighter · High agility and thrust vectoring' },
     rotation: [0, Math.PI / 2, 0],

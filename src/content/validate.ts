@@ -7,6 +7,7 @@ import { getWeapon, weaponStations, type GunProfile, type MissileProfile, type S
 import { hitboxes, validateHitboxes } from './hitboxes'
 import { getAircraft } from './aircraft'
 import { defaultFlightMapId, findMap, flightMapIds } from './maps'
+import { RUSH_FROM } from '../game/camera/speedFeel'
 import { isCourseLevel } from '../game/playground/course'
 import { isPlayerStatus } from '../game/playground/playerStatus'
 import { isBotDifficulty, isBotLoadout } from '../game/bot/botSetup'
@@ -30,6 +31,9 @@ export function validateAircraft(entries: readonly AircraftDefinition[]) {
     if (!(Number.isInteger(entry.countermeasures?.bursts) && entry.countermeasures.bursts >= 0)) throw new Error(`${path}.countermeasures.bursts: expected a whole number, 0 or more`)
     if (!(entry.countermeasures.points?.length > 0) || entry.countermeasures.points.some(point => point.length !== 3 || !point.every(Number.isFinite)))
       throw new Error(`${path}.countermeasures.points: expected at least one finite point`)
+    const feel = entry.speedFeel
+    if (!(feel?.topSpeedMps > RUSH_FROM && feel.topSpeedMps < Infinity)) throw new Error(`${path}.speedFeel.topSpeedMps: expected over ${RUSH_FROM} m/s`)
+    for (const key of ['rush', 'punch'] as const) if (!(feel[key] >= 0 && feel[key] <= 2)) throw new Error(`${path}.speedFeel.${key}: expected 0 to 2`)
     const stations = weaponStations[entry.weaponStationProfileId]
     const stationIds = new Set<string>()
     for (const station of stations) {

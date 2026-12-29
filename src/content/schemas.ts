@@ -4,6 +4,7 @@ import type { FlightSpeedOverride } from '../game/flight/profileTypes'
 import type { Tuple3 } from './hitboxes'
 import type { FlightCoreId } from '../game/flight/core'
 import type { BotSetup } from '../game/bot/botSetup'
+import type { SpeedFeel } from '../game/camera/speedFeel'
 import type { CourseLevel } from '../game/playground/course'
 import type { PlayerStatus } from '../game/playground/playerStatus'
 import type { MatchConfig } from '../game/match/config'
@@ -26,6 +27,8 @@ export interface AircraftDefinition {
   radar: RadarSpec
   /** Flares and chaff (src/game/combat/countermeasures.ts). Gameplay tuning, like `radar`. */
   countermeasures: CountermeasureSpec
+  /** How fast it feels through the chase camera (src/game/camera/speedFeel.ts). Picture only: it does not change how it flies. */
+  speedFeel: SpeedFeel
   designation: string
   name: string
   /* Role / signature trait shown under the airframe name on the stage. */

@@ -203,7 +203,7 @@ describe('saved settings', () => {
     expect(nextCameraSettings({ ...defaultCameraSettings, mode: 'horizon' }).mode).toBe('aim')
     expect(nextCameraSettings({ ...defaultCameraSettings, mode: 'aim' })).toMatchObject({ mode: 'aircraft', roll: 'aircraft' })
     // A save from before the port (no mode) starts on the default.
-    expect(parseCameraSettings({ roll: 'aircraft', horizonStyle: 'dynamic' })).toEqual({ mode: 'aim', roll: 'horizon', horizonStyle: 'dynamic', lookBack: 'swing' })
+    expect(parseCameraSettings({ roll: 'aircraft', horizonStyle: 'dynamic' })).toEqual({ mode: 'aim', roll: 'horizon', horizonStyle: 'dynamic', lookBack: 'swing', speedSense: 100 })
     expect(parseCameraSettings({ mode: 'spin' })).toEqual(defaultCameraSettings)
     // Look back: a save from before the setting swings; a bad value falls back to swing.
     expect(parseCameraSettings({ mode: 'aim', lookBack: 'cut' }).lookBack).toBe('cut')

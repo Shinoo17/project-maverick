@@ -20,6 +20,7 @@ import { DroneWrecks, MatchAircraft, TargetDrone, type MatchSlotModel, type Slot
 import { createCombatEffects } from './vfx/combatEffects'
 import { HitboxWireframe } from './HitboxWireframe'
 import { createTracers } from './tracers'
+import { createSpeedStreaks } from './speedStreaks'
 import { createGlidePath } from './glidePath'
 import { between, createGunnery } from './gunneryFrame'
 import { createSpawnShield, OWN_SHIELD } from './spawnShield'
@@ -160,6 +161,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     return () => { gear?.dispose(); landingGear.current = null }
   }, [model, asset, aircraftId])
   const tracers = useMemo(createTracers, [])
+  // Streaks of air at speed, round the chase camera (speedStreaks.ts).
+  const streaks = useMemo(createSpeedStreaks, [])
   // The frames stop short of the map's ground, on the maps with an airfield.
   const glidePath = useMemo(() => createGlidePath(crimson ? crimsonElevation : saltwind ? (x, z, y) => rangeElevation(x, y, z) : islandElevation), [saltwind, crimson])
   const effects = useMemo(() => createCombatEffects({ ripples: atmosphere.ripples }), [atmosphere])
@@ -209,6 +212,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   // Whether the pilot held the gun trigger on the last command; the camera zooms on the target while it is.
   const firing = useRef(false)
   useEffect(() => () => tracers.dispose(), [tracers])
+  useEffect(() => () => streaks.dispose(), [streaks])
   useEffect(() => () => glidePath.dispose(), [glidePath])
   useEffect(() => () => effects.dispose(), [effects])
   useEffect(() => {
@@ -357,6 +361,8 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     rig.lookTurn = session.input.lookTarget()
     rig.trace = session.cameraTrace
     const spray = studio?.ride ? 0 : effects.flyby(pose, pose.position, simClock, updateRig.exhaust)
+    // The same over land: dust.
+    if (!studio?.ride && !wreck) effects.lowPass(pose, pose.position, simClock)
     // Ease the camera back along its own axis to show the spray without turning the aim.
     if (rigReset || !state.alive) waterPullback.current = 0
     else waterPullback.current += (10 * spray - waterPullback.current) * (1 - Math.exp(-5 * rigDt))
@@ -479,6 +485,10 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
     const steerAt = steered && state.alive ? session.input.steerPoint(steerView) : null
     session.input.cursorRay = steerAt ? cursorRay(steerView, steerAt.px, steerAt.py, size.width, size.height, pose.position) : null
     session.input.setLens(lens.fov)
+    // Only in the chase shot over water: not for a wreck, the Studio's own camera or the other rigs.
+    const chased = rig === arcadeRig && !wreck && !hit && !submerged && !(studio && studio.camera !== 'game')
+    if (!chased) streaks.reset()
+    else streaks.update({ share: arcadeRig.streaks, velocity: pose.velocity, view: camera.quaternion, dt: session.running ? rigDt : 0, tint: atmosphere.sky.airTint, width: size.width * viewport.dpr, height: size.height * viewport.dpr })
     const hits = runtime.drainHits(), events = runtime.drainEvents()
     // Sliding along the ground (immortal): the aim eases out of the surface with the nose, or it would look and steer into it.
     for (const event of events) if (event.type === 'player-sliding') session.input.slideAim(event.normal, WORLD_STEP)
@@ -587,6 +597,7 @@ function FlightWorld({ aircraftId, mapId, flightCore, session, running, targetDr
   return <><group ref={group}><primitive object={model} dispose={null} />{ownShield && <primitive object={ownShield.mesh} dispose={null} />}{showHitboxes && <HitboxWireframe profileId={definition.hitboxProfileId} />}</group>
     <primitive object={buoys.above} dispose={null} />
     <primitive object={tracers.mesh} />
+    <primitive object={streaks.mesh} />
     <primitive object={glidePath.mesh} />
     <primitive object={effects.mesh} />
     {session.studio && <primitive object={session.studio.overlay} dispose={null} />}
